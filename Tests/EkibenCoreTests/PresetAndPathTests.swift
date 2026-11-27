@@ -15,8 +15,8 @@ import Testing
     }
 
     @Test func modelServerGetsStartAndStopActions() throws {
-        let widget = try Preset.modelServer.make(["title": "Inkling", "url": "http://127.0.0.1:8001", "start": "/usr/local/bin/srv start", "stop": "/usr/local/bin/srv stop"])
-        #expect(widget.id == "inkling")
+        let widget = try Preset.modelServer.make(["title": "Studio", "url": "http://127.0.0.1:8001", "start": "/usr/local/bin/srv start", "stop": "/usr/local/bin/srv stop"])
+        #expect(widget.id == "studio")
         #expect(widget.actions?.map(\.id) == ["start", "stop"])
         #expect(widget.actions?.first?.command == ["/usr/local/bin/srv", "start"])
         #expect(widget.actions?.first?.when == [.muted])

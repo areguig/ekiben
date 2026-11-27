@@ -29,7 +29,7 @@ import Testing
 
     @Test func mtplxShowsSpeedAndBusyState() async {
         let out = await server([
-            "/v1/models": json(#"{"data":[{"id":"inkling"}]}"#),
+            "/v1/models": json(#"{"data":[{"id":"local-model"}]}"#),
             "/health": json(#"{"active_requests":1,"runtime_mode":"Sustained MTP","thermal_pressure":{"level":"nominal"}}"#),
             "/metrics": json(#"{"latest":{"decode_tok_s":28.36,"context_len":50836,"cached_tokens":34411,"ttft_s":0.89,"drafted_tokens":100,"accepted_drafts":62,"finish_reason":"length"},"recent":[{"decode_tok_s":30},{"decode_tok_s":28.36}]}"#),
         ]).output()

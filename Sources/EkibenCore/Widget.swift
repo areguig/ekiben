@@ -106,7 +106,7 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
     public func problems() -> [String] {
         var out: [String] = []
         if id.range(of: #"^[a-z0-9][a-z0-9-]{0,39}$"#, options: .regularExpression) == nil {
-            out.append("id: lower-case letters, digits and -, at most 40, e.g. \"inkling\"")
+            out.append("id: lower-case letters, digits and -, at most 40, e.g. \"gpu\"")
         }
         if title.isEmpty || title.count > 40 { out.append("title: 1 to 40 characters") }
         if let every, !(2...86400).contains(every) { out.append("every: seconds from 2 to 86400") }
