@@ -12,23 +12,25 @@ enum Snapshot {
         }
         try? await Task.sleep(for: .seconds(1))
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            save(PanelView(model: model).background(.background), name: "panel-\(name)", appearance: appearance, to: folder)
-            save(AddWidgetView(model: model).frame(width: 720, height: 460), name: "add-\(name)", appearance: appearance, to: folder)
+            await save(PanelView(model: model).background(.background), name: "panel-\(name)", appearance: appearance, to: folder)
+            await save(AddWidgetView(model: model), name: "add-\(name)", appearance: appearance, to: folder)
         }
         exit(0)
     }
 
-    static func save(_ view: some View, name: String, appearance: NSAppearance.Name, to folder: URL) {
+    /// AppKit controls draw only in a window that is on screen, so the window is shown for a moment.
+    static func save(_ view: some View, name: String, appearance: NSAppearance.Name, to folder: URL) async {
         let host = NSHostingView(rootView: view)
-        host.appearance = NSAppearance(named: appearance)
         host.frame.size = host.fittingSize
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.appearance = host.appearance
+        window.appearance = NSAppearance(named: appearance)
         window.contentView = host
-        host.layoutSubtreeIfNeeded()
-        host.display()
-        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
-        host.cacheDisplay(in: host.bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
+        window.orderFrontRegardless()
+        try? await Task.sleep(for: .milliseconds(600))
+        if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
+        }
+        window.orderOut(nil)
     }
 }

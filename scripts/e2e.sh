@@ -1,0 +1,99 @@
+#!/bin/zsh
+# End-to-end test: runs the real app on a throwaway folder and port, drives it over MCP like an agent,
+# pushes state over HTTP, checks what every card shows, then saves snapshots of the UI.
+# Usage: scripts/e2e.sh [snapshot-folder]   Needs: curl, jq, python3.
+set -eu
+repo=${0:A:h:h}
+shots=${1:-$repo/.build/e2e-snapshots}
+home=$(mktemp -d -t ekiben-e2e)
+port=$((20000 + RANDOM % 20000))
+fake=$((port + 1))
+base=http://127.0.0.1:$port
+pids=()
+cleanup() { for p in $pids; do kill $p 2>/dev/null || true; done; rm -rf "$home"; }
+trap cleanup EXIT
+fail() { print -u2 "✘ $*"; exit 1; }
+ok() { print "✔ $*"; }
+
+swift build --package-path "$repo" --product Ekiben >/dev/null
+app=$(swift build --package-path "$repo" --show-bin-path)/Ekiben
+
+# A fake OpenAI-compatible model server.
+mkdir -p "$home/fake/v1"
+print '{"data":[{"id":"test-model"}]}' > "$home/fake/v1/models"
+python3 -m http.server $fake --bind 127.0.0.1 --directory "$home/fake" >/dev/null 2>&1 &
+pids+=($!)
+
+"$app" --home "$home/data" --port $port >"$home/app.log" 2>&1 &
+pids+=($!)
+for i in {1..50}; do curl -sf $base/health >/dev/null && break; sleep 0.2; done
+curl -sf $base/health >/dev/null || fail "app didn't start: $(tail -5 $home/app.log)"
+token=$(<"$home/data/token")
+ok "app is up on :$port"
+
+# MCP over streamable HTTP: replies come as JSON or as server-sent events.
+session=""
+rpc() {
+  local body=$1
+  local headers=(-H "Authorization: Bearer $token" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream")
+  [[ -n $session ]] && headers+=(-H "Mcp-Session-Id: $session")
+  curl -s -D "$home/headers" "${headers[@]}" --data "$body" $base/mcp | sed -n 's/^data: //p; /^{/p' | tail -1
+}
+call() { rpc "{\"jsonrpc\":\"2.0\",\"id\":$RANDOM,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"; }
+text() { jq -r '.result.content[0].text'; }
+is_error() { jq -r '.result.isError // false'; }
+
+[[ $(curl -s -o /dev/null -w '%{http_code}' -X POST $base/mcp --data '{}') == 401 ]] || fail "MCP without a token must be refused"
+ok "MCP refuses calls without the token"
+
+init=$(rpc '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"e2e","version":"1"}}}')
+session=$(grep -i '^mcp-session-id:' "$home/headers" | tr -d '\r' | awk '{print $2}')
+[[ -n $session ]] || fail "no MCP session: $init"
+rpc '{"jsonrpc":"2.0","method":"notifications/initialized"}' >/dev/null
+tools=$(rpc '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq -r '[.result.tools[].name] | join(",")')
+[[ $tools == guide,list_presets,add_from_preset,list_widgets,get_widget,add_widget,update_widget,remove_widget,validate_output,set_state,run_action ]] \
+  || fail "tools: $tools"
+ok "MCP session with 11 tools"
+
+[[ $(call add_from_preset '{"preset":"system","params":{"metric":"cpu"}}' | is_error) == false ]] || fail "add system preset"
+[[ $(call add_from_preset '{"preset":"system"}' | is_error) == false ]] || fail "add system overview"
+[[ $(call add_from_preset "{\"preset\":\"model-server\",\"params\":{\"title\":\"Model\",\"url\":\"http://127.0.0.1:$fake\"}}" | is_error) == false ]] \
+  || fail "add model-server preset"
+[[ $(call add_widget '{"widget":{"id":"job","title":"Job","source":{"type":"push"}}}' | is_error) == false ]] || fail "add push widget"
+print '#!/bin/sh\necho "{\\"v\\":1,\\"value\\":42}"' > "$home/script.sh"; chmod +x "$home/script.sh"
+[[ $(call add_widget "{\"widget\":{\"id\":\"script\",\"title\":\"Script\",\"source\":{\"type\":\"command\",\"command\":[\"$home/script.sh\"]}}}" | is_error) == false ]] \
+  || fail "add command widget"
+bad=$(call add_widget '{"widget":{"id":"Bad","title":"","source":{"type":"http","url":"https://example.com"}}}')
+[[ $(print -r -- $bad | is_error) == true && $(print -r -- $bad | text) == *"source.url"* ]] || fail "invalid widget accepted: $bad"
+ok "presets and widgets added; invalid ones refused with reasons"
+
+[[ $(call set_state '{"id":"job","output":{"v":1,"state":"Running tests","progress":0.25}}' | is_error) == false ]] || fail "set_state"
+reply=$(curl -s -H "Authorization: Bearer $token" --data '{"v":1,"status":"busy","state":"Running tests","progress":0.75,"progressLabel":"9 / 12","spark":[3,5,4,7,6,9],"rows":[{"label":"Failures","value":0,"status":"ok"},{"label":"Elapsed","value":"4 min"}]}' $base/state/job)
+[[ $reply == "job updated" ]] || fail "POST /state: $reply"
+[[ $(curl -s -o /dev/null -w '%{http_code}' --data '{"v":1}' $base/state/job) == 401 ]] || fail "POST /state without a token must be refused"
+ok "state pushed over MCP and HTTP"
+
+for i in {1..30}; do
+  list=$(call list_widgets '{}' | text)
+  [[ $list == *'cpu (CPU): system'*'"unit":"%"'* && $list == *'"state":"Ready"'* && $list == *'"progress":0.75'* ]] && break
+  sleep 0.3
+done
+[[ $list == *'cpu (CPU): system'*'"unit":"%"'* ]] || fail "cpu card: $list"
+[[ $list == *'"title":"test-model"'* && $list == *'"state":"Ready"'* ]] || fail "model card: $list"
+[[ $list == *'"progress":0.75'* ]] || fail "job card: $list"
+[[ $list == *'system (System): system'*'"gauges":[{"label":"CPU"'* ]] || fail "overview card: $list"
+[[ $list == *"script (Script): command — waits for the user to approve"* ]] || fail "script must wait for approval: $list"
+ok "cards show system, model server, pushed state, and the script waits for approval"
+
+[[ $(call run_action '{"id":"job","action":"nope"}' | is_error) == true ]] || fail "unknown action must fail"
+[[ $(call remove_widget '{"id":"script"}' | is_error) == false ]] || fail "remove"
+ok "actions are checked; widgets can be removed"
+
+kill ${pids[-1]}; pids[-1]=()
+rm -rf "$shots"
+"$app" --home "$home/data" --port $((port + 2)) --snapshot "$shots" >/dev/null 2>&1 || true
+for name in panel-light panel-dark add-light add-dark; do
+  [[ -s $shots/$name.png ]] || fail "snapshot $name.png missing"
+done
+ok "snapshots in $shots"
+print "All e2e checks passed."

@@ -51,6 +51,7 @@ struct WidgetCard: View {
                 .foregroundStyle(widget.tint)
                 .frame(width: 18)
             Text(output?.title ?? widget.title).font(.headline).lineLimit(1)
+            if output?.state == nil, let status = output?.status, status != .ok { StatusDot(status: status) }
             Spacer(minLength: 4)
             Button { model.togglePin(widget) } label: {
                 Image(systemName: widget.pinned == true ? "pin.fill" : "pin")
@@ -86,12 +87,12 @@ struct OutputView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if output.state != nil || output.status != nil {
+            if let state = output.state {
                 HStack(spacing: 6) {
-                    StatusDot(status: output.status ?? .ok)
-                    Text(output.state ?? (output.status ?? .ok).rawValue.capitalized)
+                    if let status = output.status { StatusDot(status: status) }
+                    Text(state)
                         .font(.callout.weight(.medium))
-                        .foregroundStyle(output.status == .muted ? AnyShapeStyle(.secondary) : AnyShapeStyle((output.status ?? .ok).color))
+                        .foregroundStyle(Self.style(output.status))
                 }
             }
             if output.value != nil || output.spark != nil {
@@ -102,9 +103,11 @@ struct OutputView: View {
                             if let unit = output.unit { Text(unit).font(.callout).foregroundStyle(.secondary) }
                         }
                     }
-                    Spacer(minLength: 0)
                     if let spark = output.spark, spark.count > 1 {
-                        Sparkline(values: spark, color: tint).frame(width: 120, height: 30)
+                        Spacer(minLength: 0)
+                        Sparkline(values: spark, color: tint)
+                            .frame(maxWidth: output.value == nil ? .infinity : 120)
+                            .frame(height: 30)
                     }
                 }
             }
@@ -139,6 +142,14 @@ struct OutputView: View {
                 .font(.callout)
             }
         }
+    }
+}
+
+extension OutputView {
+    /// Neutral and muted states read as secondary text; the others take their status colour.
+    static func style(_ status: Status?) -> AnyShapeStyle {
+        guard let status, status != .muted else { return AnyShapeStyle(.secondary) }
+        return AnyShapeStyle(status.color)
     }
 }
 

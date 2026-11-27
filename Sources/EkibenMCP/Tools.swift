@@ -158,7 +158,7 @@ public struct Tools: Sendable {
     static func describe(_ sample: Sample?) -> String {
         switch sample {
         case nil: "not loaded yet"
-        case let .output(out)?: "shows " + json(out).replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "  ", with: "")
+        case let .output(out)?: "shows " + compact(out)
         case let .schemaError(problems)?: "SCHEMA ERRORS: " + problems.joined(separator: "; ")
         case let .failed(problem)?: "FAILED: \(problem)"
         case let .needsApproval(command, changed)?:
@@ -180,6 +180,12 @@ public struct Tools: Sendable {
         case let .bool(b): b ? "true" : "false"
         default: nil
         }
+    }
+
+    static func compact(_ value: some Encodable) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
 
     static func json(_ value: some Encodable) -> String {

@@ -85,7 +85,8 @@ public extension Preset {
         params: [Param(name: "metric", summary: SystemMetric.all.joined(separator: " | "), fallback: "overview")],
         build: { p in
             let metric = p["metric"]!
-            return Widget(id: metric == "overview" ? "system" : metric, title: metric == "overview" ? "System" : metric.capitalized,
+            let titles = ["overview": "System", "cpu": "CPU", "memory": "Memory", "disk": "Disk", "thermal": "Thermal"]
+            return Widget(id: metric == "overview" ? "system" : metric, title: titles[metric] ?? metric.capitalized,
                           icon: "cpu", accent: .green, every: 5, source: .system(metric: metric))
         })
 
