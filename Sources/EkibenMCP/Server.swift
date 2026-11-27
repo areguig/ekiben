@@ -1,0 +1,104 @@
+import EkibenCore
+import Foundation
+import Hummingbird
+import MCP
+
+/// Ekiben on 127.0.0.1 only: MCP at /mcp and pushed state at POST /state/<id>, both with the bearer token,
+/// and GET /health. One MCP server per session, since an MCP server is initialized once per client.
+public actor EkibenServer {
+    private struct Session {
+        let server: Server
+        let transport: StatefulHTTPServerTransport
+    }
+
+    private let tools: Tools
+    private let token: String
+    private var sessions: [String: Session] = [:]
+
+    public init(tools: Tools, token: String) {
+        (self.tools, self.token) = (tools, token)
+    }
+
+    /// Serves until cancelled.
+    public func run(port: Int) async throws {
+        let router = Router()
+        for method in [HTTPRequest.Method.post, .get, .delete] {
+            router.on("mcp", method: method) { request, _ in try await self.mcp(request) }
+        }
+        router.post("state/:id") { request, context in
+            try await self.push(request, id: context.parameters.get("id") ?? "")
+        }
+        router.get("health") { _, _ in "ok" }
+        let app = Application(router: router, configuration: .init(address: .hostname("127.0.0.1", port: port)))
+        try await app.runService(gracefulShutdownSignals: [])
+    }
+
+    func authorized(_ value: String?) -> Bool { value == "Bearer \(token)" }
+
+    private func push(_ request: Request, id: String) async throws -> Response {
+        guard authorized(request.headers[.authorization]) else { return Response(status: .unauthorized) }
+        let body = try await request.body.collect(upTo: 1 << 20)
+        let (text, isError) = await tools.call("set_state", ["id": .string(id), "output": .string(String(buffer: body))])
+        return Response(status: isError ? .badRequest : .ok, body: .init(byteBuffer: ByteBuffer(string: text + "\n")))
+    }
+
+    private func mcp(_ request: Request) async throws -> Response {
+        let body = try await request.body.collect(upTo: 1 << 20)
+        var headers: [String: String] = [:]
+        for field in request.headers { headers[field.name.rawName] = field.value }
+        let mcpRequest = MCP.HTTPRequest(method: request.method.rawValue, headers: headers,
+                                         body: body.readableBytes > 0 ? Data(buffer: body) : nil, path: request.uri.path)
+        return Self.response(from: await handle(mcpRequest))
+    }
+
+    func handle(_ request: MCP.HTTPRequest) async -> MCP.HTTPResponse {
+        guard authorized(request.header("Authorization")) else {
+            return .error(statusCode: 401, .invalidRequest("Ekiben needs its token: copy the MCP setup from Ekiben's settings"))
+        }
+        if let id = request.header(HTTPHeaderName.sessionID), let session = sessions[id] {
+            let response = await session.transport.handleRequest(request)
+            if request.method == "DELETE", response.statusCode == 200 { sessions[id] = nil }
+            return response
+        }
+        guard request.method == "POST", let body = request.body,
+              (try? JSONDecoder().decode(Method.self, from: body))?.method == "initialize"
+        else { return .error(statusCode: 404, .invalidRequest("Session not found; initialize first")) }
+
+        let id = UUID().uuidString
+        let transport = StatefulHTTPServerTransport(sessionIDGenerator: FixedID(id: id))
+        let server = Server(name: "ekiben", version: "1", instructions: Guide.instructions, capabilities: .init(tools: .init()))
+        let tools = tools
+        await server.withMethodHandler(ListTools.self) { _ in .init(tools: Tools.list) }
+        await server.withMethodHandler(CallTool.self) { params in
+            let (text, isError) = await tools.call(params.name, params.arguments ?? [:])
+            return .init(content: [.text(text: text, annotations: nil, _meta: nil)], isError: isError)
+        }
+        sessions[id] = Session(server: server, transport: transport)
+        do {
+            try await server.start(transport: transport)
+        } catch {
+            sessions[id] = nil
+            return .error(statusCode: 500, .internalError(error.localizedDescription))
+        }
+        return await transport.handleRequest(request)
+    }
+
+    private struct Method: Decodable { let method: String }
+
+    private struct FixedID: SessionIDGenerator {
+        let id: String
+        func generateSessionID() -> String { id }
+    }
+
+    private static func response(from response: MCP.HTTPResponse) -> Response {
+        var fields = HTTPFields()
+        for (name, value) in response.headers {
+            if let name = HTTPFields.Element.Name(name) { fields[name] = value }
+        }
+        let status = HTTPResponse.Status(code: response.statusCode)
+        if case .stream(let events, _) = response {
+            return Response(status: status, headers: fields, body: .init(asyncSequence: events.map { ByteBuffer(data: $0) }))
+        }
+        return Response(status: status, headers: fields, body: .init(byteBuffer: ByteBuffer(data: response.bodyData ?? Data())))
+    }
+}

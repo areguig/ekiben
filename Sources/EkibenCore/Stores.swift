@@ -1,0 +1,152 @@
+import CryptoKit
+import Foundation
+
+/// Everything Ekiben keeps, as plain files an agent or a person can read and edit:
+/// widgets/<id>.json, scripts/ (written by presets and agents), state/<id>.json (pushed state), approvals.json, token.
+public struct Paths: Sendable {
+    public let root: URL
+    public var widgets: URL { root.appending(path: "widgets") }
+    public var scripts: URL { root.appending(path: "scripts") }
+    public var state: URL { root.appending(path: "state") }
+    public var approvals: URL { root.appending(path: "approvals.json") }
+    public var token: URL { root.appending(path: "token") }
+
+    public init(root: URL) { self.root = root }
+
+    public static var standard: Paths {
+        if let custom = ProcessInfo.processInfo.environment["EKIBEN_HOME"] { return Paths(root: URL(fileURLWithPath: custom)) }
+        return Paths(root: FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/ekiben"))
+    }
+
+    public func create() throws {
+        for folder in [root, widgets, scripts, state] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+    }
+
+    /// The bearer token for MCP and POST /state, made on first use, readable only by the user.
+    public func readToken() throws -> String {
+        if let text = try? String(contentsOf: token, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            return text
+        }
+        try create()
+        let value = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }.map { String(format: "%02x", $0) }.joined()
+        try Data(value.utf8).write(to: token, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: token.path)
+        return value
+    }
+}
+
+/// A widget file that can't be used, and why.
+public struct Broken: Sendable, Equatable {
+    public let file: String
+    public let problem: String
+}
+
+public struct WidgetStore: Sendable {
+    public let folder: URL
+
+    public init(folder: URL) { self.folder = folder }
+
+    public func load() -> (widgets: [Widget], broken: [Broken]) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        var widgets: [Widget] = []
+        var broken: [Broken] = []
+        for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) where file.pathExtension == "json" {
+            do {
+                let widget = try JSONDecoder().decode(Widget.self, from: Data(contentsOf: file))
+                let problems = widget.problems()
+                    + (widget.id == file.deletingPathExtension().lastPathComponent ? [] : ["id \"\(widget.id)\" must match the file name"])
+                if problems.isEmpty { widgets.append(widget) } else {
+                    broken.append(Broken(file: file.lastPathComponent, problem: problems.joined(separator: "; ")))
+                }
+            } catch {
+                broken.append(Broken(file: file.lastPathComponent, problem: Self.describe(error)))
+            }
+        }
+        widgets.sort { ($0.order ?? 1000, $0.id) < ($1.order ?? 1000, $1.id) }
+        return (widgets, broken)
+    }
+
+    public func get(_ id: String) -> Widget? {
+        guard let data = try? Data(contentsOf: file(id)) else { return nil }
+        return try? JSONDecoder().decode(Widget.self, from: data)
+    }
+
+    /// Checked first; nothing is written when something is wrong.
+    public func save(_ widget: Widget) throws {
+        let problems = widget.problems()
+        guard problems.isEmpty else { throw StoreError.invalid(problems) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Self.encoder.encode(widget).write(to: file(widget.id), options: .atomic)
+    }
+
+    public func delete(_ id: String) throws {
+        guard get(id) != nil else { throw StoreError.notFound(id) }
+        try FileManager.default.removeItem(at: file(id))
+    }
+
+    func file(_ id: String) -> URL { folder.appending(path: "\(id).json") }
+
+    /// A fingerprint of the folder, to notice edits made by hand or by an agent.
+    public func fingerprint() -> String {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        return files.sorted { $0.path < $1.path }.map { url in
+            let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return "\(url.lastPathComponent)@\(date.timeIntervalSince1970)"
+        }.joined(separator: "|")
+    }
+
+    public static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return encoder
+    }()
+
+    public static func describe(_ error: Error) -> String {
+        switch error {
+        case let DecodingError.keyNotFound(key, context):
+            return "missing \(path(context.codingPath + [key]))"
+        case let DecodingError.typeMismatch(type, context):
+            return "\(path(context.codingPath)): expected \(type)"
+        case let DecodingError.valueNotFound(_, context):
+            return "\(path(context.codingPath)): missing value"
+        case let DecodingError.dataCorrupted(context):
+            return context.codingPath.isEmpty ? "not valid JSON" : "\(path(context.codingPath)): \(context.debugDescription)"
+        default:
+            return error.localizedDescription
+        }
+    }
+
+    static func path(_ keys: [CodingKey]) -> String {
+        keys.map { $0.intValue.map { "[\($0)]" } ?? $0.stringValue }.joined(separator: ".").replacingOccurrences(of: ".[", with: "[")
+    }
+}
+
+public enum StoreError: Error, LocalizedError, Equatable {
+    case invalid([String])
+    case notFound(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case let .invalid(problems): problems.joined(separator: "\n")
+        case let .notFound(id): "No widget \(id)"
+        }
+    }
+}
+
+/// Pushed state survives a restart.
+public struct StateStore: Sendable {
+    public let folder: URL
+    public init(folder: URL) { self.folder = folder }
+
+    public func save(_ id: String, _ output: Output) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? WidgetStore.encoder.encode(output).write(to: folder.appending(path: "\(id).json"), options: .atomic)
+    }
+
+    public func load(_ id: String) -> Output? {
+        guard let data = try? Data(contentsOf: folder.appending(path: "\(id).json")) else { return nil }
+        return try? JSONDecoder().decode(Output.self, from: data)
+    }
+}

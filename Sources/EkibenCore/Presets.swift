@@ -1,0 +1,129 @@
+import Foundation
+
+/// A widget template with a few parameters: the fast way to add a common widget, for people and agents alike.
+public struct Preset: Sendable, Identifiable {
+    public struct Param: Sendable {
+        public let name: String
+        public let summary: String
+        /// Nil when required.
+        public let fallback: String?
+    }
+
+    public let id: String
+    public let title: String
+    public let summary: String
+    public let icon: String
+    public let category: String
+    public let params: [Param]
+    let build: @Sendable (_ values: [String: String]) -> Widget
+
+    /// Fills in defaults, checks required parameters, and returns the widget (not saved).
+    public func make(_ values: [String: String], id: String? = nil) throws -> Widget {
+        var filled: [String: String] = [:]
+        var problems: [String] = []
+        for param in params {
+            let given = values[param.name]?.trimmingCharacters(in: .whitespaces)
+            if let given, !given.isEmpty { filled[param.name] = given } else if let fallback = param.fallback {
+                filled[param.name] = fallback
+            } else {
+                problems.append("\(param.name): required (\(param.summary))")
+            }
+        }
+        for name in values.keys where !params.contains(where: { $0.name == name }) {
+            problems.append("\(name): unknown parameter (\(params.map(\.name).joined(separator: ", ")))")
+        }
+        guard problems.isEmpty else { throw StoreError.invalid(problems) }
+        var widget = build(filled)
+        if let id { widget.id = id }
+        widget.preset = self.id
+        let invalid = widget.problems()
+        guard invalid.isEmpty else { throw StoreError.invalid(invalid) }
+        return widget
+    }
+
+    /// "ollama serve --port 1" → ["ollama", "serve", "--port", "1"]. Presets take simple commands; widgets take argv.
+    static func argv(_ command: String?) -> [String]? {
+        guard let command, !command.isEmpty else { return nil }
+        return command.split(separator: " ").map(String.init)
+    }
+
+    /// A widget id from a title: "Local Model" → "local-model".
+    static func slug(_ text: String) -> String {
+        let lowered = text.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }
+        let collapsed = String(lowered).split(separator: "-").joined(separator: "-")
+        return String(collapsed.prefix(40)).isEmpty ? "widget" : String(collapsed.prefix(40))
+    }
+}
+
+public extension Preset {
+    static let all: [Preset] = [modelServer, system, agentJob, jsonURL, script]
+
+    static func named(_ id: String) -> Preset? { all.first { $0.id == id } }
+
+    static let modelServer = Preset(
+        id: "model-server", title: "Local model server",
+        summary: "An OpenAI-compatible server (MTPLX, llama.cpp, LM Studio, vLLM…): state, model, speed, start and stop.",
+        icon: "brain.head.profile", category: "Local AI",
+        params: [
+            Param(name: "title", summary: "card title", fallback: "Local model"),
+            Param(name: "url", summary: "the server's base URL", fallback: "http://127.0.0.1:8080"),
+            Param(name: "start", summary: "command that starts it, optional", fallback: ""),
+            Param(name: "stop", summary: "command that stops it, optional", fallback: ""),
+        ],
+        build: { p in
+            var actions: [Action] = []
+            if let start = argv(p["start"]) { actions.append(Action(id: "start", label: "Start", command: start, when: [.muted])) }
+            if let stop = argv(p["stop"]) { actions.append(Action(id: "stop", label: "Stop", command: stop, when: [.ok, .busy, .warn])) }
+            return Widget(id: slug(p["title"]!), title: p["title"]!, icon: "brain.head.profile", accent: .blue, every: 5,
+                          source: .openai(url: p["url"]!), pinned: true, actions: actions.isEmpty ? nil : actions)
+        })
+
+    static let system = Preset(
+        id: "system", title: "System",
+        summary: "CPU, memory, disk and thermal state of this Mac. Built in, no script.",
+        icon: "cpu", category: "System",
+        params: [Param(name: "metric", summary: SystemMetric.all.joined(separator: " | "), fallback: "overview")],
+        build: { p in
+            let metric = p["metric"]!
+            return Widget(id: metric == "overview" ? "system" : metric, title: metric == "overview" ? "System" : metric.capitalized,
+                          icon: "cpu", accent: .green, every: 5, source: .system(metric: metric))
+        })
+
+    static let agentJob = Preset(
+        id: "agent-job", title: "Agent job",
+        summary: "Progress that an agent or a script pushes (MCP set_state or POST /state/<id>). Nothing is polled.",
+        icon: "terminal", category: "Agents",
+        params: [Param(name: "title", summary: "card title", fallback: "Agent job")],
+        build: { p in Widget(id: slug(p["title"]!), title: p["title"]!, icon: "terminal", accent: .orange, source: .push) })
+
+    static let jsonURL = Preset(
+        id: "json-url", title: "JSON from a URL",
+        summary: "One value read from any JSON endpoint on this Mac or your tailnet.",
+        icon: "network", category: "Network",
+        params: [
+            Param(name: "title", summary: "card title", fallback: nil),
+            Param(name: "url", summary: "the endpoint", fallback: nil),
+            Param(name: "value", summary: "JSONPath of the value, e.g. $.data.count", fallback: nil),
+            Param(name: "unit", summary: "unit shown after the value, optional", fallback: ""),
+        ],
+        build: { p in
+            var map = ["value": p["value"]!]
+            if let unit = p["unit"], !unit.isEmpty { map["unit"] = unit }
+            return Widget(id: slug(p["title"]!), title: p["title"]!, icon: "network", accent: .teal, every: 30,
+                          source: .http(url: p["url"]!, map: map))
+        })
+
+    static let script = Preset(
+        id: "script", title: "Custom script",
+        summary: "Any program that prints one schema-v1 JSON object. It runs only after you approve it.",
+        icon: "chevron.left.forwardslash.chevron.right", category: "Custom",
+        params: [
+            Param(name: "title", summary: "card title", fallback: nil),
+            Param(name: "command", summary: "program and arguments, e.g. ~/bin/gpu-temp --json", fallback: nil),
+            Param(name: "every", summary: "seconds between runs", fallback: "30"),
+        ],
+        build: { p in
+            Widget(id: slug(p["title"]!), title: p["title"]!, icon: "chevron.left.forwardslash.chevron.right", accent: .gray,
+                   every: Double(p["every"]!) ?? 30, source: .command(argv: argv(p["command"]) ?? [], timeout: nil))
+        })
+}

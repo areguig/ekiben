@@ -1,0 +1,25 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+    name: "Ekiben",
+    platforms: [.macOS(.v15)],
+    products: [
+        .executable(name: "Ekiben", targets: ["Ekiben"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.9.0"),
+        .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.28.0"),
+    ],
+    targets: [
+        .target(name: "EkibenCore"),
+        .target(name: "EkibenMCP", dependencies: [
+            "EkibenCore",
+            .product(name: "MCP", package: "swift-sdk"),
+            .product(name: "Hummingbird", package: "hummingbird"),
+        ]),
+        .executableTarget(name: "Ekiben", dependencies: ["EkibenCore", "EkibenMCP"]),
+        .testTarget(name: "EkibenCoreTests", dependencies: ["EkibenCore"]),
+        .testTarget(name: "EkibenMCPTests", dependencies: ["EkibenMCP", "EkibenCore", .product(name: "MCP", package: "swift-sdk")]),
+    ]
+)

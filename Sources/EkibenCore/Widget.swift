@@ -1,0 +1,150 @@
+import Foundation
+
+/// Accent colours a widget may pick. Named, never hex, so every widget fits the app's look.
+public enum Accent: String, Codable, Sendable, CaseIterable {
+    case blue, green, orange, purple, pink, teal, gray
+}
+
+/// Where a widget's data comes from.
+public enum Source: Sendable, Equatable {
+    /// Any executable; it prints one schema-v1 JSON object. Runs as the user, argv only (no shell), after approval.
+    case command(argv: [String], timeout: Double?)
+    /// GET a URL that returns schema-v1 JSON itself, or any JSON mapped with `map` (field → "$.path" or "text {$.path}").
+    case http(url: String, map: [String: String]?)
+    /// Nothing is polled: agents and scripts push the state (MCP `set_state` or POST /state/<id>).
+    case push
+    /// Built into the app: cpu, memory, disk, thermal, or overview (all of them as gauges).
+    case system(metric: String)
+    /// An OpenAI-compatible model server (MTPLX, llama.cpp, vLLM, LM Studio…): up/loading/busy, model, speed.
+    case openai(url: String)
+
+    public var type: String {
+        switch self {
+        case .command: "command"
+        case .http: "http"
+        case .push: "push"
+        case .system: "system"
+        case .openai: "openai"
+        }
+    }
+}
+
+extension Source: Codable {
+    private enum Key: String, CodingKey { case type, command, timeout, url, map, metric }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        switch try c.decode(String.self, forKey: .type) {
+        case "command": self = .command(argv: try c.decode([String].self, forKey: .command),
+                                        timeout: try c.decodeIfPresent(Double.self, forKey: .timeout))
+        case "http": self = .http(url: try c.decode(String.self, forKey: .url), map: try c.decodeIfPresent([String: String].self, forKey: .map))
+        case "push": self = .push
+        case "system": self = .system(metric: try c.decode(String.self, forKey: .metric))
+        case "openai": self = .openai(url: try c.decode(String.self, forKey: .url))
+        case let other:
+            throw DecodingError.dataCorruptedError(forKey: .type, in: c,
+                debugDescription: "unknown source type \"\(other)\" (command, http, push, system, openai)")
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        try c.encode(type, forKey: .type)
+        switch self {
+        case let .command(argv, timeout):
+            try c.encode(argv, forKey: .command)
+            try c.encodeIfPresent(timeout, forKey: .timeout)
+        case let .http(url, map):
+            try c.encode(url, forKey: .url)
+            try c.encodeIfPresent(map, forKey: .map)
+        case .push: break
+        case let .system(metric): try c.encode(metric, forKey: .metric)
+        case let .openai(url): try c.encode(url, forKey: .url)
+        }
+    }
+}
+
+/// A button on a card. Its command is approved like a command source.
+public struct Action: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var label: String
+    public var command: [String]
+    /// Only shown while the widget's status is one of these (e.g. Start only when muted). Default: always.
+    public var when: [Status]?
+
+    public init(id: String, label: String, command: [String], when: [Status]? = nil) {
+        (self.id, self.label, self.command, self.when) = (id, label, command, when)
+    }
+}
+
+/// One widget, stored as ~/.config/ekiben/widgets/<id>.json.
+public struct Widget: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var title: String
+    public var icon: String?
+    public var accent: Accent?
+    /// Seconds between samples, 2…86400; default 10. Ignored for push.
+    public var every: Double?
+    public var source: Source
+    /// Also show it as its own menu bar item.
+    public var pinned: Bool?
+    public var actions: [Action]?
+    /// Lower comes first in the panel.
+    public var order: Int?
+    /// The preset it was made from, if any.
+    public var preset: String?
+
+    public init(id: String, title: String, icon: String? = nil, accent: Accent? = nil, every: Double? = nil, source: Source,
+                pinned: Bool? = nil, actions: [Action]? = nil, order: Int? = nil, preset: String? = nil) {
+        self.id = id; self.title = title; self.icon = icon; self.accent = accent; self.every = every
+        self.source = source; self.pinned = pinned; self.actions = actions; self.order = order; self.preset = preset
+    }
+
+    public var interval: Double { min(max(every ?? 10, 2), 86400) }
+
+    /// Every problem with this widget, empty when it is fine.
+    public func problems() -> [String] {
+        var out: [String] = []
+        if id.range(of: #"^[a-z0-9][a-z0-9-]{0,39}$"#, options: .regularExpression) == nil {
+            out.append("id: lower-case letters, digits and -, at most 40, e.g. \"inkling\"")
+        }
+        if title.isEmpty || title.count > 40 { out.append("title: 1 to 40 characters") }
+        if let every, !(2...86400).contains(every) { out.append("every: seconds from 2 to 86400") }
+        switch source {
+        case let .command(argv, timeout):
+            if argv.isEmpty || argv[0].isEmpty { out.append("source.command: argv list, the program first, e.g. [\"/usr/bin/uptime\"]") }
+            if let timeout, !(0.5...60).contains(timeout) { out.append("source.timeout: seconds from 0.5 to 60") }
+        case let .http(url, map):
+            out += Self.urlProblems(url, at: "source.url")
+            for (field, _) in map ?? [:] where !Output.fields.contains(field) || ["v", "rows", "gauges", "spark"].contains(field) {
+                out.append("source.map.\(field): can map v1 text and number fields only (status, state, title, subtitle, value, unit, icon, progress, progressLabel, pin)")
+            }
+        case .push: break
+        case let .system(metric):
+            if !SystemMetric.all.contains(metric) { out.append("source.metric: one of \(SystemMetric.all.joined(separator: ", "))") }
+        case let .openai(url):
+            out += Self.urlProblems(url, at: "source.url")
+        }
+        var seen: Set<String> = []
+        for (i, action) in (actions ?? []).enumerated() {
+            if action.id.isEmpty || !seen.insert(action.id).inserted { out.append("actions[\(i)].id: missing or repeated") }
+            if action.label.isEmpty || action.label.count > 24 { out.append("actions[\(i)].label: 1 to 24 characters") }
+            if action.command.isEmpty || action.command[0].isEmpty { out.append("actions[\(i)].command: argv list, the program first") }
+        }
+        return out
+    }
+
+    /// Only this Mac and the tailnet: a widget never calls the internet.
+    static func urlProblems(_ text: String, at path: String) -> [String] {
+        guard let url = URL(string: text), let scheme = url.scheme, ["http", "https"].contains(scheme), let host = url.host() else {
+            return ["\(path): an http(s) URL, e.g. http://127.0.0.1:8001"]
+        }
+        let local = ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host) || host.hasSuffix(".ts.net") || host.hasSuffix(".local")
+            || host.range(of: #"^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$"#, options: .regularExpression) != nil
+        return local ? [] : ["\(path): only this Mac (127.0.0.1, localhost, .local) or your tailnet (*.ts.net, 100.64/10) are allowed"]
+    }
+}
+
+public enum SystemMetric {
+    public static let all = ["overview", "cpu", "memory", "disk", "thermal"]
+}

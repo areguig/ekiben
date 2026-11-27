@@ -1,0 +1,188 @@
+import EkibenCore
+import Foundation
+import MCP
+
+/// What the tools need from the running app.
+public protocol EkibenControl: Sendable {
+    /// What the widget's card shows right now; nil when it isn't loaded.
+    func card(_ id: String) async -> Sample?
+    /// Widget files or pushed state changed: show it now instead of at the next poll.
+    func reload() async
+    /// Runs an approved action; the text says what happened.
+    func run(widget: String, action: String) async -> (text: String, isError: Bool)
+}
+
+/// The MCP tools: everything an agent needs to add, check and change widgets. Approving commands is not one of them.
+public struct Tools: Sendable {
+    let widgets: WidgetStore
+    let states: StateStore
+    let control: any EkibenControl
+
+    public init(paths: Paths, control: any EkibenControl) {
+        widgets = WidgetStore(folder: paths.widgets)
+        states = StateStore(folder: paths.state)
+        self.control = control
+    }
+
+    static func object(_ properties: [String: Value], required: [String] = []) -> Value {
+        .object(["type": "object", "properties": .object(properties), "required": .array(required.map { .string($0) })])
+    }
+
+    static let id: Value = .object(["type": "string", "description": "The widget's id."])
+    static let widget: Value = .object(["type": "object", "description": "The whole widget, as the guide describes it."])
+    static let output: Value = .object(["type": "object", "description": "Schema-v1 output: {\"v\": 1, ...}, see the guide."])
+
+    public static let list: [Tool] = [
+        Tool(name: "guide", description: "Formats and rules for widgets, sources and output (schema v1), with examples. Read it before writing a widget.",
+             inputSchema: object([:])),
+        Tool(name: "list_presets", description: "Ready-made widgets and their parameters.", inputSchema: object([:])),
+        Tool(name: "add_from_preset", description: "Adds a widget from a preset.",
+             inputSchema: object(["preset": .object(["type": "string"]),
+                                  "params": .object(["type": "object", "description": "Parameter values, as strings."]),
+                                  "id": .object(["type": "string", "description": "Widget id, optional."])], required: ["preset"])),
+        Tool(name: "list_widgets", description: "All widgets with what their card shows, and files that can't be read.", inputSchema: object([:])),
+        Tool(name: "get_widget", description: "One widget's JSON and what its card shows now (output, errors or approval needed).",
+             inputSchema: object(["id": id], required: ["id"])),
+        Tool(name: "add_widget", description: "Adds a widget. Checked first: if anything is wrong nothing is written and every problem is listed.",
+             inputSchema: object(["widget": widget], required: ["widget"])),
+        Tool(name: "update_widget", description: "Replaces a widget with this whole new version, checked first.",
+             inputSchema: object(["widget": widget], required: ["widget"])),
+        Tool(name: "remove_widget", description: "Removes a widget.", inputSchema: object(["id": id], required: ["id"])),
+        Tool(name: "validate_output", description: "Checks output against schema v1, e.g. what your script prints. Lists every problem.",
+             inputSchema: object(["output": output], required: ["output"])),
+        Tool(name: "set_state", description: "Sets what a push widget shows (agent jobs, progress).",
+             inputSchema: object(["id": id, "output": output], required: ["id", "output"])),
+        Tool(name: "run_action", description: "Runs one of a widget's buttons, if the user approved it. Only when the user asks.",
+             inputSchema: object(["id": id, "action": .object(["type": "string"])], required: ["id", "action"])),
+    ]
+
+    /// The tool's answer as text; `isError` when the agent should fix something.
+    public func call(_ name: String, _ arguments: [String: Value]) async -> (text: String, isError: Bool) {
+        let id = arguments["id"]?.stringValue ?? ""
+        switch name {
+        case "guide":
+            return (Guide.text, false)
+        case "list_presets":
+            return (Preset.all.map(Self.describe).joined(separator: "\n\n"), false)
+        case "add_from_preset":
+            guard let preset = Preset.named(arguments["preset"]?.stringValue ?? "") else {
+                return ("Unknown preset; one of \(Preset.all.map(\.id).joined(separator: ", "))", true)
+            }
+            let params = arguments["params"]?.objectValue?.compactMapValues { $0.stringValue ?? Self.text($0) } ?? [:]
+            do {
+                let made = try preset.make(params, id: arguments["id"]?.stringValue)
+                return await add(made)
+            } catch {
+                return (error.localizedDescription, true)
+            }
+        case "list_widgets":
+            return (await listing(), false)
+        case "get_widget":
+            guard let widget = widgets.get(id) else { return ("No widget \(id)", true) }
+            return (Self.json(widget) + "\n\nCard: " + Self.describe(await control.card(id)), false)
+        case "add_widget", "update_widget":
+            let widget: Widget
+            do {
+                widget = try JSONDecoder().decode(Widget.self, from: JSONEncoder().encode(arguments["widget"] ?? .null))
+            } catch {
+                return ("Can't read the widget: \(WidgetStore.describe(error))", true)
+            }
+            let exists = widgets.get(widget.id) != nil
+            if name == "add_widget", exists { return ("\(widget.id) exists; use update_widget", true) }
+            if name == "update_widget", !exists { return ("No widget \(widget.id); use add_widget", true) }
+            return await name == "add_widget" ? add(widget) : save(widget, verb: "Updated")
+        case "remove_widget":
+            do { try widgets.delete(id) } catch { return (error.localizedDescription, true) }
+            await control.reload()
+            return ("Removed \(id)", false)
+        case "validate_output":
+            switch Self.output(arguments["output"]) {
+            case .success: return ("Valid schema-v1 output.", false)
+            case let .failure(errors): return (errors.description, true)
+            }
+        case "set_state":
+            guard let widget = widgets.get(id) else { return ("No widget \(id)", true) }
+            guard widget.source == .push else { return ("\(id) is not a push widget (its source is \(widget.source.type))", true) }
+            switch Self.output(arguments["output"]) {
+            case let .success(out):
+                states.save(id, out)
+                await control.reload()
+                return ("\(id) updated", false)
+            case let .failure(errors):
+                return (errors.description, true)
+            }
+        case "run_action":
+            return await control.run(widget: id, action: arguments["action"]?.stringValue ?? "")
+        default:
+            return ("Unknown tool \(name)", true)
+        }
+    }
+
+    private func add(_ widget: Widget) async -> (text: String, isError: Bool) {
+        if widgets.get(widget.id) != nil { return ("\(widget.id) exists; use update_widget or another id", true) }
+        return await save(widget, verb: "Added")
+    }
+
+    private func save(_ widget: Widget, verb: String) async -> (text: String, isError: Bool) {
+        do { try widgets.save(widget) } catch { return (error.localizedDescription, true) }
+        await control.reload()
+        var text = "\(verb) \(widget.id); it shows now."
+        if case .command = widget.source { text += " It runs once the user clicks Approve on its card in Ekiben." }
+        if widget.actions?.isEmpty == false { text += " Its buttons need approval too, on first use." }
+        return (text + " Check it with get_widget.", false)
+    }
+
+    func listing() async -> String {
+        let (all, broken) = widgets.load()
+        var lines: [String] = []
+        for widget in all {
+            lines.append("- \(widget.id) (\(widget.title)): \(widget.source.type)\(widget.pinned == true ? ", pinned" : "") — "
+                         + Self.describe(await control.card(widget.id)))
+        }
+        for file in broken { lines.append("- BROKEN \(file.file): \(file.problem)") }
+        return lines.isEmpty ? "No widgets yet." : lines.joined(separator: "\n")
+    }
+
+    static func output(_ value: Value?) -> Result<Output, SchemaErrors> {
+        switch value {
+        case let .string(text)?: return Output.parse(Data(text.utf8))
+        case let value?:
+            guard let data = try? JSONEncoder().encode(value), let any = try? JSONSerialization.jsonObject(with: data) else {
+                return .failure(SchemaErrors(["$: not JSON"]))
+            }
+            return Output.from(any)
+        case nil: return .failure(SchemaErrors(["output: missing"]))
+        }
+    }
+
+    static func describe(_ sample: Sample?) -> String {
+        switch sample {
+        case nil: "not loaded yet"
+        case let .output(out)?: "shows " + json(out).replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "  ", with: "")
+        case let .schemaError(problems)?: "SCHEMA ERRORS: " + problems.joined(separator: "; ")
+        case let .failed(problem)?: "FAILED: \(problem)"
+        case let .needsApproval(command, changed)?:
+            "waits for the user to approve \(command.joined(separator: " "))" + (changed ? " (changed since approved)" : "")
+        case .waiting?: "waiting for set_state"
+        }
+    }
+
+    static func describe(_ preset: Preset) -> String {
+        "\(preset.id) — \(preset.title): \(preset.summary)\n" + preset.params.map { param in
+            "  \(param.name): \(param.summary)" + (param.fallback.map { $0.isEmpty ? " (optional)" : " (default \($0))" } ?? " (required)")
+        }.joined(separator: "\n")
+    }
+
+    static func text(_ value: Value) -> String? {
+        switch value {
+        case let .int(n): String(n)
+        case let .double(x): Output.format(x)
+        case let .bool(b): b ? "true" : "false"
+        default: nil
+        }
+    }
+
+    static func json(_ value: some Encodable) -> String {
+        (try? WidgetStore.encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+}
