@@ -37,7 +37,7 @@ rpc() {
   local body=$1
   local headers=(-H "Authorization: Bearer $token" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream")
   [[ -n $session ]] && headers+=(-H "Mcp-Session-Id: $session")
-  curl -s -D "$home/headers" "${headers[@]}" --data "$body" $base/mcp | sed -n 's/^data: //p; /^{/p' | tail -1
+  curl -s -D "$home/headers" "${headers[@]}" --data "$body" $base/mcp | sed -n 's/^data: //; /^{/p' | tail -1
 }
 call() { rpc "{\"jsonrpc\":\"2.0\",\"id\":$RANDOM,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"; }
 text() { jq -r '.result.content[0].text'; }
