@@ -15,12 +15,9 @@ struct EkibenApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Window("Add Widget", id: "add") { AddWidgetView(model: model) }
+        Window("Ekiben", id: "main") { MainWindow(model: model) }
             .windowResizability(.contentSize)
-            .defaultPosition(.center)
-
-        Window("Ekiben Settings", id: "settings") { SettingsView(model: model) }
-            .windowResizability(.contentSize)
+            .windowToolbarStyle(.unifiedCompact(showsTitle: false))
             .defaultPosition(.center)
     }
 }

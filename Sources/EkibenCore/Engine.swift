@@ -7,6 +7,8 @@ public actor Engine {
         public var widgets: [Widget] = []
         public var samples: [String: Sample] = [:]
         public var broken: [Broken] = []
+        /// When each card last changed.
+        public var updated: [String: Date] = [:]
 
         public init() {}
 
@@ -66,6 +68,7 @@ public actor Engine {
         state.broken = broken
         let ids = Set(widgets.map(\.id))
         state.samples = state.samples.filter { ids.contains($0.key) }
+        state.updated = state.updated.filter { ids.contains($0.key) }
         pollers.values.forEach { $0.cancel() }
         pollers = [:]
         for widget in widgets { pollers[widget.id] = poll(widget) }
@@ -97,8 +100,14 @@ public actor Engine {
         guard !Task.isCancelled, state.widgets.contains(where: { $0.id == widget.id }) else { return }
         if state.samples[widget.id] != sample {
             state.samples[widget.id] = sample
+            state.updated[widget.id] = Date()
             publish(state)
         }
+    }
+
+    /// What a widget would show, without adding it (commands show that they need approval).
+    public func preview(_ widget: Widget) async -> Sample {
+        await sampler.sample(widget)
     }
 
     // MARK: Approvals and actions

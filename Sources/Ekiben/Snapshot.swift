@@ -13,7 +13,10 @@ enum Snapshot {
         try? await Task.sleep(for: .seconds(1))
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             await save(PanelView(model: model).background(.background), name: "panel-\(name)", appearance: appearance, to: folder)
-            await save(AddWidgetView(model: model), name: "add-\(name)", appearance: appearance, to: folder)
+            for (page, section) in [("add", WindowSection.presets(nil)), ("agents", .agents), ("general", .general)] {
+                model.section = section
+                await save(MainWindow(model: model), name: "\(page)-\(name)", appearance: appearance, to: folder)
+            }
         }
         exit(0)
     }

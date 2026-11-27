@@ -59,12 +59,14 @@ extension View {
 /// A small quiet button that renders the same everywhere, including snapshots.
 struct QuietButtonStyle: ButtonStyle {
     var prominent = false
+    /// Share the row's width with the other buttons.
+    var fill = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.callout.weight(.medium))
-            .padding(.horizontal, 10)
-            .frame(minHeight: 26)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: fill ? .infinity : nil, minHeight: 30)
             .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
             .background(prominent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.fill.tertiary),
                         in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -75,11 +77,14 @@ struct QuietButtonStyle: ButtonStyle {
 
 /// An icon-only button with a hover-free, compact hit area.
 struct IconButtonStyle: ButtonStyle {
+    /// A visible square behind the icon, for toolbar-like buttons.
+    var filled = false
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .medium))
-            .frame(width: 26, height: 26)
-            .background(.fill.tertiary.opacity(configuration.isPressed ? 1 : 0), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .frame(width: filled ? 30 : 26, height: filled ? 30 : 26)
+            .background(.fill.tertiary.opacity(filled || configuration.isPressed ? 1 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
     }
 }

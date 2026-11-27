@@ -11,7 +11,7 @@ A menu bar for macOS that your AI agents can fill. Ask Claude Code, Codex or any
 </p>
 
 - **One icon, a panel of cards.** Pin any card as its own menu bar item when you want it at a glance.
-- **Agents build it.** A local MCP server lets any agent add, change and check widgets.
+- **Agents build it.** Type *"add my GitLab MRs with CI status"* in the panel's **Change this panel** box and your agent (Claude Code by default) builds the widget. Any MCP client can add, change and check widgets.
 - **Any source.** A script in any language, a JSON URL on your Mac or tailnet, state pushed by an agent, built-in system stats, or an OpenAI-compatible model server.
 - **One output format.** Sources print a small JSON object (schema v1). Invalid output shows as an error, never as half a card.
 - **You stay in charge.** A command runs only after you click **Approve**, and again after any change to it. Agents can't approve.

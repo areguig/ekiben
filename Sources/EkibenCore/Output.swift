@@ -47,6 +47,8 @@ public struct Output: Codable, Sendable, Equatable {
     public var progress: Double?
     public var progressLabel: String?
     public var rows: [Row]?
+    /// Up to 4 small labelled values side by side (RAM, accept rate…).
+    public var tiles: [Row]?
     public var gauges: [Gauge]?
     /// Text for the widget's own menu bar item when it is pinned; default: value + unit.
     public var pin: String?
@@ -54,7 +56,7 @@ public struct Output: Codable, Sendable, Equatable {
     public init() {}
 
     static let fields: Set<String> = ["v", "status", "state", "title", "subtitle", "value", "unit", "icon", "spark",
-                                      "progress", "progressLabel", "rows", "gauges", "pin"]
+                                      "progress", "progressLabel", "rows", "tiles", "gauges", "pin"]
 
     /// The text a pinned item shows.
     public var pinText: String? {
@@ -120,6 +122,13 @@ public extension Output {
                 out.rows = list.enumerated().compactMap { i, item in row(item, at: "$.rows[\(i)]", &problems) }
             } else {
                 problems.append("$.rows: must be a list of at most 12 {label, value, status?}")
+            }
+        }
+        if let raw = object["tiles"] {
+            if let list = raw as? [Any], list.count <= 4 {
+                out.tiles = list.enumerated().compactMap { i, item in row(item, at: "$.tiles[\(i)]", &problems) }
+            } else {
+                problems.append("$.tiles: must be a list of at most 4 {label, value, status?}")
             }
         }
         if let raw = object["gauges"] {

@@ -8,11 +8,12 @@ import Testing
     @Test func readsAFullOutput() throws {
         let out = try parse("""
             {"v":1,"status":"busy","state":"Generating","value":28.364,"unit":"tok/s","spark":[1,2,3],"progress":0.5,
-             "rows":[{"label":"Context","value":50836}],"gauges":[{"label":"CPU","value":0.34,"status":"ok"}],"pin":"28 tok/s"}
+             "rows":[{"label":"Context","value":50836}],"tiles":[{"label":"RAM","value":"23.8 GB"}],"gauges":[{"label":"CPU","value":0.34,"status":"ok"}],"pin":"28 tok/s"}
             """).get()
         #expect(out.status == .busy)
         #expect(out.value == "28.4")
         #expect(out.rows == [Row(label: "Context", value: "50836")])
+        #expect(out.tiles == [Row(label: "RAM", value: "23.8 GB")])
         #expect(out.gauges?.first?.value == 0.34)
         #expect(out.pinText == "28 tok/s")
     }

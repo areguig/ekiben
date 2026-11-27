@@ -92,7 +92,7 @@ ok "actions are checked; widgets can be removed"
 kill ${pids[-1]}; pids[-1]=()
 rm -rf "$shots"
 "$app" --home "$home/data" --port $((port + 2)) --snapshot "$shots" >/dev/null 2>&1 || true
-for name in panel-light panel-dark add-light add-dark; do
+for name in panel-light panel-dark add-light add-dark agents-light general-dark; do
   [[ -s $shots/$name.png ]] || fail "snapshot $name.png missing"
 done
 ok "snapshots in $shots"

@@ -42,12 +42,10 @@ public struct ModelServer: Sendable {
     private func describe(health: Any, active: Int, into out: inout Output) {
         if active > 0 { out.status = .busy; out.state = "Generating · \(active) request\(active == 1 ? "" : "s")" }
         if let name = JSONPath.value("$.startup.backend.display_name", in: health) as? String { out.title = name }
-        var rows: [Row] = []
-        if let mode = JSONPath.value("$.runtime_mode", in: health) as? String { rows.append(Row(label: "Mode", value: mode)) }
+        if let mode = JSONPath.value("$.runtime_mode", in: health) as? String { out.rows = [Row(label: "Mode", value: mode)] }
         if let level = JSONPath.value("$.thermal_pressure.level", in: health) as? String {
-            rows.append(Row(label: "Thermal", value: level.capitalized, status: level == "nominal" ? .ok : .warn))
+            out.tiles = [Row(label: "Thermal", value: level.capitalized, status: level == "nominal" ? .ok : .warn)]
         }
-        out.rows = rows
     }
 
     private func describe(metrics: Any, into out: inout Output) {
@@ -62,10 +60,12 @@ public struct ModelServer: Sendable {
             let cached = (latest["cached_tokens"] as? Double).map { " · \(Self.compact($0)) cached" } ?? ""
             rows.insert(Row(label: "Context", value: Self.compact(context) + cached), at: 0)
         }
-        if let ttft = latest["ttft_s"] as? Double { rows.append(Row(label: "First token", value: "\(Output.format(ttft)) s")) }
+        var tiles: [Row] = []
+        if let ttft = latest["ttft_s"] as? Double { tiles.append(Row(label: "First token", value: "\(Output.format(ttft)) s")) }
         if let drafted = latest["drafted_tokens"] as? Double, drafted > 0, let accepted = latest["accepted_drafts"] as? Double {
-            rows.append(Row(label: "Draft accept", value: "\(Int((accepted / drafted * 100).rounded()))%"))
+            tiles.append(Row(label: "Draft accept", value: "\(Int((accepted / drafted * 100).rounded()))%"))
         }
+        out.tiles = Array((tiles + (out.tiles ?? [])).prefix(4))
         if (latest["finish_reason"] as? String) == "length" {
             rows.append(Row(label: "Last reply", value: "Hit max tokens", status: .warn))
         }

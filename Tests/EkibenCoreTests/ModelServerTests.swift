@@ -39,7 +39,9 @@ import Testing
         #expect(out.spark == [30, 28.36])
         let rows = Dictionary(uniqueKeysWithValues: (out.rows ?? []).map { ($0.label, $0.value) })
         #expect(rows["Context"] == "50.8k · 34.4k cached")
-        #expect(rows["Draft accept"] == "62%")
+        #expect(rows["Mode"] == "Sustained MTP")
+        #expect(out.tiles?.map(\.label) == ["First token", "Draft accept", "Thermal"])
+        #expect(out.tiles?[1].value == "62%")
         #expect(rows["Last reply"] == "Hit max tokens")
         #expect(out.pin == "28.4 tok/s")
     }

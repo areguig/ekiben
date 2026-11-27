@@ -93,7 +93,7 @@ public extension Preset {
     static let agentJob = Preset(
         id: "agent-job", title: "Agent job",
         summary: "Progress that an agent or a script pushes (MCP set_state or POST /state/<id>). Nothing is polled.",
-        icon: "terminal", category: "Agents",
+        icon: "terminal", category: "Jobs",
         params: [Param(name: "title", summary: "card title", fallback: "Agent job")],
         build: { p in Widget(id: slug(p["title"]!), title: p["title"]!, icon: "terminal", accent: .orange, source: .push) })
 

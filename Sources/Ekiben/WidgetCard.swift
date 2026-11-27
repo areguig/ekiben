@@ -8,27 +8,18 @@ struct WidgetCard: View {
     let sample: Sample?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             header
             content
             if let note = model.notes[widget.id] {
                 Text(note).font(.caption).foregroundStyle(.secondary)
             }
-            if let confirming = model.confirming, confirming.widget == widget.id {
-                ActionConfirm(action: confirming.action,
-                              allow: { model.allowAndRun(confirming.action, on: widget) },
-                              cancel: { model.confirming = nil })
-            } else if !actions.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(actions) { action in
-                        Button(action.label) { model.tap(action, on: widget) }.buttonStyle(QuietButtonStyle())
-                    }
-                }
-            }
+            footer
         }
         .card()
         .contextMenu {
             Button(widget.pinned == true ? "Unpin from Menu Bar" : "Pin to Menu Bar") { model.togglePin(widget) }
+            Button("Show Widget File") { model.reveal(widget) }
             Divider()
             Button("Remove Widget", role: .destructive) { model.remove(widget) }
         }
@@ -47,12 +38,16 @@ struct WidgetCard: View {
     private var header: some View {
         HStack(spacing: 8) {
             Image(systemName: output?.icon ?? widget.icon ?? "square.grid.2x2")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(widget.tint)
                 .frame(width: 18)
             Text(output?.title ?? widget.title).font(.headline).lineLimit(1)
             if output?.state == nil, let status = output?.status, status != .ok { StatusDot(status: status) }
             Spacer(minLength: 4)
+            if case .push = widget.source, let updated = model.state.updated[widget.id] {
+                Text("pushed \(updated, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Button { model.togglePin(widget) } label: {
                 Image(systemName: widget.pinned == true ? "pin.fill" : "pin")
                     .foregroundStyle(widget.pinned == true ? AnyShapeStyle(widget.tint) : AnyShapeStyle(.tertiary))
@@ -69,13 +64,32 @@ struct WidgetCard: View {
         case let .output(out):
             OutputView(output: out, tint: widget.tint)
         case let .needsApproval(command, changed):
-            ApprovalView(command: command, changed: changed) { model.approve(widget) }
+            ApprovalView(widget: widget, command: command, changed: changed, model: model)
         case let .schemaError(problems):
             ProblemView(title: "The output doesn't match schema v1", lines: problems, symbol: "exclamationmark.triangle.fill", color: .red)
         case let .failed(problem):
             ProblemView(title: problem, lines: [], symbol: "exclamationmark.circle.fill", color: .orange)
         case .waiting:
             Text("Waiting for its first update").font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var footer: some View {
+        if let confirming = model.confirming, confirming.widget == widget.id {
+            ActionConfirm(action: confirming.action,
+                          allow: { model.allowAndRun(confirming.action, on: widget) },
+                          cancel: { model.confirming = nil })
+        } else if case let .schemaError(problems)? = sample {
+            Button("Ask Agent to Fix") {
+                model.ask("The Ekiben widget \"\(widget.id)\" prints invalid output: \(problems.joined(separator: "; ")). Fix it.")
+            }
+            .buttonStyle(QuietButtonStyle(fill: true))
+        } else if !actions.isEmpty {
+            HStack(spacing: 8) {
+                ForEach(actions) { action in
+                    Button(action.label) { model.tap(action, on: widget) }.buttonStyle(QuietButtonStyle(fill: true))
+                }
+            }
         }
     }
 }
@@ -86,28 +100,28 @@ struct OutputView: View {
     let tint: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let state = output.state {
-                HStack(spacing: 6) {
-                    if let status = output.status { StatusDot(status: status) }
-                    Text(state)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(Self.style(output.status))
-                }
-            }
-            if output.value != nil || output.spark != nil {
-                HStack(alignment: .lastTextBaseline, spacing: 12) {
-                    if let value = output.value {
-                        HStack(alignment: .lastTextBaseline, spacing: 4) {
-                            Text(value).font(.system(size: 28, weight: .semibold, design: .rounded)).monospacedDigit()
-                            if let unit = output.unit { Text(unit).font(.callout).foregroundStyle(.secondary) }
+        VStack(alignment: .leading, spacing: 12) {
+            if output.state != nil || output.value != nil || output.spark != nil {
+                HStack(alignment: .bottom, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let state = output.state {
+                            HStack(spacing: 6) {
+                                if let status = output.status { StatusDot(status: status, size: 8) }
+                                Text(state).font(.callout.weight(.medium)).foregroundStyle(Self.style(output.status))
+                            }
+                        }
+                        if let value = output.value {
+                            HStack(alignment: .lastTextBaseline, spacing: 4) {
+                                Text(value).font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
+                                if let unit = output.unit { Text(unit).font(.callout.weight(.medium)).foregroundStyle(.secondary) }
+                            }
                         }
                     }
                     if let spark = output.spark, spark.count > 1 {
                         Spacer(minLength: 0)
                         Sparkline(values: spark, color: tint)
-                            .frame(maxWidth: output.value == nil ? .infinity : 120)
-                            .frame(height: 30)
+                            .frame(maxWidth: output.value == nil && output.state == nil ? .infinity : 150)
+                            .frame(height: 40)
                     }
                 }
             }
@@ -115,37 +129,41 @@ struct OutputView: View {
                 Text(subtitle).font(.callout).foregroundStyle(.secondary)
             }
             if let progress = output.progress {
-                VStack(alignment: .leading, spacing: 5) {
-                    if let label = output.progressLabel {
-                        Text(label).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(output.progressLabel ?? "Progress").foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(Int((progress * 100).rounded()))%").monospacedDigit()
                     }
+                    .font(.caption)
                     ProgressBar(value: progress, color: tint)
+                }
+            }
+            if let tiles = output.tiles, !tiles.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(Array(tiles.enumerated()), id: \.offset) { _, tile in Tile(row: tile) }
                 }
             }
             if let gauges = output.gauges, !gauges.isEmpty {
                 HStack(spacing: 8) { ForEach(Array(gauges.enumerated()), id: \.offset) { GaugeRing(gauge: $0.element) } }
-                    .padding(.top, 2)
             }
             if let rows = output.rows, !rows.isEmpty {
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 5) {
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         GridRow {
                             Text(row.label).foregroundStyle(.secondary)
                             Text(row.value)
                                 .foregroundStyle(row.status.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.primary))
                                 .monospacedDigit()
-                                .gridColumnAlignment(.trailing)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                         }
                     }
                 }
-                .font(.callout)
+                .font(.caption)
             }
         }
     }
-}
 
-extension OutputView {
     /// Neutral and muted states read as secondary text; the others take their status colour.
     static func style(_ status: Status?) -> AnyShapeStyle {
         guard let status, status != .muted else { return AnyShapeStyle(.secondary) }
@@ -153,28 +171,56 @@ extension OutputView {
     }
 }
 
-/// A command the user hasn't approved: what it runs, and one button.
-struct ApprovalView: View {
-    let command: [String]
-    let changed: Bool
-    let approve: () -> Void
+/// A small labelled value on its own background.
+struct Tile: View {
+    let row: Row
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(changed ? "This command changed since you approved it" : "This widget runs a command on your Mac",
-                  systemImage: "lock.shield")
-                .font(.callout.weight(.medium))
-                .foregroundStyle(.orange)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(row.label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            Text(row.value).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1)
+                .foregroundStyle(row.status.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.primary))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+/// A command the user hasn't approved: what it is, what it runs, and the choice.
+struct ApprovalView: View {
+    let widget: Widget
+    let command: [String]
+    let changed: Bool
+    let model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "lock.shield")
+                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(.orange)
+                    .frame(width: 30, height: 30)
+                    .background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(changed ? "This script changed since you approved it" : "This widget runs a script")
+                        .font(.callout.weight(.semibold))
+                    Text("Every \(Output.format(widget.interval)) s, as you. Approve once; any change asks again.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Text(command.joined(separator: " "))
                 .font(.system(.caption, design: .monospaced))
                 .textSelection(.enabled)
+                .lineLimit(3)
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            HStack {
-                Text("It runs every few seconds, as you.").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Button("View Script") { model.reveal(command: command) }.buttonStyle(QuietButtonStyle())
                 Spacer()
-                Button("Approve", action: approve).buttonStyle(QuietButtonStyle(prominent: true))
+                Button("Remove") { model.remove(widget) }.buttonStyle(QuietButtonStyle())
+                Button("Approve") { model.approve(widget) }.buttonStyle(QuietButtonStyle(prominent: true))
             }
         }
     }
@@ -191,7 +237,7 @@ struct ActionConfirm: View {
             Text("Allow “\(action.label)” to run this?").font(.callout.weight(.medium))
             Text(action.command.joined(separator: " ")).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
                 .textSelection(.enabled)
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Spacer()
                 Button("Cancel", action: cancel).buttonStyle(QuietButtonStyle())
                 Button("Allow and Run", action: allow).buttonStyle(QuietButtonStyle(prominent: true))

@@ -13,14 +13,20 @@ final class AppModel {
     /// A short note per card after an action ("Stop failed …").
     private(set) var notes: [String: String] = [:]
     private(set) var serverProblem: String?
+    /// Where the Ekiben window opens.
+    var section: WindowSection = .presets(nil)
+    /// Agents that used MCP in the last few minutes.
+    private(set) var connected: [String] = []
 
     let engine: Engine
+    let asker: Asker
     let port: Int
     let token: String
-    private var server: Task<Void, Never>?
+    private var server: EkibenServer?
 
     init(paths: Paths = .standard, port: Int = AppModel.defaultPort, serve: Bool = true) {
         engine = Engine(paths: paths)
+        asker = Asker(paths: paths, port: port)
         self.port = port
         token = (try? paths.readToken()) ?? ""
         let engine = engine
@@ -34,13 +40,31 @@ final class AppModel {
 
     private func startServer(paths: Paths) {
         let server = EkibenServer(tools: Tools(paths: paths, control: engine), token: token)
+        self.server = server
         let port = port
-        self.server = Task { [weak self] in
+        Task { [weak self] in
             do { try await server.run(port: port) } catch {
-                await MainActor.run { self?.serverProblem = "MCP is off: port \(port) is busy (\(error.localizedDescription))" }
+                self?.serverProblem = "Port \(port) is busy (\(error.localizedDescription))"
+            }
+        }
+        Task { [weak self] in
+            while !Task.isCancelled {
+                let names = await server.clients()
+                guard let self else { return }
+                if names != connected { connected = names }
+                try? await Task.sleep(for: .seconds(5))
             }
         }
     }
+
+    /// "MCP on · Claude Code connected".
+    var mcpStatus: String {
+        if serverProblem != nil { return "MCP off · port \(port) busy" }
+        if connected.isEmpty { return "MCP on · no agent connected yet" }
+        return "MCP on · \(ListFormatter.localizedString(byJoining: connected)) connected"
+    }
+
+    func ask(_ request: String) { asker.ask(request) }
 
     var widgets: [Widget] { state.widgets }
     var pinned: [Widget] { state.widgets.filter { $0.pinned == true } }
@@ -100,10 +124,19 @@ final class AppModel {
         Task { await engine.reload() }
     }
 
-    /// Adds a widget from a preset; the error text when it can't.
-    func add(_ preset: Preset, values: [String: String]) -> String? {
+    /// The widget a preset makes with these values and options, or why it can't.
+    func draft(_ preset: Preset, values: [String: String], options: WidgetOptions) -> Result<Widget, Error> {
+        Result {
+            var widget = try preset.make(values.filter { !$0.value.isEmpty })
+            options.apply(to: &widget)
+            return widget
+        }
+    }
+
+    /// Adds a widget; the error text when it can't.
+    func add(_ draft: Widget) -> String? {
         do {
-            var widget = try preset.make(values)
+            var widget = draft
             let store = WidgetStore(folder: engine.paths.widgets)
             var id = widget.id, n = 2
             while store.get(id) != nil { id = "\(widget.id)-\(n)"; n += 1 }
@@ -123,6 +156,21 @@ final class AppModel {
     }
 
     func openFolder() { NSWorkspace.shared.open(engine.paths.root) }
+
+    func reveal(_ widget: Widget) {
+        NSWorkspace.shared.activateFileViewerSelecting([engine.paths.widgets.appending(path: "\(widget.id).json")])
+    }
+
+    /// Shows the first file the command names (the script) in Finder.
+    func reveal(command: [String]) {
+        let files = command.map(Runner.expand).filter { $0.hasPrefix("/") && FileManager.default.fileExists(atPath: $0) }
+        if let file = files.last { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file)]) }
+    }
+
+    var settings: Settings {
+        get { Settings.load(engine.paths) }
+        set { try? newValue.save(engine.paths) }
+    }
 
     // MARK: MCP setup
 

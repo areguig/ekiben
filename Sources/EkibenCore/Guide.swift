@@ -56,6 +56,7 @@ public enum Guide {
           "spark": [58, 59, 61],            recent values, oldest first, at most 120
           "progress": 0.64, "progressLabel": "9 / 14 tests",
           "rows": [{"label": "Fan", "value": "2100 rpm", "status": "ok"}],          at most 12
+          "tiles": [{"label": "RAM", "value": "23.8 GB"}],                         at most 4 small values side by side
           "gauges": [{"label": "CPU", "value": 0.34, "status": "ok"}],              at most 4, value 0–1
           "pin": "61°"                      text of the pinned menu bar item, default value + unit
         }

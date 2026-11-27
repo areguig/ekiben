@@ -9,6 +9,8 @@ public actor EkibenServer {
     private struct Session {
         let server: Server
         let transport: StatefulHTTPServerTransport
+        let client: String
+        var seen: Date
     }
 
     private let tools: Tools
@@ -56,12 +58,13 @@ public actor EkibenServer {
             return .error(statusCode: 401, .invalidRequest("Ekiben needs its token: copy the MCP setup from Ekiben's settings"))
         }
         if let id = request.header(HTTPHeaderName.sessionID), let session = sessions[id] {
+            sessions[id]?.seen = Date()
             let response = await session.transport.handleRequest(request)
             if request.method == "DELETE", response.statusCode == 200 { sessions[id] = nil }
             return response
         }
         guard request.method == "POST", let body = request.body,
-              (try? JSONDecoder().decode(Method.self, from: body))?.method == "initialize"
+              let initialize = try? JSONDecoder().decode(Method.self, from: body), initialize.method == "initialize"
         else { return .error(statusCode: 404, .invalidRequest("Session not found; initialize first")) }
 
         let id = UUID().uuidString
@@ -73,7 +76,7 @@ public actor EkibenServer {
             let (text, isError) = await tools.call(params.name, params.arguments ?? [:])
             return .init(content: [.text(text: text, annotations: nil, _meta: nil)], isError: isError)
         }
-        sessions[id] = Session(server: server, transport: transport)
+        sessions[id] = Session(server: server, transport: transport, client: initialize.params?.clientInfo?.name ?? "an agent", seen: Date())
         do {
             try await server.start(transport: transport)
         } catch {
@@ -83,7 +86,24 @@ public actor EkibenServer {
         return await transport.handleRequest(request)
     }
 
-    private struct Method: Decodable { let method: String }
+    /// Names of the agents that used MCP in the last `minutes`, most recent first.
+    public func clients(minutes: Double = 10) -> [String] {
+        let since = Date().addingTimeInterval(-minutes * 60)
+        var names: [String] = []
+        for session in sessions.values.sorted(by: { $0.seen > $1.seen }) where session.seen > since && !names.contains(session.client) {
+            names.append(session.client)
+        }
+        return names
+    }
+
+    private struct Method: Decodable {
+        struct Params: Decodable {
+            struct Client: Decodable { let name: String? }
+            let clientInfo: Client?
+        }
+        let method: String
+        let params: Params?
+    }
 
     private struct FixedID: SessionIDGenerator {
         let id: String
