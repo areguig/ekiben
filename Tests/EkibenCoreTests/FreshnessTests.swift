@@ -57,3 +57,44 @@ import Testing
         #expect(!Widget(id: "bad", title: "Bad", source: .push, staleAfter: -1).problems().isEmpty)
     }
 }
+
+@Suite struct ReloadTests {
+    @Test func metadataChangesDoNotRestartAnActiveCommand() async throws {
+        let home = try TempHome()
+        let marker = home.paths.root.appending(path: "launches")
+        let script = try home.script("slow.sh", "echo started >> '\(marker.path)'; sleep 1; echo '{\"v\":1,\"value\":\"ready\"}'")
+        var widget = Widget(id: "slow", title: "Slow", every: 60, source: .command(argv: [script], timeout: 5))
+        let store = WidgetStore(folder: home.paths.widgets)
+        try store.save(widget)
+        try Approvals(file: home.paths.approvals).approve("slow", command: [script], path: "/usr/bin:/bin")
+        let engine = Engine(paths: home.paths)
+        let published = Published()
+        await engine.start(path: "/usr/bin:/bin") { published.set($0) }
+        #expect(await published.wait { _ in FileManager.default.fileExists(atPath: marker.path) })
+        widget.pinned = true; widget.title = "Renamed"
+        try store.save(widget)
+        await engine.reload()
+        #expect(await published.wait { $0.samples["slow"]?.output?.value == "ready" })
+        let launches = try String(contentsOf: marker, encoding: .utf8).split(separator: "\n")
+        #expect(launches.count == 1)
+        await engine.stop()
+    }
+
+    @Test func changingSourceDropsThePreviousSourcesSample() async throws {
+        let home = try TempHome()
+        let store = WidgetStore(folder: home.paths.widgets)
+        var widget = Widget(id: "w", title: "W", source: .push, paused: true)
+        try store.save(widget)
+        StateStore(folder: home.paths.state).save("w", Output())
+        let engine = Engine(paths: home.paths)
+        await engine.start(path: "/usr/bin:/bin") { _ in }
+        await engine.refresh("w")
+        #expect(await engine.current().lastSuccess["w"] != nil)
+        widget.source = .system(metric: "cpu")
+        try store.save(widget)
+        await engine.reload()
+        #expect(await engine.current().samples["w"] == nil)
+        #expect(await engine.current().lastSuccess["w"] == nil)
+        await engine.stop()
+    }
+}

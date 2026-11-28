@@ -77,24 +77,33 @@ public actor Engine {
 
     public func card(_ id: String) -> Sample? { state.samples[id] }
 
-    /// Reads the widget files again and restarts every widget's clock, sampling each at once.
+    /// Reload definitions, keeping unaffected sources and in-flight work on their existing clocks.
     public func reload() {
         fingerprint = store.fingerprint()
         let (widgets, broken) = store.load()
-        let previous = Dictionary(uniqueKeysWithValues: state.widgets.map { ($0.id, $0.source) })
-        state.lastSuccess = state.lastSuccess.filter { id, _ in
-            widgets.contains { $0.id == id && previous[id] == $0.source }
+        let previous = Dictionary(uniqueKeysWithValues: state.widgets.map { ($0.id, $0) })
+        let unchangedSources = Set(widgets.filter { previous[$0.id]?.source == $0.source }.map(\.id))
+        let restarted = Set(widgets.filter {
+            guard let old = previous[$0.id] else { return true }
+            return old.source != $0.source || old.interval != $0.interval || (old.paused == true) != ($0.paused == true)
+        }.map(\.id))
+        let removed = Set(previous.keys).subtracting(widgets.map(\.id))
+        for id in restarted.union(removed) {
+            pollers.removeValue(forKey: id)?.cancel()
+            requests[id] = nil
+            state.refreshing.remove(id)
         }
+        state.lastSuccess = state.lastSuccess.filter { unchangedSources.contains($0.key) }
+        state.samples = state.samples.filter { unchangedSources.contains($0.key) }
+        state.updated = state.updated.filter { unchangedSources.contains($0.key) }
         state.widgets = widgets
         state.broken = broken
-        let ids = Set(widgets.map(\.id))
-        state.samples = state.samples.filter { ids.contains($0.key) }
-        state.updated = state.updated.filter { ids.contains($0.key) }
-        pollers.values.forEach { $0.cancel() }
-        pollers = [:]
-        requests = [:]
-        state.refreshing = []
-        for widget in widgets where widget.paused != true { pollers[widget.id] = poll(widget) }
+        for widget in widgets where widget.paused != true {
+            if restarted.contains(widget.id) { pollers[widget.id] = poll(widget) }
+            else if case .push = widget.source, pushedDate(widget.id) != state.lastSuccess[widget.id] {
+                Task { [weak self] in await self?.refresh(widget) }
+            }
+        }
         publish(state)
     }
 
