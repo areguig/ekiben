@@ -70,7 +70,12 @@ public struct FileChanges: Sendable {
         let added = paths.filter { before.files[$0] == nil }.count
         let removed = paths.filter { after.files[$0] == nil }.count
         let changed = paths.count - added - removed
-        return "Added \(added), changed \(changed), removed \(removed) config/script file\(paths.count == 1 ? "" : "s")"
+        let parts = [("Added", added), ("changed", changed), ("removed", removed)].filter { $0.1 > 0 }
+            .map { "\($0.0) \($0.1)" }
+        guard !parts.isEmpty else { return "No files changed" }
+        var text = parts.joined(separator: ", ")
+        text = text.prefix(1).uppercased() + text.dropFirst()
+        return text + " file" + (paths.count == 1 ? "" : "s")
     }
 
     /// Restore each file only if nobody has edited it since the operation finished.
