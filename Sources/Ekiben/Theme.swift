@@ -82,13 +82,10 @@ struct CardBackground: ViewModifier {
 extension View {
     func card(highlighted: Bool = false) -> some View { modifier(CardBackground(highlighted: highlighted)) }
 
-    /// System buttons: glass on macOS 26, bordered before. `prominent` for the one main action of a group.
+    /// System buttons. On macOS 26 the bordered styles already take the Liquid Glass look, and stay legible on the
+    /// panel's material where explicit glass would sit on glass. `prominent` for the one main action of a group.
     @ViewBuilder func systemButton(prominent: Bool = false) -> some View {
-        if #available(macOS 26, *) {
-            if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
-        } else {
-            if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
-        }
+        if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
     }
 }
 

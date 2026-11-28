@@ -7,6 +7,7 @@ struct PanelView: View {
     let model: AppModel
     @AppStorage("compactCards") private var compact = false
     @State private var contentHeight: CGFloat = 0
+    @State private var dropTarget: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -81,13 +82,32 @@ struct PanelView: View {
         return attention > 0 ? "\(base) · \(attention) need\(attention == 1 ? "s" : "") you" : base
     }
 
+    /// Dragging a card onto another puts it in that card's place.
+    private func drop(_ id: String?, on target: Widget) -> Bool {
+        dropTarget = nil
+        let ids = model.widgets.map(\.id)
+        guard let id, let from = ids.firstIndex(of: id), let to = ids.firstIndex(of: target.id), from != to,
+              let widget = model.widgets.first(where: { $0.id == id }) else { return false }
+        model.move(widget, by: to - from)
+        return true
+    }
+
     private var cards: some View {
         ScrollView {
             VStack(spacing: compact ? 6 : 10) {
                 ForEach(model.widgets) { widget in
                     WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id), compact: compact,
-                               highlighted: model.asker.touched.contains(widget.id))
+                               highlighted: model.asker.touched.contains(widget.id) || dropTarget == widget.id)
                         .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                        .draggable(widget.id) {
+                            Label(widget.title, systemImage: widget.symbol).padding(8)
+                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .dropDestination(for: String.self) { ids, _ in
+                            drop(ids.first, on: widget)
+                        } isTargeted: { over in
+                            if over { dropTarget = widget.id } else if dropTarget == widget.id { dropTarget = nil }
+                        }
                 }
                 ForEach(model.state.broken, id: \.file) { broken in
                     VStack(alignment: .leading, spacing: 8) {

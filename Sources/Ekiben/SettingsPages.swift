@@ -294,11 +294,13 @@ struct AgentAvailability: View {
         case nil:
             HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Checking…").foregroundStyle(.secondary) }
         case true?:
-            Label("\(model.settings.currentAgent.name) is installed", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+            Label { Text("\(model.settings.currentAgent.name) is installed") } icon: {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            }
         case false?:
-            Label("\(model.settings.currentAgent.name) wasn't found on your PATH", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+            Label { Text("\(model.settings.currentAgent.name) wasn't found on your PATH") } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
         }
     }
 }
