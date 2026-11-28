@@ -39,9 +39,9 @@ struct WidgetEditor: View {
         let draft = nav.drafts[original.id]
         _widget = State(initialValue: draft?.widget ?? original)
         _json = State(initialValue: draft?.json ?? Self.encode(original))
-        // JSON left unparseable stays visible, with its problem, when you come back.
-        if let draft, (try? Self.decode(draft.json)) == nil {
-            _jsonProblem = State(initialValue: "The JSON doesn't parse yet: fix it or Revert")
+        // JSON left invalid stays visible, with its problem, when you come back: checked as fully as while typing.
+        if let draft, let problem = Self.check(draft.json, id: original.id).problem {
+            _jsonProblem = State(initialValue: problem)
             _advanced = State(initialValue: true)
         }
     }
@@ -172,17 +172,9 @@ struct WidgetEditor: View {
         }
         .onChange(of: json) { _, text in
             defer { keepDraft() }
-            do {
-                let parsed = try Self.decode(text)
-                var problems = parsed.problems()
-                if parsed.id != original.id {
-                    problems.insert("id: stays \"\(original.id)\" here; to rename, duplicate the widget and remove this one", at: 0)
-                }
-                jsonProblem = problems.first
-                if problems.isEmpty, parsed != widget { widget = parsed }
-            } catch {
-                jsonProblem = WidgetStore.describe(error)
-            }
+            let (parsed, problem) = Self.check(text, id: original.id)
+            jsonProblem = problem
+            if let parsed, problem == nil, parsed != widget { widget = parsed }
         }
     }
 
@@ -227,6 +219,20 @@ struct WidgetEditor: View {
     private func save() {
         problem = model.update(widget)
         if problem == nil { nav.drafts[original.id] = nil }
+    }
+
+    /// The widget the JSON describes and its first problem: unreadable JSON, a schema problem, or a changed id.
+    static func check(_ text: String, id: String) -> (widget: Widget?, problem: String?) {
+        do {
+            let parsed = try decode(text)
+            var problems = parsed.problems()
+            if parsed.id != id {
+                problems.insert("id: stays \"\(id)\" here; to rename, duplicate the widget and remove this one", at: 0)
+            }
+            return (parsed, problems.first)
+        } catch {
+            return (nil, WidgetStore.describe(error))
+        }
     }
 
     static func encode(_ widget: Widget) -> String {
