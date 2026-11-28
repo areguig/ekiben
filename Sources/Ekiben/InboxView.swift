@@ -34,7 +34,9 @@ struct InboxView: View {
                 ContentUnavailableView {
                     Label("Nothing Reported Yet", systemImage: "tray")
                 } description: {
-                    Text("Scripts and agents can report here when a job finishes or fails:\n`ekiben-cli report --json -` or the MCP tool `report`.")
+                    Text("When a script, a scheduled job or an agent finishes something, it can leave a note here, like “Backup finished” or “Build failed”.")
+                } actions: {
+                    Link("How to Send a Report…", destination: URL(string: "https://github.com/areguig/ekiben#inbox")!)
                 }
             } else {
                 ScrollViewReader { proxy in
