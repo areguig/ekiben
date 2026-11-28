@@ -15,8 +15,14 @@ public enum Guide {
         """
         # Ekiben widgets
 
-        A widget is a JSON file in \(Paths.standard.widgets.path)/<id>.json. Edit it there or use add_widget / update_widget;
-        changes show within two seconds.
+        A widget is a JSON file in ~/.config/ekiben/widgets/<id>.json. Edit it there or use add_widget / update_widget;
+        changes show within two seconds. These are the default paths; EKIBEN_HOME selects a custom instance.
+        When reading guide.md locally, its parent directory is this instance's data folder.
+        The app serves this same guide at /guide.md without authentication; it contains no private widget data.
+        Agent Connect registers a bundled ekiben-cli mcp stdio bridge. The bridge reads the local token internally;
+        the harness config contains only the helper command, Ekiben home and port. Keep Ekiben.app running.
+        After setup, restart or reload the harness. A local agent can read this guide file directly; a cloud-side
+        web fetch cannot reach this Mac's loopback server. Connection setup and reading a guide are separate.
 
         ## Inbox
         report accepts a JSON object:
@@ -61,14 +67,14 @@ public enum Guide {
         ## Sources
         - {"type": "command", "command": ["~/bin/gpu-temp", "--json"], "timeout": 10}
           Any program, argv only (no shell). It must print ONE schema-v1 JSON object (below). Needs the user's approval,
-          again after any change to the argv or to a file it names. Put scripts in \(Paths.standard.scripts.path).
+          again after any change to the argv or to a file it names. Put scripts in ~/.config/ekiben/scripts.
         - {"type": "http", "url": "http://127.0.0.1:9000/stats"}
           The URL returns schema-v1 JSON. Or add "map" to read any JSON:
           "map": {"value": "$.queue.length", "state": "{$.queue.name} queue", "status": "$.health"}
           A bare "$.path" keeps the value's type; text with {$.path} parts becomes a string.
           Only this Mac (127.0.0.1, localhost, .local) and the tailnet (*.ts.net, 100.64/10).
         - {"type": "push"}   Nothing is polled: send state with set_state, or
-          curl -X POST -H "Authorization: Bearer $(cat \(Paths.standard.token.path))" --data '{"v":1,...}' http://127.0.0.1:<port>/state/<id>
+          POST http://127.0.0.1:<port>/state/<id> with local bearer authorization (never print or share the token).
         - {"type": "system", "metric": "\(SystemMetric.all.joined(separator: " | "))"}   built in
         - {"type": "openai", "url": "http://127.0.0.1:8080"}   an OpenAI-compatible model server, built in
 
@@ -94,5 +100,13 @@ public enum Guide {
         - Keep it calm: pin only what the user wants at a glance; use status warn/error only when it needs attention.
         - Never put secrets in widgets or scripts' arguments.
         """
+    }
+}
+
+public extension Paths {
+    var guide: URL { root.appending(path: "guide.md") }
+    func writeGuide() throws {
+        try create()
+        try Data(Guide.text.utf8).write(to: guide, options: .atomic)
     }
 }

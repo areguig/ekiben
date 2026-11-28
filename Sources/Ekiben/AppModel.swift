@@ -22,6 +22,8 @@ final class AppModel {
     private(set) var notificationProblem: String?
     private(set) var hotkeyProblem: String?
     private(set) var credentialReferences: [String] = []
+    private(set) var connectionProblem: String?
+    private let agentConnector: AgentConnector
     var openPanel: (() -> Void)?
     var openInboxItem: ((UUID) -> Void)?
     /// Windows a link can open: settings, the widget library, one widget's editor. Never runs anything.
@@ -48,6 +50,8 @@ final class AppModel {
         credentialReferences = (try? CredentialStore().references()) ?? []
         self.port = port
         token = (try? paths.readToken()) ?? ""
+        agentConnector = AgentConnector(paths: paths, port: port)
+        do { try paths.writeGuide() } catch { connectionProblem = error.localizedDescription }
         let engine = engine
         Task { [weak self] in
             await engine.start(onInbox: { item in Task { @MainActor in
@@ -98,6 +102,22 @@ final class AppModel {
         if serverProblem != nil { return "MCP off · port \(port) busy" }
         if connected.isEmpty { return "MCP on · no agent connected yet" }
         return "MCP on · \(ListFormatter.localizedString(byJoining: connected)) connected"
+    }
+
+    var agentGuideFile: URL { engine.paths.guide }
+    var agentGuideURL: URL { URL(string: "http://127.0.0.1:\(port)/guide.md")! }
+    var agentGuidePrompt: String {
+        "Before using Ekiben, read the local guide at \(String(reflecting: agentGuideFile.path)) and follow it. Data folder: \(String(reflecting: engine.paths.root.path)). Then use the configured ekiben MCP tools."
+    }
+    func planAgentConnection(_ harness: AgentHarness) async -> AgentConnectionPlan? {
+        connectionProblem = nil
+        do { return try await agentConnector.plan(harness) }
+        catch { connectionProblem = error.localizedDescription; return nil }
+    }
+    func applyAgentConnection(_ plan: AgentConnectionPlan) async -> String? {
+        connectionProblem = nil
+        do { try await agentConnector.apply(plan); return nil }
+        catch { connectionProblem = error.localizedDescription; return connectionProblem }
     }
 
     func report(_ report: InboxReport) async -> String? {

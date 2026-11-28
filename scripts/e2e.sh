@@ -32,6 +32,9 @@ for i in {1..50}; do curl -sf $base/health >/dev/null && break; sleep 0.2; done
 curl -sf $base/health >/dev/null || fail "app didn't start: $(tail -5 $home/app.log)"
 token=$(<"$home/data/token")
 ok "app is up on :$port"
+curl -sf $base/guide.md > "$home/public-guide.md"
+cmp "$home/data/guide.md" "$home/public-guide.md" || fail "local and HTTP guides differ"
+ok "public guide matches the local guide without authentication"
 
 # MCP over streamable HTTP: replies come as JSON or as server-sent events.
 session=""

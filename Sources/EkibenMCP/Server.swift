@@ -31,6 +31,11 @@ public actor EkibenServer {
             try await self.push(request, id: context.parameters.get("id") ?? "")
         }
         router.post("inbox") { request, _ in try await self.report(request) }
+        router.get("guide.md") { _, _ in
+            var headers = HTTPFields()
+            headers[.contentType] = "text/markdown; charset=utf-8"
+            return Response(status: .ok, headers: headers, body: .init(byteBuffer: ByteBuffer(string: Guide.text)))
+        }
         router.get("health") { _, _ in "ok" }
         let app = Application(router: router, configuration: .init(address: .hostname("127.0.0.1", port: port)))
         try await app.runService(gracefulShutdownSignals: [])
