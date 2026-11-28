@@ -126,6 +126,7 @@ struct WidgetEditor: View {
             }
             .controlSize(.large)
             .padding(14)
+            .background(.bar)
         }
         .onChange(of: widget) { _, new in
             if (try? Self.decode(json)) != new { json = Self.encode(new) }

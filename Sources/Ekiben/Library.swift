@@ -53,6 +53,7 @@ struct LibraryView: View {
             }
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(.background)
             .navigationTitle(nav.libraryCategory ?? "All Widgets")
             .searchable(text: $search, placement: .toolbar, prompt: "Search widgets")
             .inspector(isPresented: .constant(current != nil)) {
@@ -168,6 +169,7 @@ struct PresetEditor: View {
             }
             .controlSize(.large)
             .padding(14)
+            .background(.bar)
         }
         .task(id: draftKey) {
             try? await Task.sleep(for: .milliseconds(300))
@@ -222,8 +224,9 @@ struct RefreshPicker: View {
     }
 
     private var options: [Double] {
-        var values = Self.choices.filter { $0 != fallback }
-        if let every, !values.contains(every), every != fallback { values.append(every); values.sort() }
+        // An explicit value equal to the default still needs its own tag, or the picker shows nothing.
+        var values = Self.choices.filter { $0 != fallback || $0 == every }
+        if let every, !values.contains(every) { values.append(every); values.sort() }
         return values
     }
 

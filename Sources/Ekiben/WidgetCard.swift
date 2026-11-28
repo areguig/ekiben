@@ -47,10 +47,7 @@ struct WidgetCard: View {
         .contextMenu { if interactive { CardMenu(model: model, widget: widget) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(widget.title)
-        .accessibilityAction(named: "Refresh") { model.refresh(widget) }
-        .accessibilityAction(named: "Edit") { Windows.shared.show(.edit(widget.id)) }
-        .accessibilityAction(named: widget.isPinned ? "Unpin" : "Pin") { model.togglePin(widget) }
-        .accessibilityAction(named: "Remove") { model.remove(widget) }
+        .modifier(CardActions(model: model, widget: widget, enabled: interactive))
     }
 
     private var output: Output? { sample?.output }
@@ -432,6 +429,25 @@ struct ProblemView: View {
                 Text(line).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
             }
             if lines.count > 4 { Text("and \(lines.count - 4) more").font(.caption).foregroundStyle(.tertiary) }
+        }
+    }
+}
+
+/// VoiceOver's actions on a card, only where the card is real (never on a preview).
+struct CardActions: ViewModifier {
+    let model: AppModel
+    let widget: Widget
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .accessibilityAction(named: "Refresh") { model.refresh(widget) }
+                .accessibilityAction(named: "Edit") { Windows.shared.show(.edit(widget.id)) }
+                .accessibilityAction(named: widget.isPinned ? "Unpin" : "Pin") { model.togglePin(widget) }
+                .accessibilityAction(named: "Remove") { model.remove(widget) }
+        } else {
+            content
         }
     }
 }
