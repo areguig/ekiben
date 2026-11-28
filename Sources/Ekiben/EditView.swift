@@ -38,9 +38,9 @@ struct WidgetEditor: View {
                     TextField("Title", text: $widget.title)
                     LabeledContent("Icon") {
                         HStack {
-                            Image(systemName: widget.icon ?? "square.grid.2x2").foregroundStyle(widget.tint).frame(width: 20)
                             TextField("Icon", text: iconBinding, prompt: Text("SF Symbol name, e.g. thermometer.medium"))
                                 .labelsHidden()
+                            Image(systemName: widget.icon ?? "square.grid.2x2").foregroundStyle(widget.tint).frame(width: 20)
                         }
                     }
                     AccentPicker(accent: $widget.accent)
