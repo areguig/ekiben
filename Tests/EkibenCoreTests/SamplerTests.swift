@@ -87,8 +87,19 @@ import Testing
 
     @Test func systemMetricsAreInRange() async throws {
         let home = try TempHome()
-        let out = try #require(await sampler(home).sample(Widget(id: "s", title: "S", source: .system(metric: "overview"))).output)
-        #expect(out.gauges?.count == 3)
-        #expect(out.gauges?.allSatisfy { (0...1).contains($0.value) } == true)
+        let sampler = sampler(home)
+        for metric in SystemMetric.all {
+            let out = try #require(await sampler.sample(Widget(id: "s", title: "S", source: .system(metric: metric))).output)
+            if metric == "overview" {
+                #expect(out.gauges?.count == 3)
+                #expect(out.gauges?.allSatisfy { (0...1).contains($0.value) } == true)
+            } else if ["cpu", "memory", "disk"].contains(metric) {
+                if out.status != .muted {
+                    let value = try #require(out.value.flatMap(Double.init))
+                    #expect((0...100).contains(value))
+                }
+            } else { #expect(out.value?.isEmpty == false) }
+            if case let .failure(problem) = Output.parse(try JSONEncoder().encode(out)) { Issue.record("Invalid \(metric) output: \(problem)") }
+        }
     }
 }

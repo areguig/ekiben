@@ -8,17 +8,24 @@ public actor SystemStats {
     public init() {}
 
     public func output(_ metric: String) -> Output {
-        let cpu = cpuUsage(), memory = Self.memoryUsage(), disk = Self.diskUsage()
         var out = Output()
         out.icon = SystemMetric.icon(metric)
         switch metric {
-        case "cpu": out.value = percent(cpu); out.unit = "%"; out.status = Self.level(cpu)
-        case "memory": out.value = percent(memory); out.unit = "% used"; out.status = Self.level(memory)
-        case "disk": out.value = percent(disk); out.unit = "% used"; out.status = Self.level(disk)
+        case "cpu":
+            let cpu = cpuUsage()
+            out.value = percent(cpu); out.unit = "%"; out.status = Self.level(cpu)
+        case "memory":
+            let memory = Self.memoryUsage()
+            out.value = percent(memory); out.unit = "% used"; out.status = Self.level(memory)
+        case "disk":
+            let disk = Self.diskUsage()
+            out.value = percent(disk); out.unit = "% used"; out.status = Self.level(disk)
         case "thermal":
             let (word, status) = Self.thermal()
             out.value = word; out.status = status
         default:
+            // Disk capacity can enumerate APFS volumes and query CacheDelete. Only read it when displayed.
+            let cpu = cpuUsage(), memory = Self.memoryUsage(), disk = Self.diskUsage()
             out.gauges = [Gauge(label: "CPU", value: cpu ?? 0, status: Self.level(cpu)),
                           Gauge(label: "Memory", value: memory ?? 0, status: Self.level(memory)),
                           Gauge(label: "Disk", value: disk ?? 0, status: Self.level(disk))]
