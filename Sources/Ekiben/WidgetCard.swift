@@ -33,13 +33,18 @@ struct WidgetCard: View {
     private var showControls: Bool { hovering || focused }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 6 : 12) {
-            header
-            if !compact || needsUser { content }
-            if let note = model.notes[widget.id] {
-                Text(note).font(.caption).foregroundStyle(.secondary)
+        // The card's one clock: data goes stale with no event, so the card looks again every 5 s. Parts that don't
+        // depend on the time (OutputView, the sparkline) get equal inputs and aren't redrawn unless staleness flips.
+        TimelineView(.periodic(from: .now, by: 5)) { context in
+            let tick = Tick(now: context.date, stale: model.state.isStale(widget.id, at: context.date))
+            VStack(alignment: .leading, spacing: compact ? 6 : 12) {
+                header(tick)
+                if !compact || needsUser { content(tick) }
+                if let note = model.notes[widget.id] {
+                    Text(note).font(.caption).foregroundStyle(.secondary)
+                }
+                if interactive { footer }
             }
-            if interactive { footer }
         }
         .card(highlighted: highlighted)
         .opacity(widget.isPaused ? 0.65 : 1)
@@ -68,7 +73,13 @@ struct WidgetCard: View {
         }
     }
 
-    private var header: some View {
+    /// The time of the card's last look and whether its data was stale then.
+    struct Tick {
+        let now: Date
+        let stale: Bool
+    }
+
+    private func header(_ tick: Tick) -> some View {
         HStack(spacing: 8) {
             Image(systemName: output?.icon ?? widget.symbol)
                 .font(.system(size: 14, weight: .semibold))
@@ -83,11 +94,9 @@ struct WidgetCard: View {
             }
             Spacer(minLength: 4)
             if compact, let output, !needsUser {
-                TimelineView(.periodic(from: .now, by: 5)) { context in
-                    CompactValue(output: output, dimmed: model.state.isStale(widget.id, at: context.date))
-                }
+                CompactValue(output: output, dimmed: tick.stale)
             }
-            Freshness(model: model, widget: widget)
+            Freshness(model: model, widget: widget, tick: tick)
             if interactive {
                 if model.state.refreshing.contains(widget.id) {
                     ProgressView().controlSize(.mini).frame(width: 18, height: 26).accessibilityLabel("Refreshing")
@@ -119,15 +128,14 @@ struct WidgetCard: View {
         }
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(_ tick: Tick) -> some View {
         switch sample {
         case nil:
             Text(widget.isPaused ? "Paused" : "Loading…").font(.callout).foregroundStyle(.secondary)
         case let .output(out):
             // Stale data stays readable but steps back, so it's never taken for live.
-            TimelineView(.periodic(from: .now, by: 5)) { context in
-                OutputView(output: out, tint: widget.tint, dimmed: model.state.isStale(widget.id, at: context.date))
-            }
+            OutputView(output: out, tint: widget.tint, dimmed: tick.stale)
+                .equatable()
         case let .needsApproval(command, changed):
             if interactive {
                 ApprovalView(widget: widget, command: command, changed: changed, model: model)
@@ -136,24 +144,22 @@ struct WidgetCard: View {
             }
         case let .schemaError(problems):
             ProblemView(title: "The output doesn't match schema v1", lines: problems, symbol: "exclamationmark.triangle.fill", color: .red)
-            lastGood
+            lastGood(tick)
         case let .failed(problem):
             ProblemView(title: problem, lines: [], symbol: "exclamationmark.circle.fill", color: .red)
-            lastGood
+            lastGood(tick)
         case .waiting:
             Text("Waiting for its first update").font(.callout).foregroundStyle(.secondary)
         }
     }
 
     /// After a failure, the last data that came through, dimmed and labelled with its age so it's never taken for live.
-    @ViewBuilder private var lastGood: some View {
+    @ViewBuilder private func lastGood(_ tick: Tick) -> some View {
         if !compact, let out = model.state.lastGood[widget.id] {
             VStack(alignment: .leading, spacing: 6) {
                 if let last = model.state.lastSuccess[widget.id] {
-                    TimelineView(.periodic(from: .now, by: 30)) { context in
-                        Label("Last good data, \(Freshness.age(last, now: context.date))", systemImage: "clock.arrow.circlepath")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                    Label("Last good data, \(Freshness.age(last, now: tick.now))", systemImage: "clock.arrow.circlepath")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 OutputView(output: out, tint: widget.tint, dimmed: true)
             }
@@ -228,20 +234,20 @@ struct CardMenu: View {
 struct Freshness: View {
     let model: AppModel
     let widget: Widget
+    /// From the card's clock: Freshness has none of its own.
+    let tick: WidgetCard.Tick
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 5)) { context in
-            let last = model.state.lastSuccess[widget.id]
-            if widget.isPaused {
-                badge("Paused", symbol: "pause.fill", style: AnyShapeStyle(.secondary))
-            } else if model.state.isStale(widget.id, at: context.date), let last {
-                badge(Self.staleStamp(last, now: context.date), symbol: "clock.badge.exclamationmark", style: AnyShapeStyle(Color.orange))
-                    .fontWeight(.semibold)
-                    .help("No fresh data since \(last.formatted(date: .omitted, time: .shortened))")
-            } else if case .push = widget.source, let last {
-                Text(Self.age(last, now: context.date)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                    .help("Last pushed at \(last.formatted(date: .omitted, time: .standard))")
-            }
+        let last = model.state.lastSuccess[widget.id]
+        if widget.isPaused {
+            badge("Paused", symbol: "pause.fill", style: AnyShapeStyle(.secondary))
+        } else if tick.stale, let last {
+            badge(Self.staleStamp(last, now: tick.now), symbol: "clock.badge.exclamationmark", style: AnyShapeStyle(Color.orange))
+                .fontWeight(.semibold)
+                .help("No fresh data since \(last.formatted(date: .omitted, time: .shortened))")
+        } else if case .push = widget.source, let last {
+            Text(Self.age(last, now: tick.now)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                .help("Last pushed at \(last.formatted(date: .omitted, time: .standard))")
         }
     }
 
@@ -297,7 +303,8 @@ struct CompactValue: View {
 /// The parts of an output, each shown only when present.
 /// `dimmed` is for data that isn't live (stale, or the last good data after a failure): values and visuals step back to
 /// secondary, while warnings and errors keep their colour so they stay legible.
-struct OutputView: View {
+/// Equatable, so the card's 5 s clock doesn't redraw it (and its sparkline) when nothing in it changed.
+struct OutputView: View, Equatable {
     let output: Output
     let tint: Color
     var dimmed = false
