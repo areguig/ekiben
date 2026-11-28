@@ -156,4 +156,14 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
 
 public enum SystemMetric {
     public static let all = ["overview", "cpu", "memory", "disk", "thermal"]
+
+    public static func icon(_ metric: String) -> String {
+        switch metric {
+        case "cpu": "cpu"
+        case "memory": "memorychip"
+        case "disk": "internaldrive"
+        case "thermal": "thermometer.medium"
+        default: "gauge.with.dots.needle.50percent"
+        }
+    }
 }

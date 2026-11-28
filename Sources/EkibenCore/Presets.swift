@@ -81,13 +81,13 @@ public extension Preset {
     static let system = Preset(
         id: "system", title: "System",
         summary: "CPU, memory, disk and thermal state of this Mac. Built in, no script.",
-        icon: "cpu", category: "System",
+        icon: SystemMetric.icon("overview"), category: "System",
         params: [Param(name: "metric", summary: SystemMetric.all.joined(separator: " | "), fallback: "overview")],
         build: { p in
             let metric = p["metric"]!
             let titles = ["overview": "System", "cpu": "CPU", "memory": "Memory", "disk": "Disk", "thermal": "Thermal"]
             return Widget(id: metric == "overview" ? "system" : metric, title: titles[metric] ?? metric.capitalized,
-                          icon: "cpu", accent: .green, every: 5, source: .system(metric: metric))
+                          icon: SystemMetric.icon(metric), accent: .green, every: 5, source: .system(metric: metric))
         })
 
     static let agentJob = Preset(

@@ -10,6 +10,7 @@ public actor SystemStats {
     public func output(_ metric: String) -> Output {
         let cpu = cpuUsage(), memory = Self.memoryUsage(), disk = Self.diskUsage()
         var out = Output()
+        out.icon = SystemMetric.icon(metric)
         switch metric {
         case "cpu": out.value = percent(cpu); out.unit = "%"; out.status = Self.level(cpu)
         case "memory": out.value = percent(memory); out.unit = "% used"; out.status = Self.level(memory)
