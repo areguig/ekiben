@@ -37,6 +37,16 @@ public struct Preset: Sendable, Identifiable {
         for name in values.keys where !params.contains(where: { $0.name == name }) {
             problems.append("\(name): unknown parameter (\(params.map(\.name).joined(separator: ", ")))")
         }
+        for param in params {
+            guard let value = filled[param.name] else { continue }
+            switch param.kind {
+            case let .choice(options):
+                if !options.contains(value) { problems.append("\(param.name): choose \(options.joined(separator: ", "))") }
+            case .credentialReference:
+                if !value.isEmpty, !CredentialStore.validReference(value) { problems.append("\(param.name): a Keychain reference name, not a credential value") }
+            case .text: break
+            }
+        }
         guard problems.isEmpty else { throw StoreError.invalid(problems) }
         var widget = build(filled)
         if let id { widget.id = id }
@@ -61,7 +71,7 @@ public struct Preset: Sendable, Identifiable {
 }
 
 public extension Preset {
-    static let all: [Preset] = [modelServer, system, agentJob, jsonURL, script]
+    static let all: [Preset] = [system, stockQuote, githubCount, youtubeChannel, kubernetes, modelServer, agentJob, jsonURL, script, claudeUsage]
 
     static func named(_ id: String) -> Preset? { all.first { $0.id == id } }
 

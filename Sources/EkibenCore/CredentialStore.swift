@@ -54,7 +54,7 @@ public struct CredentialStore: Sendable {
             var result: CFTypeRef?
             try check(SecItemCopyMatching(query as CFDictionary, &result), reference: reference)
             guard let data = result as? Data, let value = String(data: data, encoding: .utf8), !value.isEmpty else {
-                throw StoreError.invalid(["Credential ‘\(reference)’ is empty or unreadable. Save it in Settings → Credentials."])
+                throw StoreError.invalid(["Credential ‘\(reference)’ is empty or unreadable. Save it in Settings → Keys."])
             }
             values[name] = value
         }
@@ -67,7 +67,7 @@ public struct CredentialStore: Sendable {
 
     private func check(_ status: OSStatus, reference: String) throws {
         guard status == errSecSuccess else {
-            throw StoreError.invalid(["Credential ‘\(reference)’ is unavailable (Keychain status \(status)). Save or unlock it in Settings → Credentials."])
+            throw StoreError.invalid(["Credential ‘\(reference)’ is unavailable (Keychain status \(status)). Save or unlock it in Settings → Keys."])
         }
     }
 }

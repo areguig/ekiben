@@ -169,7 +169,13 @@ public struct Tools: Sendable {
 
     static func describe(_ preset: Preset) -> String {
         "\(preset.id) — \(preset.title): \(preset.summary)\n" + preset.params.map { param in
-            "  \(param.name): \(param.summary)" + (param.fallback.map { $0.isEmpty ? " (optional)" : " (default \($0))" } ?? " (required)")
+            let kind: String
+            switch param.kind {
+            case .text: kind = ""
+            case let .choice(options): kind = " [choose: " + options.joined(separator: ", ") + "]"
+            case .credentialReference: kind = " [Keychain reference name only; add values in Settings → Keys]"
+            }
+            return "  \(param.name): \(param.summary)" + kind + (param.fallback.map { $0.isEmpty ? " (optional)" : " (default \($0))" } ?? " (required)")
         }.joined(separator: "\n")
     }
 

@@ -37,6 +37,8 @@ actor FakeControl: EkibenControl {
         #expect(await tools.call("guide", [:]).text.contains("schema v1"))
         let presets = await tools.call("list_presets", [:]).text
         for preset in Preset.all { #expect(presets.contains(preset.id)) }
+        #expect(presets.contains("choose: issues, prs"))
+        #expect(presets.contains("Keychain reference name only"))
     }
 
     @Test func addFromPresetWritesTheWidgetAndReloads() async {

@@ -8,11 +8,13 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 app="${1:-$HOME/Applications}/$name.app"
 
 swift build -c release --package-path "$repo" --product Ekiben
+swift build -c release --package-path "$repo" --product ekiben-cli
 bin=$(swift build -c release --package-path "$repo" --show-bin-path)
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/Ekiben" "$app/Contents/MacOS/$name"
+cp "$bin/ekiben-cli" "$app/Contents/MacOS/ekiben-cli"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -37,5 +39,6 @@ identities=$(security find-identity -v -p codesigning 2>/dev/null || true)
 identity=${EKIBEN_SIGN_IDENTITY:-$(printf '%s\n' "$identities" | awk '/Developer ID Application/ { print $2; exit }')}
 identity=${identity:-$(printf '%s\n' "$identities" | awk '/Apple Development/ { print $2; exit }')}
 identity=${identity:--}
+codesign --force --sign "$identity" --options runtime "$app/Contents/MacOS/ekiben-cli"
 codesign --force --sign "$identity" --options runtime "$app"
 echo "Built $app"

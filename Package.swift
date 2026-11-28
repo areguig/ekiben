@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [
         .executable(name: "Ekiben", targets: ["Ekiben"]),
+        .executable(name: "ekiben-cli", targets: ["EkibenCLI"]),
     ],
     dependencies: [
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.9.0"),
@@ -18,6 +19,7 @@ let package = Package(
             .product(name: "MCP", package: "swift-sdk"),
             .product(name: "Hummingbird", package: "hummingbird"),
         ]),
+        .executableTarget(name: "EkibenCLI", dependencies: ["EkibenCore"]),
         .executableTarget(name: "Ekiben", dependencies: ["EkibenCore", "EkibenMCP"]),
         .testTarget(name: "EkibenCoreTests", dependencies: ["EkibenCore"]),
         .testTarget(name: "EkibenTests", dependencies: ["Ekiben", "EkibenCore"]),

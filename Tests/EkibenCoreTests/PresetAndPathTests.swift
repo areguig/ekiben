@@ -7,7 +7,8 @@ import Testing
         for preset in Preset.all {
             let required = preset.params.filter { $0.fallback == nil }
             var values: [String: String] = [:]
-            for param in required { values[param.name] = param.name == "url" ? "http://127.0.0.1:9" : (param.name == "value" ? "$.x" : "/bin/echo") }
+            let examples = ["url": "http://127.0.0.1:9", "value": "$.x", "command": "/bin/echo", "key": "test-key", "repo": "owner/repo", "channel": "@example"]
+            for param in required { values[param.name] = examples[param.name] ?? "Example" }
             let widget = try preset.make(values)
             #expect(widget.problems().isEmpty, "\(preset.id)")
             #expect(widget.preset == preset.id)
