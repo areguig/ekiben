@@ -129,10 +129,28 @@ struct WidgetCard: View {
             }
         case let .schemaError(problems):
             ProblemView(title: "The output doesn't match schema v1", lines: problems, symbol: "exclamationmark.triangle.fill", color: .red)
+            lastGood
         case let .failed(problem):
             ProblemView(title: problem, lines: [], symbol: "exclamationmark.circle.fill", color: .orange)
+            lastGood
         case .waiting:
             Text("Waiting for its first update").font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    /// After a failure, the last data that came through, dimmed and labelled with its age so it's never taken for live.
+    @ViewBuilder private var lastGood: some View {
+        if !compact, let out = model.state.lastGood[widget.id] {
+            VStack(alignment: .leading, spacing: 6) {
+                if let last = model.state.lastSuccess[widget.id] {
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        Label("Last good data, \(Freshness.age(last, now: context.date))", systemImage: "clock.arrow.circlepath")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                OutputView(output: out, tint: widget.tint).opacity(0.55)
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 
