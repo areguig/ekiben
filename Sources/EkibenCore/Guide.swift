@@ -25,11 +25,19 @@ public enum Guide {
           "every": 30,                      seconds between samples, 2–86400, default 10
           "pinned": true,                   also show it as its own menu bar item, optional
           "order": 1,                       lower comes first, optional
+          "paused": true,                   stops automatic updates; manual refresh still works, optional
+          "notify": false,                  opts this widget out of global notifications, optional
+          "staleAfter": 120,                maximum data age in positive seconds, optional
           "source": { ... },                see Sources
           "actions": [                      buttons, optional; each command is approved like a command source
             {"id": "restart", "label": "Restart", "command": ["/usr/local/bin/my-server", "restart"], "when": ["ok", "busy"]}
           ]
         }
+
+        Freshness uses successful sample time, even if values do not change. Without staleAfter, polled widgets
+        become stale after max(three refresh intervals, 30 seconds). Push widgets show last-push age and have no
+        default stale threshold. Paused widgets are not marked stale. Notifications require the user's global opt-in;
+        only new error/completion transitions alert, not initial state at launch.
 
         ## Sources
         - {"type": "command", "command": ["~/bin/gpu-temp", "--json"], "timeout": 10}
