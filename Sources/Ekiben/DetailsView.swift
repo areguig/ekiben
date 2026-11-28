@@ -34,7 +34,7 @@ struct DetailsView: View {
     }
 
     @ViewBuilder private func run(_ report: RunReport, widget: Widget) -> some View {
-        Section("Last Update") {
+        Section("Last Attempt") {
             LabeledContent("Result") {
                 Label(report.outcome.text, systemImage: report.outcome.status.symbol)
                     .foregroundStyle(report.outcome.status.color)
@@ -106,7 +106,7 @@ struct DetailsView: View {
             .help("Without what it printed, unless you choose to include it")
             Button(model.report(for: widget)?.outcome == .success ? "Refresh Now" : "Try Again") { model.refresh(widget) }
                 .systemButton(prominent: true)
-                .disabled(widget.isPaused)
+                .disabled(model.state.refreshing.contains(widget.id))
         }
         .padding(12)
         .background(.bar)
@@ -138,7 +138,7 @@ private struct OutputBox: View {
 extension RunReport.Outcome {
     var text: String {
         switch self {
-        case .success: "Worked"
+        case .success: "Read successfully"
         case .failed: "Failed"
         case .timedOut: "Took too long and was stopped"
         case .cancelled: "Cancelled"
