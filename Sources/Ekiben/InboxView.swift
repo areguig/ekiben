@@ -8,18 +8,25 @@ struct InboxView: View {
     let model: AppModel
     /// The item to bring into view, from a notification.
     var focus: UUID?
+    /// Older pages, beyond the newest ones the app keeps live. Reloaded after every change so they never go stale.
     @State private var older: [InboxItem] = []
-    @State private var cursor: String?
-    @State private var loadedOlder = false
+    @State private var olderPages = 0
+    @State private var more = false
+    @State private var loading = false
+    @State private var missing: UUID?
+    @State private var failure: String?
 
     private var items: [InboxItem] {
-        let recent = model.state.inbox
-        let seen = Set(recent.map(\.id))
-        return recent + older.filter { !seen.contains($0.id) }
+        var seen = Set<UUID>()
+        return (model.state.inbox + older).filter { seen.insert($0.id).inserted }
     }
 
     var body: some View {
         VStack(spacing: 0) {
+            if let missing, missing == focus {
+                Label("That report was removed.", systemImage: "questionmark.circle")
+                    .font(.callout).foregroundStyle(.secondary).padding(10)
+            }
             if items.isEmpty {
                 ContentUnavailableView {
                     Label("Nothing Reported Yet", systemImage: "tray")
@@ -30,36 +37,78 @@ struct InboxView: View {
                 ScrollViewReader { proxy in
                     List {
                         ForEach(items) { item in
-                            InboxRow(model: model, item: item).id(item.id)
+                            InboxRow(model: model, item: item, highlighted: item.id == focus) { change in
+                                Task { await apply(change, to: item) }
+                            }
+                            .id(item.id)
                         }
-                        if cursor != nil || (!loadedOlder && model.state.inbox.count >= 50) {
-                            Button("Show Older") { Task { await loadOlder() } }
+                        if more || (olderPages == 0 && model.state.inbox.count >= 50) {
+                            Button(loading ? "Loading…" : "Show Older") { Task { await loadOlder(pages: olderPages + 1) } }
                                 .buttonStyle(.link)
+                                .disabled(loading)
                                 .frame(maxWidth: .infinity)
                         }
                     }
-                    .onAppear { if let focus { proxy.scrollTo(focus, anchor: .center) } }
-                    .onChange(of: focus) { _, id in if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } } }
+                    .task(id: focus) {
+                        guard let focus else { return }
+                        await reveal(focus)
+                        withAnimation { proxy.scrollTo(focus, anchor: .center) }
+                    }
                 }
             }
-            if let problem = model.state.inboxProblem { ProblemLine(text: problem).padding(10) }
+            if let problem = failure ?? model.state.inboxProblem { ProblemLine(text: problem).padding(10) }
         }
         .toolbar {
-            Button("Mark All as Read", systemImage: "checkmark.circle") { model.markAllRead() }
+            Button("Mark All as Read", systemImage: "checkmark.circle") { Task { await apply(.markAllRead, to: nil) } }
                 .disabled(model.state.unreadCount == 0)
         }
     }
 
-    /// The panel state holds the newest page; older pages load on request.
-    private func loadOlder() async {
-        var start = cursor
-        if !loadedOlder {
-            loadedOlder = true
-            start = await model.loadInboxPage(cursor: nil)?.nextCursor
+    enum Change { case markRead, remove, markAllRead }
+
+    /// Changes go straight to the engine and are awaited, so the older pages can be reloaded right after.
+    private func apply(_ change: Change, to item: InboxItem?) async {
+        failure = nil
+        do {
+            switch change {
+            case .markRead: if let item { try await model.engine.markRead(item.id) }
+            case .remove: if let item { try await model.engine.removeInboxItem(item.id) }
+            case .markAllRead: try await model.engine.markAllRead()
+            }
+        } catch {
+            failure = error.localizedDescription
         }
-        guard let start, let page = await model.loadInboxPage(cursor: start) else { cursor = nil; return }
-        older += page.items
-        cursor = page.nextCursor
+        if olderPages > 0 { await loadOlder(pages: olderPages) }
+    }
+
+    /// Loads the pages after the newest one, from the start, so changes and removals show.
+    private func loadOlder(pages: Int) async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        var cursor = await model.loadInboxPage(cursor: nil)?.nextCursor
+        var loaded: [InboxItem] = []
+        var count = 0
+        while count < pages, let start = cursor, let page = await model.loadInboxPage(cursor: start) {
+            loaded += page.items
+            cursor = page.nextCursor
+            count += 1
+        }
+        older = loaded
+        olderPages = count
+        more = cursor != nil
+    }
+
+    /// A notification can point at a report older than the newest page: load pages until it shows, or say it's gone.
+    private func reveal(_ id: UUID) async {
+        var pages = olderPages
+        while !items.contains(where: { $0.id == id }), pages < 25 {
+            let before = older.count
+            pages += 1
+            await loadOlder(pages: pages)
+            if !more && older.count == before { break }
+        }
+        missing = items.contains { $0.id == id } ? nil : id
     }
 }
 
@@ -67,6 +116,8 @@ struct InboxView: View {
 struct InboxRow: View {
     let model: AppModel
     let item: InboxItem
+    var highlighted = false
+    let change: (InboxView.Change) -> Void
     @State private var expanded = false
 
     private var unread: Bool { item.readAt == nil }
@@ -107,19 +158,20 @@ struct InboxRow: View {
             }
         }
         .padding(.vertical, 4)
+        .listRowBackground(highlighted ? Color.accentColor.opacity(0.12) : nil)
         .contentShape(Rectangle())
-        .onTapGesture { if unread { model.markRead(item) } }
+        .onTapGesture { if unread { change(.markRead) } }
         .contextMenu {
-            if unread { Button("Mark as Read", systemImage: "checkmark") { model.markRead(item) } }
+            if unread { Button("Mark as Read", systemImage: "checkmark") { change(.markRead) } }
             Button("Copy", systemImage: "doc.on.doc") {
                 model.copy([report.title, report.body, report.link].compactMap { $0 }.joined(separator: "\n"))
             }
             Divider()
-            Button("Remove", systemImage: "trash", role: .destructive) { model.removeInboxItem(item) }
+            Button("Remove", systemImage: "trash", role: .destructive) { change(.remove) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityAction(named: "Mark as Read") { model.markRead(item) }
-        .accessibilityAction(named: "Remove") { model.removeInboxItem(item) }
+        .accessibilityAction(named: "Mark as Read") { change(.markRead) }
+        .accessibilityAction(named: "Remove") { change(.remove) }
     }
 }
 
