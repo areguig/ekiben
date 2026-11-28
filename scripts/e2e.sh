@@ -119,6 +119,14 @@ ok "cards show system, model server, pushed state, and the script waits for appr
 [[ $(call remove_widget '{"id":"script"}' | is_error) == false ]] || fail "remove"
 ok "actions are checked; widgets can be removed"
 
+# Two cards that need the user, so the snapshots show the status colour, word and edge.
+[[ $(call add_widget "{\"widget\":{\"id\":\"backup\",\"title\":\"Backup\",\"group\":\"Work\",\"source\":{\"type\":\"command\",\"command\":[\"$home/script.sh\"]}}}" | is_error) == false ]] \
+  || fail "add backup widget"
+[[ $(call add_widget '{"widget":{"id":"disk","title":"Disk","source":{"type":"push"}}}' | is_error) == false ]] || fail "add disk widget"
+[[ $(call set_state '{"id":"disk","output":{"v":1,"status":"warn","state":"Almost full","value":"91","unit":"%"}}' | is_error) == false ]] \
+  || fail "set disk state"
+ok "cards that need the user are in place for the snapshots"
+
 kill ${pids[-1]}; pids[-1]=()
 # Wait until the terminated app has released its listener before checking the stopped-app path.
 for i in {1..30}; do curl -sf $base/health >/dev/null || break; sleep 0.1; done
