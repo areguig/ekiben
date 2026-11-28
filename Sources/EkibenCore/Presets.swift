@@ -97,7 +97,7 @@ public extension Preset {
         id: "system", title: "System",
         summary: "CPU, memory, disk and thermal state of this Mac. Built in, no script.",
         icon: SystemMetric.icon("overview"), category: "System",
-        params: [Param(name: "metric", summary: SystemMetric.all.joined(separator: " | "), fallback: "overview")],
+        params: [Param(name: "metric", summary: SystemMetric.all.joined(separator: " | "), fallback: "overview", kind: .choice(SystemMetric.all))],
         build: { p in
             let metric = p["metric"]!
             let titles = ["overview": "System", "cpu": "CPU", "memory": "Memory", "disk": "Disk", "thermal": "Thermal"]
