@@ -13,6 +13,10 @@ public actor Engine {
         /// Last valid sample, even when its displayed value did not change.
         public var lastSuccess: [String: Date] = [:]
         public var refreshing: Set<String> = []
+        /// Cached successful data survives transient errors; samples still describes the latest attempt.
+        public var lastGood: [String: Output] = [:]
+        public var failures: [String: Int] = [:]
+        public var nextRefresh: [String: Date] = [:]
 
         public func isStale(_ id: String, at date: Date = Date()) -> Bool {
             guard let widget = widgets.first(where: { $0.id == id }), widget.paused != true,
@@ -38,6 +42,8 @@ public actor Engine {
     private var pollers: [String: Task<Void, Never>] = [:]
     private var watcher: Task<Void, Never>?
     private var requests: [String: UUID] = [:]
+    private var requestTasks: [String: Task<Sample, Never>] = [:]
+    private var suspended = false
     private var fingerprint = ""
     private var publish: @Sendable (State) -> Void = { _ in }
     private let fetch: Fetch
@@ -52,6 +58,9 @@ public actor Engine {
 
     /// Starts polling and watching. `publish` gets every new state.
     public func start(path: String? = nil, publish: @escaping @Sendable (State) -> Void) async {
+        watcher?.cancel()
+        suspend()
+        suspended = false
         self.publish = publish
         if let path { self.path = path } else { self.path = await Runner.loginPath() }
         sampler = Sampler(approvals: approvals, states: StateStore(folder: paths.state), path: self.path, fetch: fetch)
@@ -59,7 +68,7 @@ public actor Engine {
         reload()
         watcher = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 await self?.reloadIfChanged()
             }
         }
@@ -67,10 +76,49 @@ public actor Engine {
 
     public func stop() {
         watcher?.cancel()
+        watcher = nil
+        suspend()
+    }
+
+    /// Sleep suspends sampling, including in-flight manual refreshes, without replaying or stopping actions.
+    public func suspend() {
+        suspended = true
         pollers.values.forEach { $0.cancel() }
-        pollers = [:]
-        requests = [:]
-        state.refreshing = []
+        requestTasks.values.forEach { $0.cancel() }
+        pollers = [:]; requestTasks = [:]; requests = [:]
+        state.refreshing = []; state.nextRefresh = [:]
+        publish(state)
+    }
+
+    /// Wake recovers all clocks once, sampling the current definitions rather than replaying missed intervals.
+    public func resume() async {
+        suspend()
+        suspended = false
+        state.failures = [:]
+        reload()
+    }
+
+    /// Network recovery is narrower than wake: healthy local sources and user actions are left alone.
+    public func networkRestored() {
+        guard !suspended else { return }
+        for widget in state.widgets where widget.paused != true && (state.failures[widget.id] ?? 0) > 0 {
+            if case .push = widget.source { continue }
+            pollers.removeValue(forKey: widget.id)?.cancel()
+            requestTasks.removeValue(forKey: widget.id)?.cancel()
+            requests[widget.id] = nil
+            state.refreshing.remove(widget.id)
+            state.failures[widget.id] = nil
+            state.nextRefresh[widget.id] = nil
+            pollers[widget.id] = poll(widget)
+        }
+        publish(state)
+    }
+
+    /// Failed sampling backs off to five minutes, never faster than the configured normal interval.
+    public nonisolated static func retryDelay(interval: Double, failures: Int) -> Double {
+        guard failures > 0 else { return interval }
+        let backedOff = interval * pow(2, Double(min(failures - 1, 8)))
+        return max(interval, min(300, backedOff))
     }
 
     public func current() -> State { state }
@@ -91,15 +139,19 @@ public actor Engine {
         for id in restarted.union(removed) {
             pollers.removeValue(forKey: id)?.cancel()
             requests[id] = nil
+            requestTasks.removeValue(forKey: id)?.cancel()
             state.refreshing.remove(id)
+            state.nextRefresh[id] = nil
         }
         state.lastSuccess = state.lastSuccess.filter { unchangedSources.contains($0.key) }
+        state.lastGood = state.lastGood.filter { unchangedSources.contains($0.key) }
+        state.failures = state.failures.filter { unchangedSources.contains($0.key) }
         state.samples = state.samples.filter { unchangedSources.contains($0.key) }
         state.updated = state.updated.filter { unchangedSources.contains($0.key) }
         state.widgets = widgets
         state.broken = broken
-        for widget in widgets where widget.paused != true {
-            if restarted.contains(widget.id) { pollers[widget.id] = poll(widget) }
+        for widget in widgets where widget.paused != true && !suspended {
+            if restarted.contains(widget.id) || pollers[widget.id] == nil { pollers[widget.id] = poll(widget) }
             else if case .push = widget.source, pushedDate(widget.id) != state.lastSuccess[widget.id] {
                 Task { [weak self] in await self?.refresh(widget) }
             }
@@ -109,6 +161,7 @@ public actor Engine {
 
     private func reloadIfChanged() async {
         if store.fingerprint() != fingerprint { reload() }
+        guard !suspended else { return }
         // Push state can also be written directly to disk, independently of MCP.
         for widget in state.widgets where widget.paused != true {
             guard case .push = widget.source else { continue }
@@ -126,10 +179,20 @@ public actor Engine {
         Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh(widget)
+                guard !Task.isCancelled else { return }
                 if case .push = widget.source { return }
-                try? await Task.sleep(for: .seconds(widget.interval))
+                guard let delay = await self?.scheduleNext(widget) else { return }
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             }
         }
+    }
+
+    private func scheduleNext(_ widget: Widget) -> Double? {
+        guard !suspended, state.widgets.contains(where: { $0.id == widget.id && $0.source == widget.source && $0.paused != true }) else { return nil }
+        let delay = Self.retryDelay(interval: widget.interval, failures: state.failures[widget.id] ?? 0)
+        state.nextRefresh[widget.id] = Date().addingTimeInterval(delay)
+        publish(state)
+        return delay
     }
 
     /// Samples one widget now.
@@ -139,23 +202,35 @@ public actor Engine {
     }
 
     private func refresh(_ widget: Widget) async {
-        guard requests[widget.id] == nil else { return }
+        guard !suspended, requests[widget.id] == nil else { return }
         let request = UUID()
         requests[widget.id] = request
         state.refreshing.insert(widget.id)
         publish(state)
-        let sample = await sampler.sample(widget)
+        let sampler = sampler
+        let sampling = Task { await sampler.sample(widget) }
+        requestTasks[widget.id] = sampling
+        let sample = await withTaskCancellationHandler { await sampling.value } onCancel: { sampling.cancel() }
         // A reload, pause, or deletion invalidates the old request, including manual requests.
         guard requests[widget.id] == request else { return }
         requests[widget.id] = nil
+        requestTasks[widget.id] = nil
         state.refreshing.remove(widget.id)
         guard !Task.isCancelled, state.widgets.contains(where: { $0.id == widget.id }) else {
             publish(state)
             return
         }
-        if case .output = sample {
+        if case let .output(output) = sample {
+            state.lastGood[widget.id] = output
+            state.failures[widget.id] = nil
             if case .push = widget.source { state.lastSuccess[widget.id] = pushedDate(widget.id) }
             else { state.lastSuccess[widget.id] = Date() }
+        } else {
+            switch sample {
+            case .failed, .schemaError:
+                state.failures[widget.id] = min((state.failures[widget.id] ?? 0) + 1, 1000)
+            default: state.failures[widget.id] = nil
+            }
         }
         if state.samples[widget.id] != sample {
             state.samples[widget.id] = sample
@@ -205,7 +280,7 @@ public actor Engine {
         let result = await Runner.run(found.command, timeout: 60, path: path)
         Task { [weak self] in
             for delay in [0.5, 2, 5] {
-                try? await Task.sleep(for: .seconds(delay))
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
                 await self?.refresh(id)
             }
         }

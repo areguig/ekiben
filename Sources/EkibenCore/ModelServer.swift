@@ -89,30 +89,58 @@ public struct Fetch: Sendable {
     }
 
     public let json: @Sendable (URL) async -> Reply
+    public let data: @Sendable (URL) async -> Data?
+    public static let responseLimit = 1 << 20
 
-    public init(json: @escaping @Sendable (URL) async -> Reply) { self.json = json }
-
-    public static let live = Fetch { url in
-        var request = URLRequest(url: url, timeoutInterval: 2)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        guard let (data, response) = try? await session.data(for: request) else { return .unreachable }
-        guard (response as? HTTPURLResponse)?.statusCode == 200,
-              let object = try? JSONSerialization.jsonObject(with: data) else { return .failed }
-        return .ok(JSON(object))
+    public init(json: @escaping @Sendable (URL) async -> Reply) {
+        self.json = json; self.data = Self.data
     }
 
-    /// Same as `live`, returning the raw bytes, for http sources.
-    public static func data(_ url: URL) async -> Data? {
+    public init(json: @escaping @Sendable (URL) async -> Reply,
+                data: @escaping @Sendable (URL) async -> Data?) {
+        self.json = json; self.data = data
+    }
+
+    public static let live = Fetch { url in
+        switch await request(url) {
+        case .unreachable: return .unreachable
+        case .invalid: return .failed
+        case let .bytes(data):
+            guard let object = try? JSONSerialization.jsonObject(with: data) else { return .failed }
+            return .ok(JSON(object))
+        }
+    }
+
+    private enum Body { case bytes(Data), unreachable, invalid }
+
+    private static func request(_ url: URL) async -> Body {
+        guard !Task.isCancelled else { return .unreachable }
         var request = URLRequest(url: url, timeoutInterval: 5)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        guard let (data, response) = try? await session.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return data
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            defer { bytes.task.cancel() }
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  response.expectedContentLength <= Int64(responseLimit) else { return .invalid }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < responseLimit else { return .invalid }
+                data.append(byte)
+            }
+            return .bytes(data)
+        } catch { return .unreachable }
+    }
+
+    /// Bounded raw bytes for HTTP widgets, with the same network policy as model-server reads.
+    public static func data(_ url: URL) async -> Data? {
+        if case let .bytes(data) = await request(url) { return data }
+        return nil
     }
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 5
+        config.timeoutIntervalForResource = 10
         config.connectionProxyDictionary = [:]
         return URLSession(configuration: config)
     }()

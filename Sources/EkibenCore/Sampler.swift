@@ -39,13 +39,15 @@ public struct Sampler: Sendable {
             case let .missing(problem): return .failed(problem)
             }
             let result = await Runner.run(argv, timeout: timeout ?? 10, path: path)
+            if result.cancelled { return .failed("cancelled") }
+            if result.stdoutTruncated { return .failed("source output exceeds \(Runner.stdoutLimit) bytes") }
             if result.timedOut { return .failed("timed out after \(Output.format(timeout ?? 10)) s") }
             guard result.status == 0 else {
                 return .failed("exit \(result.status)" + (result.stderr.isEmpty ? "" : ": \(result.stderr.prefix(200))"))
             }
             return Self.parsed(Output.parse(result.stdout))
         case let .http(url, map):
-            guard let url = URL(string: url), let data = await Fetch.data(url) else { return .failed("no answer from \(url)") }
+            guard let url = URL(string: url), let data = await fetch.data(url) else { return .failed("no answer from \(url)") }
             guard let map else { return Self.parsed(Output.parse(data)) }
             guard let document = try? JSONSerialization.jsonObject(with: data) else { return .schemaError(["$: the URL didn't return JSON"]) }
             return Self.parsed(Self.mapped(map, document))
