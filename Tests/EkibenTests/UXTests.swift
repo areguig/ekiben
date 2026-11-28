@@ -118,4 +118,27 @@ typealias Widget = EkibenCore.Widget
         #expect(model.connected.isEmpty)
         await model.engine.stop()
     }
+    @Test func navigationLinksAreOpenOnlyAndRejectMalformedRoutes() async throws {
+        let paths = try home()
+        let store = WidgetStore(folder: paths.widgets)
+        let widget = Widget(id: "w", title: "W", source: .push)
+        try store.save(widget)
+        let model = AppModel(paths: paths, serve: false)
+        try await wait { model.widgets.count == 1 }
+        var windows: [AppModel.LinkWindow] = []
+        model.showWindow = { windows.append($0) }
+        for route in ["settings", "add", "edit/w"] {
+            #expect(model.handleURL(URL(string: "ekiben://" + route)!))
+        }
+        #expect(windows == [.settings, .add, .edit("w")])
+        for text in ["https://settings", "ekiben://user@settings", "ekiben://settings:7650",
+                     "ekiben://settings/extra", "ekiben://add?src=https://example.com/recipe", "ekiben://add#run",
+                     "ekiben://edit", "ekiben://edit/missing", "ekiben://edit/w/action", "ekiben://run/w"] {
+            #expect(!model.handleURL(URL(string: text)!))
+        }
+        #expect(windows == [.settings, .add, .edit("w")])
+        #expect(store.get("w") == widget)
+        await model.engine.stop()
+    }
+
 }
