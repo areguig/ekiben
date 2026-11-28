@@ -46,8 +46,10 @@ final class Windows: NSObject, NSWindowDelegate {
             self.window = window
             return window
         }()
-        willShow()
+        // The window takes focus first; hiding the panel before that would leave no key window and hand focus
+        // back to the previous app.
         bringToFront(window)
+        willShow()
     }
 
     /// Hides the panel, which floats above windows.
@@ -56,14 +58,36 @@ final class Windows: NSObject, NSWindowDelegate {
     /// A menu bar app is not active and has no Dock icon, so macOS keeps its new windows behind the current app.
     /// Becoming a regular app takes a turn of the run loop; only then does activation succeed.
     private func bringToFront(_ window: NSWindow) {
-        let wasAccessory = NSApp.activationPolicy() != .regular
-        if wasAccessory { NSApp.setActivationPolicy(.regular) }
+        // Activate first, while the click or key press that opened the window is still the current event and while
+        // Ekiben is still a menu bar app: switching to a Dock app first makes macOS drop this activation request.
+        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
-        DispatchQueue.main.asyncAfter(deadline: .now() + (wasAccessory ? 0.15 : 0)) {
+        if NSApp.activationPolicy() != .regular {
+            DispatchQueue.main.async { NSApp.setActivationPolicy(.regular) }
+        }
+        activate(window, attempt: 0, delay: 0.15)
+    }
+
+    /// macOS may refuse an activation it didn't see the user ask for, mostly just after launch: the window then
+    /// shows but typing still goes to the other app. Check, and ask again a few times.
+    private func activate(_ window: NSWindow, attempt: Int, delay: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
             window.orderFrontRegardless()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                guard !NSApp.isActive || !window.isKeyWindow, attempt < 3, window.isVisible else { return }
+                // Opening the app through Launch Services is what a click in the Dock or Spotlight does, and macOS
+                // brings it forward; the reopen handler sees a visible window and leaves the panel closed.
+                let bundle = Bundle.main.bundleURL
+                if bundle.pathExtension == "app" {
+                    let configuration = NSWorkspace.OpenConfiguration()
+                    configuration.activates = true
+                    NSWorkspace.shared.openApplication(at: bundle, configuration: configuration)
+                }
+                self?.activate(window, attempt: attempt + 1, delay: 0.25)
+            }
         }
     }
 
