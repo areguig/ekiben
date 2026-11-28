@@ -98,8 +98,13 @@ struct WidgetEditor: View {
                     Toggle("Notify when it fails or finishes", isOn: flag(\.notify, default: true))
                         .disabled(!(model.settings.notificationsEnabled ?? false))
                     if !(model.settings.notificationsEnabled ?? false) {
-                        Button("Turn On Notifications…") { Windows.shared.show(.settings(.general)) }
-                            .buttonStyle(.link)
+                        // The card keeps its own choice; it just can't apply while notifications are off for Ekiben.
+                        HStack(spacing: 6) {
+                            Text("Notifications are off in General.").foregroundStyle(.secondary)
+                            Button("Turn On Notifications…") { Windows.shared.show(.settings(.general)) }
+                                .buttonStyle(.link)
+                        }
+                        .font(.callout)
                     }
                 } header: {
                     Text("Attention")
