@@ -101,13 +101,27 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
     public var staleAfter: Double?
     /// Environment name → Ekiben Keychain reference. Never the credential value.
     public var credentials: [String: String]?
+    /// The section it shows in, e.g. "Work"; none puts it with the ungrouped cards.
+    public var group: String?
+    /// Whether agents can read what the card shows through Ekiben's tools. Default: only this Mac's system cards.
+    public var agents: Bool?
 
     public init(id: String, title: String, icon: String? = nil, accent: Accent? = nil, every: Double? = nil, source: Source,
                 pinned: Bool? = nil, actions: [Action]? = nil, order: Int? = nil, preset: String? = nil,
-                paused: Bool? = nil, notify: Bool? = nil, staleAfter: Double? = nil, credentials: [String: String]? = nil) {
+                paused: Bool? = nil, notify: Bool? = nil, staleAfter: Double? = nil, credentials: [String: String]? = nil,
+                group: String? = nil, agents: Bool? = nil) {
         self.id = id; self.title = title; self.icon = icon; self.accent = accent; self.every = every
         self.source = source; self.pinned = pinned; self.actions = actions; self.order = order; self.preset = preset
         self.paused = paused; self.notify = notify; self.staleAfter = staleAfter; self.credentials = credentials
+        self.group = group; self.agents = agents
+    }
+
+    /// Agents may read this card's data: its own setting, or by default only built-in system metrics,
+    /// which hold nothing private and no text from elsewhere.
+    public var sharedWithAgents: Bool {
+        if let agents { return agents }
+        if case .system = source { return true }
+        return false
     }
 
     public var interval: Double { min(max(every ?? 10, 2), 86400) }
@@ -121,6 +135,9 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
         if title.isEmpty || title.count > 40 { out.append("title: 1 to 40 characters") }
         if let every, !(2...86400).contains(every) { out.append("every: seconds from 2 to 86400") }
         if let staleAfter, !staleAfter.isFinite || staleAfter <= 0 { out.append("staleAfter: positive finite seconds") }
+        if let group, group.trimmingCharacters(in: .whitespaces).isEmpty || group.count > 30 {
+            out.append("group: 1 to 30 characters, e.g. \"Work\"; leave it out for no group")
+        }
         switch source {
         case let .command(argv, timeout):
             if argv.isEmpty || argv[0].isEmpty { out.append("source.command: argv list, the program first, e.g. [\"/usr/bin/uptime\"]") }
