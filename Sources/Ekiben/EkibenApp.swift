@@ -39,6 +39,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .settings: Windows.shared.show(.settings(nil))
             case .add: Windows.shared.show(.library(nil))
             case let .edit(id): Windows.shared.show(.edit(id))
+            case let .details(id): Windows.shared.show(.details(id))
+            case .widgets: Windows.shared.show(.widgets)
+            case .inbox: Windows.shared.show(.inbox(nil))
             }
         }
         model.openInboxItem = { id in Windows.shared.show(.inbox(id)) }
