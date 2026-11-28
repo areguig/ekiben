@@ -19,7 +19,7 @@ let package = Package(
             .product(name: "MCP", package: "swift-sdk"),
             .product(name: "Hummingbird", package: "hummingbird"),
         ]),
-        .executableTarget(name: "EkibenCLI", dependencies: ["EkibenCore"]),
+        .executableTarget(name: "EkibenCLI", dependencies: ["EkibenCore", .product(name: "MCP", package: "swift-sdk")]),
         .executableTarget(name: "Ekiben", dependencies: ["EkibenCore", "EkibenMCP"]),
         .testTarget(name: "EkibenCoreTests", dependencies: ["EkibenCore"]),
         .testTarget(name: "EkibenTests", dependencies: ["Ekiben", "EkibenCore"]),

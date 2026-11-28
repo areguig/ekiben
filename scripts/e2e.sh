@@ -86,6 +86,8 @@ cli_receipt=$(print -r -- '{"title":"Script complete","source":"cli","dedupKey":
 [[ $(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" --data '{"title":"Invalid","link":"file:///tmp/test"}' $base/inbox) == 400 ]] || fail "Invalid inbox link must fail"
 [[ $(call list_inbox '{}' | text | jq '.items | length') == 2 ]] || fail "Inbox should contain exactly two reports"
 ok "inbox reports share MCP, authenticated HTTP and CLI storage; retries deduplicate"
+python3 "$repo/scripts/check-bridge.py" --helper "$cli" --ekiben-home "$home/data" --port $port
+ok "stdio bridge initializes, lists tools, reports and exits on stdin EOF"
 
 
 for i in {1..30}; do

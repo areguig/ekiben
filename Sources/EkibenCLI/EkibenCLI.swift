@@ -18,21 +18,17 @@ struct EkibenCLI {
                 FileHandle.standardOutput.write(result)
                 return
             }
-            guard args.count >= 2, args[0] == "source" else { throw RecipeAdapters.Problem("Usage: ekiben-cli report --json - OR ekiben-cli source <recipe> --name value") }
-            var options: [String: String] = [:]
-            var index = 2
-            while index < args.count {
-                let arg = args[index]
-                guard arg.hasPrefix("--"), arg.count > 2 else { throw RecipeAdapters.Problem("Expected a named option") }
-                let pair = String(arg.dropFirst(2)).split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-                let name = String(pair[0])
-                guard options[name] == nil else { throw RecipeAdapters.Problem("Duplicate option") }
-                if pair.count == 2 { options[name] = String(pair[1]); index += 1 }
-                else {
-                    guard index + 1 < args.count else { throw RecipeAdapters.Problem("Missing option value") }
-                    options[name] = args[index + 1]; index += 2
-                }
+            if args.first == "mcp" {
+                let options = try namedOptions(Array(args.dropFirst()))
+                guard Set(options.keys).isSubset(of: ["home", "port"]) else { throw RecipeAdapters.Problem("Unknown MCP option") }
+                let paths = options["home"].map { Paths(root: URL(fileURLWithPath: Runner.expand($0))) } ?? .standard
+                let port = Int(options["port"] ?? ProcessInfo.processInfo.environment["EKIBEN_PORT"] ?? "7650") ?? 0
+                guard (1...65535).contains(port) else { throw RecipeAdapters.Problem("Invalid Ekiben port") }
+                try await MCPBridge.run(paths: paths, port: port)
+                return
             }
+            guard args.count >= 2, args[0] == "source" else { throw RecipeAdapters.Problem("Usage: ekiben-cli report --json - OR mcp OR source <recipe> --name value") }
+            let options = try namedOptions(Array(args.dropFirst(2)))
             let output = try await RecipeAdapters().output(args[1], options: options)
             let data = try WidgetStore.encoder.encode(output)
             if case let .failure(errors) = Output.parse(data) { throw errors }
@@ -41,5 +37,23 @@ struct EkibenCLI {
             FileHandle.standardError.write(Data("Unavailable: \(error.localizedDescription)\n".utf8))
             exit(1)
         }
+    }
+
+    private static func namedOptions(_ args: [String]) throws -> [String: String] {
+        var options: [String: String] = [:]
+        var index = 0
+        while index < args.count {
+            let arg = args[index]
+            guard arg.hasPrefix("--"), arg.count > 2 else { throw RecipeAdapters.Problem("Expected a named option") }
+            let pair = String(arg.dropFirst(2)).split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            let name = String(pair[0])
+            guard !name.isEmpty, options[name] == nil else { throw RecipeAdapters.Problem("Empty or duplicate option") }
+            if pair.count == 2 { options[name] = String(pair[1]); index += 1 }
+            else {
+                guard index + 1 < args.count else { throw RecipeAdapters.Problem("Missing option value") }
+                options[name] = args[index + 1]; index += 2
+            }
+        }
+        return options
     }
 }
