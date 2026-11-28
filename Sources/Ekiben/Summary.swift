@@ -1,0 +1,186 @@
+import EkibenCore
+import SwiftUI
+
+/// The one line on top of the panel and the Widgets page: what needs you, by name, then honest counts.
+/// "Fine" means live, current and without a warning; waiting, paused and out-of-date cards are counted apart.
+struct Summary: Equatable {
+    /// What a card counts as. A card that needs you is the same set R0's edges mark (`CardAlert`).
+    enum Kind: Equatable {
+        case needsYou(CardAlert)
+        case running, fine, outOfDate, paused, waiting
+    }
+
+    /// One card as the summary sees it.
+    struct Card {
+        let id: String
+        let title: String
+        let sample: Sample?
+        var stale = false
+        var paused = false
+        var hidden = false
+    }
+
+    /// A card named in the line: "Build failed", "Disk 91 %".
+    struct Item: Equatable, Identifiable {
+        let id: String
+        let name: String
+        let detail: String
+        let status: Status
+    }
+
+    var items: [Item] = []
+    /// Needs-you cards in hidden groups: counted, never named or shown.
+    var hiddenNeeding = 0
+    var hidden = 0
+    var fine = 0
+    var running = 0
+    var outOfDate = 0
+    var paused = 0
+    var waiting = 0
+
+    nonisolated static func kind(_ card: Card) -> Kind {
+        if card.paused { return .paused }
+        if let alert = CardAlert(card.sample) { return .needsYou(alert) }
+        if card.stale { return .outOfDate }
+        guard case let .output(out)? = card.sample else { return .waiting }
+        return out.status == .busy ? .running : .fine
+    }
+
+    nonisolated static func make(_ cards: [Card]) -> Summary {
+        var summary = Summary()
+        var errors: [Item] = [], warnings: [Item] = []
+        for card in cards {
+            let kind = kind(card)
+            if card.hidden {
+                summary.hidden += 1
+                if case .needsYou = kind { summary.hiddenNeeding += 1 }
+                continue
+            }
+            switch kind {
+            case let .needsYou(alert):
+                let item = Item(id: card.id, name: card.title, detail: detail(card.sample, alert: alert), status: alert.status)
+                if alert.status == .error { errors.append(item) } else { warnings.append(item) }
+            case .running: summary.running += 1
+            case .fine: summary.fine += 1
+            case .outOfDate: summary.outOfDate += 1
+            case .paused: summary.paused += 1
+            case .waiting: summary.waiting += 1
+            }
+        }
+        // Errors before warnings; within each, the user's own card order.
+        summary.items = errors + warnings
+        return summary
+    }
+
+    /// What follows a card's name: its value for a warning or error ("91 %"), else what went wrong.
+    nonisolated static func detail(_ sample: Sample?, alert: CardAlert) -> String {
+        switch sample {
+        case .failed?: return "failed"
+        case .schemaError?: return "can't be read"
+        case .needsApproval?: return "needs your OK"
+        case let .output(out)?:
+            if let value = out.value { return [value, out.unit].compactMap { $0 }.joined(separator: " ") }
+            return out.state ?? alert.word.lowercased()
+        default: return alert.word.lowercased()
+        }
+    }
+
+    var worst: Status? { items.first?.status ?? (hiddenNeeding > 0 ? .warn : nil) }
+    var visibleCount: Int { items.count + fine + running + outOfDate + paused + waiting }
+
+    /// The named items the line shows: two with what's wrong ("Build failed · Disk 91 %"), or past two, names only
+    /// ("Build, Disk and 2 more").
+    var shown: [Item] { Array(items.prefix(2)) }
+    var more: Int { items.count - shown.count }
+    var namesOnly: Bool { more > 0 }
+
+    /// The left side when nothing needs you: "All 9 fine", or "6 fine".
+    var calm: String {
+        if visibleCount > 0, fine == visibleCount { return "All \(fine) fine" }
+        return "\(fine) fine"
+    }
+
+    /// The right side: every other count that isn't zero ("6 fine · 1 running · 2 in hidden groups").
+    var rest: String {
+        var parts: [String] = []
+        if !items.isEmpty { parts.append("\(fine) fine") }
+        if running > 0 { parts.append("\(running) running") }
+        if outOfDate > 0 { parts.append("\(outOfDate) out of date") }
+        if paused > 0 { parts.append("\(paused) paused") }
+        if waiting > 0 { parts.append("\(waiting) waiting") }
+        if hidden > 0 {
+            parts.append(hiddenNeeding > 0 ? "\(hidden) in hidden groups, \(hiddenNeeding) need\(hiddenNeeding == 1 ? "s" : "") you"
+                                           : "\(hidden) in hidden groups")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The short form for the window's subtitle: "2 need you · 6 fine".
+    var short: String {
+        let needing = items.count + hiddenNeeding
+        return needing > 0 ? "\(needing) need\(needing == 1 ? "s" : "") you · \(fine) fine" : calm
+    }
+
+    /// Whether a group shown collapsed should open before jumping to the card.
+    nonisolated static func groupToOpen(for id: String, in sections: [(name: String?, ids: [String])], collapsed: Set<String>) -> String? {
+        guard let section = sections.first(where: { $0.ids.contains(id) }), let name = section.name, collapsed.contains(name) else { return nil }
+        return name
+    }
+}
+
+extension AppModel {
+    /// The summary of every card, with the panel's hidden groups counted apart.
+    func summary(hiding hidden: Set<String> = [], now: Date = Date()) -> Summary {
+        Summary.make(widgets.map { widget in
+            let group = widget.group?.trimmingCharacters(in: .whitespaces)
+            return Summary.Card(id: widget.id, title: widget.title, sample: state.sample(widget.id),
+                                stale: state.isStale(widget.id, at: now), paused: widget.isPaused,
+                                hidden: group.map(hidden.contains) ?? false)
+        })
+    }
+}
+
+/// The summary line: a dot in the worst status, the named cards as links, and the counts. Tinted only when something
+/// needs you.
+struct SummaryLine: View {
+    let summary: Summary
+    let jump: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let worst = summary.worst { StatusDot(status: worst) }
+            if summary.items.isEmpty {
+                Text(summary.hiddenNeeding > 0 ? "Nothing here needs you" : summary.calm).fontWeight(.semibold)
+            } else {
+                HStack(spacing: 4) {
+                    ForEach(Array(summary.shown.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { Text(summary.namesOnly ? "," : "·").foregroundStyle(.secondary) }
+                        Button { jump(item.id) } label: {
+                            (Text(item.name).fontWeight(.semibold).underline(color: .primary.opacity(0.35))
+                             + Text(summary.namesOnly ? "" : " \(item.detail)"))
+                                .lineLimit(1)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Show \(item.name)")
+                        .accessibilityLabel("\(item.name) \(item.detail)")
+                        .accessibilityHint("Shows the card")
+                    }
+                    if summary.more > 0 { Text("and \(summary.more) more").foregroundStyle(.secondary).lineLimit(1) }
+                }
+            }
+            Spacer(minLength: 4)
+            Text(summary.rest).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+        }
+        .font(.callout)
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Summary")
+    }
+
+    private var background: AnyShapeStyle {
+        guard let worst = summary.worst, !summary.items.isEmpty else { return AnyShapeStyle(.fill.quaternary) }
+        return AnyShapeStyle(worst.color.opacity(0.12))
+    }
+}
