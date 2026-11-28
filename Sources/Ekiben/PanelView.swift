@@ -116,9 +116,10 @@ struct PanelView: View {
         return true
     }
 
-    private func card(_ widget: Widget) -> some View {
+    private func card(_ widget: Widget, half: Bool) -> some View {
         WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id), compact: compact,
-                   highlighted: model.asker.touched.contains(widget.id) || dropTarget == widget.id)
+                   highlighted: model.asker.touched.contains(widget.id) || dropTarget == widget.id,
+                   half: half)
             .transition(.opacity.combined(with: .scale(scale: 0.97)))
             .draggable(widget.id) {
                 Label(widget.title, systemImage: widget.symbol).padding(8)
@@ -141,7 +142,13 @@ struct PanelView: View {
                         }
                     }
                     if section.name.map({ !groups.collapsed.contains($0) }) ?? true {
-                        ForEach(section.widgets) { widget in card(widget) }
+                        // Two columns: single values pack two to a row, rich cards and cards that need you take it.
+                        let rows = Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.state.sample($0.id))) }, columns: 2)
+                        BentoGrid(rows: rows, columns: 2, width: Metrics.panelWidth - 28, spacing: compact ? 6 : Bento.spacing) { id in
+                            if let widget = section.widgets.first(where: { $0.id == id }) {
+                                card(widget, half: rows.contains { $0.contains { $0.id == id && $0.span == 1 } })
+                            }
+                        }
                     }
                 }
                 if !groups.hidden.isEmpty {

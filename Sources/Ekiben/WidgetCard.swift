@@ -27,6 +27,8 @@ struct WidgetCard: View {
     var interactive = true
     var compact = false
     var highlighted = false
+    /// In a half cell of the bento: the age or the compact value goes under the title, which keeps the room it needs.
+    var half = false
     @State private var hovering = false
     @FocusState private var focused: Bool
 
@@ -39,6 +41,13 @@ struct WidgetCard: View {
             let tick = Tick(now: context.date, stale: model.state.isStale(widget.id, at: context.date))
             VStack(alignment: .leading, spacing: compact ? 6 : 12) {
                 header(tick)
+                if half, (compact && output != nil && !needsUser) || Freshness.shows(model: model, widget: widget, tick: tick) {
+                    HStack(spacing: 8) {
+                        if compact, let output, !needsUser { CompactValue(output: output, dimmed: tick.stale) }
+                        Freshness(model: model, widget: widget, tick: tick)
+                    }
+                    .padding(.top, compact ? 0 : -6)
+                }
                 if !compact || needsUser { content(tick) }
                 if let note = model.notes[widget.id] {
                     Text(note).font(.caption).foregroundStyle(.secondary)
@@ -103,10 +112,12 @@ struct WidgetCard: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            if compact, let output, !needsUser {
-                CompactValue(output: output, dimmed: tick.stale)
+            if !half {
+                if compact, let output, !needsUser {
+                    CompactValue(output: output, dimmed: tick.stale)
+                }
+                Freshness(model: model, widget: widget, tick: tick)
             }
-            Freshness(model: model, widget: widget, tick: tick)
             if interactive {
                 if model.state.refreshing.contains(widget.id) {
                     ProgressView().controlSize(.mini).frame(width: 18, height: 26).accessibilityLabel("Refreshing")
@@ -268,6 +279,15 @@ struct Freshness: View {
     let widget: Widget
     /// From the card's clock: Freshness has none of its own.
     let tick: WidgetCard.Tick
+
+    /// Whether it says anything: paused, stale, or a pushed card's age.
+    static func shows(model: AppModel, widget: Widget, tick: WidgetCard.Tick) -> Bool {
+        guard !widget.isPaused else { return true }
+        guard model.state.lastSuccess[widget.id] != nil else { return false }
+        if tick.stale { return true }
+        if case .push = widget.source { return true }
+        return false
+    }
 
     var body: some View {
         let last = model.state.lastSuccess[widget.id]
