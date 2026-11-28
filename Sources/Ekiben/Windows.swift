@@ -34,9 +34,10 @@ final class Windows: NSObject, NSWindowDelegate {
             key = "library"
             make = { Self.window(LibraryView(model: self.model, nav: self.nav), title: "Add Widget", size: NSSize(width: 940, height: 620), resizable: true) }
         case let .edit(id):
-            key = "edit"
-            nav.editing = id
-            make = { Self.window(EditView(model: self.model, nav: self.nav), title: "Edit Widget", size: NSSize(width: 520, height: 620), resizable: true) }
+            // One window per widget, so opening another never drops unsaved edits.
+            key = "edit-\(id)"
+            let title = model.widgets.first { $0.id == id }?.title ?? id
+            make = { Self.window(EditView(model: self.model, id: id), title: "Edit “\(title)”", size: NSSize(width: 520, height: 620), resizable: true) }
         }
         let window = open[key] ?? {
             let window = make()
@@ -79,5 +80,4 @@ final class Windows: NSObject, NSWindowDelegate {
 final class Navigation {
     var settingsTab: SettingsTab = .general
     var libraryCategory: String?
-    var editing: String?
 }

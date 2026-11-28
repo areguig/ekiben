@@ -230,10 +230,13 @@ struct AgentsPage: View {
                 }
                 if useCustom {
                     TextField("Command", text: $custom, prompt: Text("codex exec {prompt}")).monospaced()
+                    if let problem = argvProblem {
+                        Text(problem).font(.caption).foregroundStyle(.orange)
+                    }
                     HStack {
                         Text("Placeholders: {prompt}, {mcp_config}, {scripts}").font(.caption).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Save") { save() }.disabled(!custom.contains("{prompt}"))
+                        Button("Save") { save() }.disabled(!custom.contains("{prompt}") || (try? Argv.split(custom)) == nil)
                     }
                 } else {
                     LabeledContent("Runs") {
@@ -252,7 +255,7 @@ struct AgentsPage: View {
         .onAppear {
             let agent = model.settings.agent
             useCustom = agent != nil
-            custom = agent?.command.joined(separator: " ") ?? ""
+            custom = agent.map { Argv.join($0.command) } ?? ""
         }
         .onChange(of: useCustom) { _, on in
             if !on {
@@ -273,8 +276,12 @@ struct AgentsPage: View {
         }
     }
 
+    private var argvProblem: String? {
+        do { _ = try Argv.split(custom); return nil } catch { return error.localizedDescription }
+    }
+
     private func save() {
-        let command = custom.split(separator: " ").map(String.init)
+        guard let command = try? Argv.split(custom), !command.isEmpty else { return }
         var settings = model.settings
         settings.agent = Agent(name: command.first ?? "Agent", command: command)
         model.settings = settings
@@ -304,4 +311,48 @@ struct AgentAvailability: View {
 
 extension Text {
     func settingsFooter() -> some View { font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+}
+
+/// A command line as argv, with quotes like a shell writes them but no shell: nothing is expanded or run.
+enum Argv {
+    struct Problem: LocalizedError {
+        let errorDescription: String?
+    }
+
+    /// `agent --flag "two words" {prompt}` → ["agent", "--flag", "two words", "{prompt}"].
+    static func split(_ text: String) throws -> [String] {
+        var out: [String] = []
+        var current = ""
+        var started = false
+        var quote: Character?
+        var escaped = false
+        for char in text {
+            if escaped { current.append(char); escaped = false; continue }
+            if char == "\\" && quote != "'" { escaped = true; started = true; continue }
+            if let open = quote {
+                if char == open { quote = nil } else { current.append(char) }
+                continue
+            }
+            if char == "\"" || char == "'" { quote = char; started = true; continue }
+            if char.isWhitespace {
+                if started { out.append(current); current = ""; started = false }
+                continue
+            }
+            current.append(char)
+            started = true
+        }
+        if escaped { throw Problem(errorDescription: "The command ends with a lone backslash") }
+        if quote != nil { throw Problem(errorDescription: "A quote isn't closed") }
+        if started { out.append(current) }
+        return out
+    }
+
+    /// The reverse of `split`: quotes only the arguments that need it.
+    static func join(_ argv: [String]) -> String {
+        argv.map { arg in
+            guard arg.isEmpty || arg.contains(where: { $0.isWhitespace || "\"'\\".contains($0) }) else { return arg }
+            return "'" + arg.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        }
+        .joined(separator: " ")
+    }
 }

@@ -28,6 +28,9 @@ struct WidgetCard: View {
     var compact = false
     var highlighted = false
     @State private var hovering = false
+    @FocusState private var focused: Bool
+
+    private var showControls: Bool { hovering || focused }
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 12) {
@@ -44,6 +47,10 @@ struct WidgetCard: View {
         .contextMenu { if interactive { CardMenu(model: model, widget: widget) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(widget.title)
+        .accessibilityAction(named: "Refresh") { model.refresh(widget) }
+        .accessibilityAction(named: "Edit") { Windows.shared.show(.edit(widget.id)) }
+        .accessibilityAction(named: widget.isPinned ? "Unpin" : "Pin") { model.togglePin(widget) }
+        .accessibilityAction(named: "Remove") { model.remove(widget) }
     }
 
     private var output: Output? { sample?.output }
@@ -72,14 +79,24 @@ struct WidgetCard: View {
                 .frame(width: 18)
                 .accessibilityHidden(true)
             Text(output?.title ?? widget.title).font(.headline).lineLimit(1)
-            if output?.state == nil, let status = output?.status, status != .ok { StatusDot(status: status) }
+            if (output?.state == nil || compact), let status = output?.status, status == .warn || status == .error {
+                Image(systemName: status.symbol).font(.caption).foregroundStyle(status.color).accessibilityLabel(status.name)
+            } else if output?.state == nil, let status = output?.status, status != .ok {
+                StatusDot(status: status)
+            }
             Spacer(minLength: 4)
             if compact, let output, !needsUser { CompactValue(output: output) }
             Freshness(model: model, widget: widget)
             if interactive {
                 if model.state.refreshing.contains(widget.id) {
-                    ProgressView().controlSize(.mini).frame(width: 26, height: 26)
-                } else if hovering {
+                    ProgressView().controlSize(.mini).frame(width: 18, height: 26).accessibilityLabel("Refreshing")
+                }
+                if widget.isPinned && !showControls {
+                    Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(widget.tint)
+                        .frame(width: 26, height: 26).help("Pinned to the menu bar").accessibilityHidden(true)
+                }
+                // Always in the tree, so keyboard and VoiceOver reach them; shown on hover or focus.
+                Group {
                     IconButton(title: widget.isPinned ? "Unpin from the menu bar" : "Pin to the menu bar",
                                symbol: widget.isPinned ? "pin.fill" : "pin") { model.togglePin(widget) }
                     Menu { CardMenu(model: model, widget: widget) } label: {
@@ -92,10 +109,11 @@ struct WidgetCard: View {
                     .fixedSize()
                     .help("More")
                     .accessibilityLabel("More for \(widget.title)")
-                } else if widget.isPinned {
-                    Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(widget.tint)
-                        .frame(width: 26, height: 26).help("Pinned to the menu bar").accessibilityLabel("Pinned")
                 }
+                .focused($focused)
+                .opacity(showControls ? 1 : 0)
+                .frame(width: showControls ? nil : 0)
+                .clipped()
             }
         }
     }
@@ -159,6 +177,7 @@ struct CardMenu: View {
 
     var body: some View {
         Button("Refresh Now", systemImage: "arrow.clockwise") { model.refresh(widget) }
+            .disabled(model.state.refreshing.contains(widget.id))
         if case .push = widget.source {} else {
             Button(widget.isPaused ? "Resume Updates" : "Pause Updates", systemImage: widget.isPaused ? "play" : "pause") {
                 model.togglePause(widget)

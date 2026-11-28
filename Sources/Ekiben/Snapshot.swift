@@ -20,8 +20,7 @@ enum Snapshot {
                 await save(SettingsView(model: model, nav: nav), name: "\(tab.rawValue)-\(name)", appearance: appearance, to: folder)
             }
             if let widget = model.widgets.first {
-                nav.editing = widget.id
-                await save(EditView(model: model, nav: nav).frame(width: 520, height: 760), name: "edit-\(name)", appearance: appearance, to: folder)
+                await save(EditView(model: model, id: widget.id).frame(width: 520, height: 760), name: "edit-\(name)", appearance: appearance, to: folder)
             }
         }
         exit(0)

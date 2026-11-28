@@ -8,7 +8,8 @@ import SwiftUI
 final class Presenter: NSObject, NSWindowDelegate {
     private let model: AppModel
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private lazy var panel = PanelWindow(content: PanelView(model: model))
+    private let layout = PanelLayout()
+    private lazy var panel = PanelWindow(content: PanelView(model: model, layout: layout))
     private var attention = false
 
     init(model: AppModel) {
@@ -90,6 +91,10 @@ final class Presenter: NSObject, NSWindowDelegate {
     func toggle() { panel.isVisible ? hide() : show() }
 
     func show() {
+        if let button = item.button, let window = button.window, let screen = window.screen ?? NSScreen.main {
+            let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+            layout.available = anchor.minY - screen.visibleFrame.minY - 16
+        }
         placePanel()
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
@@ -167,4 +172,10 @@ struct VisualEffect: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSVisualEffectView, context: Context) { view.material = material }
+}
+
+/// How tall the panel may be on the screen it opens on: the room between the menu bar item and the Dock.
+@MainActor @Observable
+final class PanelLayout {
+    var available: CGFloat = 900
 }

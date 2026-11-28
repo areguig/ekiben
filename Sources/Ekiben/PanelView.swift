@@ -5,8 +5,13 @@ import SwiftUI
 /// What the menu bar item opens: every widget's card, then the ask box.
 struct PanelView: View {
     let model: AppModel
+    var layout = PanelLayout()
     @AppStorage("compactCards") private var compact = false
     @State private var contentHeight: CGFloat = 0
+    /// Everything but the cards: header, banners, ask box and its answer.
+    @State private var chromeHeight: CGFloat = 200
+    @State private var totalHeight: CGFloat = 0
+    @State private var cardsHeight: CGFloat = 0
     @State private var dropTarget: String?
     /// The undo banner shows for a few seconds after each change; ⌘Z keeps working after it hides.
     @State private var bannerShown: String?
@@ -27,6 +32,7 @@ struct PanelView: View {
         }
         .padding(14)
         .frame(width: Metrics.panelWidth)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { totalHeight = $0; chromeHeight = max(0, totalHeight - cardsHeight) }
         .animation(.snappy(duration: 0.25), value: model.widgets.map(\.id))
         .animation(.snappy(duration: 0.25), value: bannerShown)
         .task(id: model.undoLabel) {
@@ -90,6 +96,9 @@ struct PanelView: View {
         return attention > 0 ? "\(base) · \(attention) need\(attention == 1 ? "s" : "") you" : base
     }
 
+    /// The cards' share of the screen: never past the Dock, whatever the answer below them takes.
+    private var budget: CGFloat { max(160, min(Metrics.panelMaxHeight, layout.available - chromeHeight)) }
+
     /// Dragging a card onto another puts it in that card's place.
     private func drop(_ id: String?, on target: Widget) -> Bool {
         dropTarget = nil
@@ -132,12 +141,13 @@ struct PanelView: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
         .scrollIndicators(.automatic)
-        .frame(height: min(contentHeight, Metrics.panelMaxHeight))
+        .frame(height: min(contentHeight, budget))
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardsHeight = $0; chromeHeight = max(0, totalHeight - cardsHeight) }
         .mask {
             // Fades the bottom edge when there is more to scroll, so the overflow is visible.
             VStack(spacing: 0) {
                 Rectangle()
-                LinearGradient(colors: [.black, .black.opacity(contentHeight > Metrics.panelMaxHeight ? 0 : 1)],
+                LinearGradient(colors: [.black, .black.opacity(contentHeight > budget ? 0 : 1)],
                                startPoint: .top, endPoint: .bottom).frame(height: 24)
             }
         }
@@ -170,6 +180,7 @@ struct AskBox: View {
     let compact: Bool
     @State private var request = ""
     @State private var recall: Int?
+    @State private var draft = ""
     @FocusState private var focused: Bool
 
     private var asker: Asker { model.asker }
@@ -242,12 +253,19 @@ struct AskBox: View {
         recall = nil
     }
 
-    /// ↑ and ↓ walk back through earlier requests.
+    /// ↑ and ↓ walk through earlier requests, from an empty field or while already browsing; the draft comes back at the end.
+    /// In a request you are typing, they move the cursor as usual.
     private func step(_ by: Int) -> KeyPress.Result {
         let history = asker.history
-        guard !history.isEmpty, by > 0 || recall != nil else { return .ignored }
+        guard !history.isEmpty else { return .ignored }
+        if recall == nil {
+            guard by > 0, request.isEmpty else { return .ignored }
+            draft = request
+        } else if request != history[recall!].request {
+            return .ignored
+        }
         let next = (recall ?? -1) + by
-        if next < 0 { recall = nil; request = ""; return .handled }
+        if next < 0 { recall = nil; request = draft; return .handled }
         guard next < history.count else { return .handled }
         recall = next
         request = history[next].request

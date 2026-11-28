@@ -4,10 +4,10 @@ import SwiftUI
 /// One widget's editor: the everyday options as a form, everything else as its JSON, checked as you type.
 struct EditView: View {
     let model: AppModel
-    @Bindable var nav: Navigation
+    let id: String
 
     var body: some View {
-        if let id = nav.editing, let widget = model.widgets.first(where: { $0.id == id }) {
+        if let widget = model.widgets.first(where: { $0.id == id }) {
             WidgetEditor(model: model, original: widget).id(widget.id)
         } else {
             ContentUnavailableView("No Widget", systemImage: "square.dashed", description: Text("It was removed or renamed."))
@@ -52,7 +52,7 @@ struct WidgetEditor: View {
                     if case .push = widget.source {
                         LabeledContent("Updates") { Text("Pushed by agents and scripts").foregroundStyle(.secondary) }
                     } else {
-                        RefreshPicker(every: $widget.every)
+                        RefreshPicker(every: $widget.every, fallback: 10)
                         Toggle("Paused", isOn: flag(\.paused, default: false))
                     }
                     Picker("Mark as stale after", selection: $widget.staleAfter) {
@@ -100,8 +100,12 @@ struct WidgetEditor: View {
                     Text("Changing a command asks for your approval again.").settingsFooter()
                 }
 
-                Section("Preview") {
+                Section {
                     WidgetCard(model: model, widget: widget, sample: model.state.sample(original.id), interactive: false)
+                } header: {
+                    Text("Preview")
+                } footer: {
+                    if widget.source != original.source { Text("Shows the current data; the new source is read once you save.").settingsFooter() }
                 }
 
                 if let problem { Text(problem).foregroundStyle(.red) }
@@ -111,11 +115,11 @@ struct WidgetEditor: View {
             HStack {
                 Button("Remove Widget", role: .destructive) {
                     model.remove(original)
-                    Windows.shared.close("edit")
+                    Windows.shared.close("edit-\(original.id)")
                 }
                 Button("Show File") { model.reveal(original) }
                 Spacer()
-                Button("Cancel") { Windows.shared.close("edit") }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { Windows.shared.close("edit-\(original.id)") }.keyboardShortcut(.cancelAction)
                 Button("Save") { save() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(widget == original || jsonProblem != nil || !widget.problems().isEmpty)
@@ -129,7 +133,10 @@ struct WidgetEditor: View {
         .onChange(of: json) { _, text in
             do {
                 let parsed = try Self.decode(text)
-                let problems = parsed.problems()
+                var problems = parsed.problems()
+                if parsed.id != original.id {
+                    problems.insert("id: stays \"\(original.id)\" here; to rename, duplicate the widget and remove this one", at: 0)
+                }
                 jsonProblem = problems.first
                 if problems.isEmpty, parsed != widget { widget = parsed }
             } catch {
@@ -148,7 +155,7 @@ struct WidgetEditor: View {
 
     private func save() {
         problem = model.update(widget)
-        if problem == nil { Windows.shared.close("edit") }
+        if problem == nil { Windows.shared.close("edit-\(original.id)") }
     }
 
     static func encode(_ widget: Widget) -> String {

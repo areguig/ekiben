@@ -141,7 +141,7 @@ struct PresetEditor: View {
                     Text(preset.summary).settingsFooter()
                 }
                 Section {
-                    RefreshPicker(every: $options.every)
+                    RefreshPicker(every: $options.every, fallback: presetDefault)
                     AccentPicker(accent: $options.accent)
                     Toggle("Pin to menu bar", isOn: $options.pinned)
                 }
@@ -176,6 +176,11 @@ struct PresetEditor: View {
         }
     }
 
+    /// The refresh interval the preset uses when none is chosen.
+    private var presetDefault: Double {
+        (try? model.draft(preset, values: values, options: WidgetOptions()).get())?.every ?? 10
+    }
+
     private var draftKey: String { "\(values)\(options.every ?? 0)\(options.accent?.rawValue ?? "")" }
 
     private func add() {
@@ -201,19 +206,31 @@ struct PresetEditor: View {
     }
 }
 
-/// How often a widget refreshes.
+/// How often a widget refreshes: common choices, plus the widget's own value when it is something else.
 struct RefreshPicker: View {
     @Binding var every: Double?
+    /// What "default" means for this widget.
+    var fallback: Double
+
+    private static let choices: [Double] = [2, 5, 10, 30, 60, 300, 900, 3600]
 
     var body: some View {
         Picker("Refresh", selection: $every) {
-            Text("Every 10 s (default)").tag(Double?.none)
-            ForEach([2.0, 5, 30, 60, 300, 900, 3600], id: \.self) { Text("Every \(Self.text($0))").tag(Double?.some($0)) }
+            Text("Every \(Self.text(fallback)) (default)").tag(Double?.none)
+            ForEach(options, id: \.self) { Text("Every \(Self.text($0))").tag(Double?.some($0)) }
         }
     }
 
+    private var options: [Double] {
+        var values = Self.choices.filter { $0 != fallback }
+        if let every, !values.contains(every), every != fallback { values.append(every); values.sort() }
+        return values
+    }
+
     static func text(_ seconds: Double) -> String {
-        seconds < 60 ? "\(Int(seconds)) s" : seconds < 3600 ? "\(Int(seconds / 60)) min" : "\(Int(seconds / 3600)) h"
+        if seconds < 60 { return "\(seconds.formatted(.number.precision(.fractionLength(0...1)))) s" }
+        if seconds < 3600 { return "\((seconds / 60).formatted(.number.precision(.fractionLength(0...1)))) min" }
+        return "\((seconds / 3600).formatted(.number.precision(.fractionLength(0...1)))) h"
     }
 }
 
