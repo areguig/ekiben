@@ -77,9 +77,8 @@ struct PanelView: View {
                 GroupFilterMenu(model: model)
                 Button("Refresh All") { model.widgets.forEach(model.refresh) }
                 Divider()
-                Button("Open Widgets Folder") { model.openFolder() }
+                // Not here: Inbox (the header's "new" button and the window's sidebar) and the widgets folder (General).
                 Button("Open Ekiben") { Windows.shared.show(.widgets) }
-                Button("Inbox") { Windows.shared.show(.inbox(nil)) }
                 Button("Settings…") { Windows.shared.show(.settings(nil)) }
                 Divider()
                 Button("Quit Ekiben") { NSApp.terminate(nil) }
