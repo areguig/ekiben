@@ -1,3 +1,4 @@
+import EkibenCore
 import AppKit
 import SwiftUI
 
@@ -21,6 +22,11 @@ enum Snapshot {
             }
             if let widget = model.widgets.first {
                 await save(EditView(model: model, id: widget.id).frame(width: 520, height: 760), name: "edit-\(name)", appearance: appearance, to: folder)
+            }
+            for id in ["stock-quote", "youtube-channel"] {
+                if let preset = Preset.all.first(where: { $0.id == id }) {
+                    await save(PresetEditor(model: model, preset: preset).frame(width: 340, height: 620), name: "\(id)-\(name)", appearance: appearance, to: folder)
+                }
             }
             let failing = model.widgets.first { model.report(for: $0).map { $0.outcome != .success } ?? false }
             if let widget = failing ?? model.widgets.first {
