@@ -26,6 +26,11 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$(git -C "$repo" rev-list --count HEAD 2>/dev/null || echo 0)</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>app.ekiben.links</string>
+    <key>CFBundleURLSchemes</key><array><string>ekiben</string></array>
+    <key>CFBundleTypeRole</key><string>Viewer</string>
+  </dict></array>
 </dict></plist>
 PLIST
 identities=$(security find-identity -v -p codesigning 2>/dev/null || true)
