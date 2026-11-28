@@ -125,6 +125,13 @@ ok "actions are checked; widgets can be removed"
 [[ $(call add_widget '{"widget":{"id":"disk","title":"Disk","source":{"type":"push"}}}' | is_error) == false ]] || fail "add disk widget"
 [[ $(call set_state '{"id":"disk","output":{"v":1,"status":"warn","state":"Almost full","value":"91","unit":"%"}}' | is_error) == false ]] \
   || fail "set disk state"
+# Two single values, so the snapshots show half cells side by side.
+[[ $(call add_widget '{"widget":{"id":"stock","title":"Stock","icon":"chart.line.uptrend.xyaxis","source":{"type":"push"}}}' | is_error) == false ]] || fail "add stock widget"
+[[ $(call add_widget '{"widget":{"id":"subs","title":"Subscribers","icon":"play.rectangle","accent":"pink","source":{"type":"push"}}}' | is_error) == false ]] \
+  || fail "add subscribers widget"
+[[ $(call set_state '{"id":"stock","output":{"v":1,"value":"231.40","unit":"USD"}}' | is_error) == false ]] || fail "set stock state"
+[[ $(call set_state '{"id":"subs","output":{"v":1,"value":"12.4k","spark":[10.9,11.2,11.5,11.9,12.1,12.4]}}' | is_error) == false ]] \
+  || fail "set subscribers state"
 ok "cards that need the user are in place for the snapshots"
 
 kill ${pids[-1]}; pids[-1]=()
