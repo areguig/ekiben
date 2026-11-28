@@ -1,0 +1,259 @@
+import EkibenCore
+import SwiftUI
+
+/// The widget library: categories in the sidebar, presets in a grid, the chosen preset's form and live preview in the inspector.
+/// For anything no preset covers, the same ask box as the panel sits on top.
+struct LibraryView: View {
+    let model: AppModel
+    @Bindable var nav: Navigation
+    @State private var search = ""
+    @State private var selected: String?
+
+    static var categories: [String] {
+        Preset.all.map(\.category).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    private var presets: [Preset] {
+        Preset.all.filter { preset in
+            (nav.libraryCategory == nil || preset.category == nav.libraryCategory)
+                && (search.isEmpty || "\(preset.title) \(preset.summary) \(preset.category)".localizedCaseInsensitiveContains(search))
+        }
+    }
+
+    private var current: Preset? { presets.first { $0.id == selected } ?? presets.first }
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $nav.libraryCategory) {
+                Label("All Widgets", systemImage: "square.grid.2x2").tag(String?.none)
+                Section("Categories") {
+                    ForEach(Self.categories, id: \.self) { category in
+                        Label(category, systemImage: Self.icon(category)).tag(String?.some(category))
+                    }
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
+        } detail: {
+            VStack(alignment: .leading, spacing: 16) {
+                AskBox(model: model, prompt: "Or describe it: “my GitLab MRs with CI status”", compact: false)
+                if presets.isEmpty {
+                    ContentUnavailableView.search(text: search)
+                } else {
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 12)], spacing: 12) {
+                            ForEach(presets) { preset in
+                                PresetCard(preset: preset, selected: preset.id == current?.id) { selected = preset.id }
+                            }
+                        }
+                        .padding(.bottom, 12)
+                    }
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .navigationTitle(nav.libraryCategory ?? "All Widgets")
+            .searchable(text: $search, placement: .toolbar, prompt: "Search widgets")
+            .inspector(isPresented: .constant(current != nil)) {
+                if let preset = current {
+                    PresetEditor(model: model, preset: preset).id(preset.id)
+                        .inspectorColumnWidth(min: 320, ideal: 340, max: 420)
+                }
+            }
+        }
+    }
+
+    static func icon(_ category: String) -> String {
+        Preset.all.first { $0.category == category }?.icon ?? "square.grid.2x2"
+    }
+}
+
+struct PresetCard: View {
+    let preset: Preset
+    let selected: Bool
+    let pick: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: pick) {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: preset.icon)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 34, height: 34)
+                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                Text(preset.title).font(.headline)
+                Text(preset.summary).font(.callout).foregroundStyle(.secondary).lineLimit(3).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
+            .background(hovering ? AnyShapeStyle(.fill.quaternary) : AnyShapeStyle(.fill.quinary),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator.opacity(0.6)), lineWidth: selected ? 2 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The options every widget has, beyond its preset's parameters.
+struct WidgetOptions: Equatable {
+    var every: Double?
+    var accent: Accent?
+    var pinned = false
+
+    func apply(to widget: inout Widget) {
+        if let every { widget.every = every }
+        if let accent { widget.accent = accent }
+        widget.pinned = pinned ? true : nil
+    }
+}
+
+/// The selected preset's fields, its options and a live preview of the card it makes.
+struct PresetEditor: View {
+    let model: AppModel
+    let preset: Preset
+    @State private var values: [String: String] = [:]
+    @State private var options = WidgetOptions()
+    @State private var preview: Sample?
+    @State private var problem: String?
+
+    private var draft: Result<Widget, Error> { model.draft(preset, values: values, options: options) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    ForEach(preset.params, id: \.name) { param in
+                        TextField(text: binding(param), prompt: Text(prompt(param))) {
+                            Text(param.name == "url" ? "URL" : param.name.capitalized)
+                        }
+                        .help(param.summary)
+                    }
+                } header: {
+                    Label(preset.title, systemImage: preset.icon)
+                } footer: {
+                    Text(preset.summary).settingsFooter()
+                }
+                Section {
+                    RefreshPicker(every: $options.every)
+                    AccentPicker(accent: $options.accent)
+                    Toggle("Pin to menu bar", isOn: $options.pinned)
+                }
+                Section("Preview") {
+                    if case let .success(widget) = draft {
+                        WidgetCard(model: model, widget: widget, sample: preview, interactive: false)
+                        if options.pinned {
+                            LabeledContent("Menu bar") { PinPreview(widget: widget, sample: preview) }
+                        }
+                    } else if case let .failure(error) = draft {
+                        Text(WidgetStore.describe(error)).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                if let problem { Text(problem).font(.callout).foregroundStyle(.red) }
+            }
+            .formStyle(.grouped)
+            Divider()
+            HStack {
+                Spacer()
+                Button("Cancel") { Windows.shared.close("library") }.keyboardShortcut(.cancelAction)
+                Button("Add Widget") { add() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled((try? draft.get()) == nil)
+            }
+            .controlSize(.large)
+            .padding(14)
+        }
+        .task(id: draftKey) {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard case let .success(widget) = draft else { preview = nil; return }
+            preview = await model.engine.preview(widget)
+        }
+    }
+
+    private var draftKey: String { "\(values)\(options.every ?? 0)\(options.accent?.rawValue ?? "")" }
+
+    private func add() {
+        switch draft {
+        case let .success(widget):
+            problem = model.add(widget)
+            if problem == nil {
+                Windows.shared.close("library")
+                model.openPanel?()
+            }
+        case let .failure(error):
+            problem = WidgetStore.describe(error)
+        }
+    }
+
+    private func prompt(_ param: Preset.Param) -> String {
+        if let fallback = param.fallback, !fallback.isEmpty { return fallback }
+        return param.fallback == nil ? "Required" : "Optional"
+    }
+
+    private func binding(_ param: Preset.Param) -> Binding<String> {
+        Binding(get: { values[param.name] ?? "" }, set: { values[param.name] = $0 })
+    }
+}
+
+/// How often a widget refreshes.
+struct RefreshPicker: View {
+    @Binding var every: Double?
+
+    var body: some View {
+        Picker("Refresh", selection: $every) {
+            Text("Every 10 s (default)").tag(Double?.none)
+            ForEach([2.0, 5, 30, 60, 300, 900, 3600], id: \.self) { Text("Every \(Self.text($0))").tag(Double?.some($0)) }
+        }
+    }
+
+    static func text(_ seconds: Double) -> String {
+        seconds < 60 ? "\(Int(seconds)) s" : seconds < 3600 ? "\(Int(seconds / 60)) min" : "\(Int(seconds / 3600)) h"
+    }
+}
+
+/// Accent colours as swatches, not names.
+struct AccentPicker: View {
+    @Binding var accent: Accent?
+
+    var body: some View {
+        LabeledContent("Accent") {
+            HStack(spacing: 6) {
+                ForEach(Accent.allCases, id: \.self) { option in
+                    let chosen = (accent ?? .blue) == option
+                    Button { accent = option } label: {
+                        Circle().fill(option.color.gradient)
+                            .frame(width: 18, height: 18)
+                            .overlay(Circle().strokeBorder(.primary.opacity(chosen ? 0.9 : 0), lineWidth: 2).padding(-3))
+                            .padding(3)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(option.rawValue.capitalized)
+                    .accessibilityLabel(option.rawValue.capitalized)
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
+                }
+            }
+        }
+    }
+}
+
+/// What a pinned widget looks like in the menu bar.
+struct PinPreview: View {
+    let widget: Widget
+    let sample: Sample?
+
+    var body: some View {
+        let (status, text) = Pins.content(widget, sample)
+        HStack(spacing: 4) {
+            Image(systemName: status.symbol).foregroundStyle(status.color).imageScale(.small)
+            Text(text).monospacedDigit()
+        }
+        .font(.callout)
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+}

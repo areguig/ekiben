@@ -1,9 +1,6 @@
 import EkibenCore
 import SwiftUI
 
-/// SwiftUI has a Widget too; in this app a widget is always an Ekiben widget.
-typealias Widget = EkibenCore.Widget
-
 /// The only place colours are chosen: widgets name a status or an accent, never a colour.
 extension Status {
     var color: Color {
@@ -13,6 +10,28 @@ extension Status {
         case .error: .red
         case .busy: .blue
         case .muted: .secondary
+        }
+    }
+
+    /// Said aloud and shown next to the colour, so status never depends on colour alone.
+    var name: String {
+        switch self {
+        case .ok: "OK"
+        case .warn: "Warning"
+        case .error: "Error"
+        case .busy: "Busy"
+        case .muted: "Idle"
+        }
+    }
+
+    /// A shape per status, for the menu bar and for anyone who can't tell the colours apart.
+    var symbol: String {
+        switch self {
+        case .ok: "checkmark.circle.fill"
+        case .warn: "exclamationmark.triangle.fill"
+        case .error: "xmark.octagon.fill"
+        case .busy: "circle.dotted.circle"
+        case .muted: "circle"
         }
     }
 }
@@ -36,55 +55,63 @@ extension Widget {
 }
 
 enum Metrics {
-    static let panelWidth: CGFloat = 360
+    static let panelWidth: CGFloat = 372
+    static let panelRadius: CGFloat = 16
     static let cardRadius: CGFloat = 12
     static let cardPadding: CGFloat = 12
+    /// The panel scrolls past this height.
+    static let panelMaxHeight: CGFloat = 640
 }
 
-/// The card surface: a quiet fill that works on the panel's material in light and dark mode.
+/// The card surface: content, not chrome, so a quiet fill rather than glass. Works on the panel's material in light and dark.
 struct CardBackground: ViewModifier {
+    var highlighted = false
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
         content
             .padding(Metrics.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.fill.quinary, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).strokeBorder(.separator.opacity(0.5)))
+            .background(opaque ? AnyShapeStyle(.background) : AnyShapeStyle(.fill.quinary), in: shape)
+            .overlay(shape.strokeBorder(highlighted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator.opacity(0.6)),
+                                        lineWidth: highlighted ? 2 : 1))
     }
 }
 
 extension View {
-    func card() -> some View { modifier(CardBackground()) }
-}
+    func card(highlighted: Bool = false) -> some View { modifier(CardBackground(highlighted: highlighted)) }
 
-/// A small quiet button that renders the same everywhere, including snapshots.
-struct QuietButtonStyle: ButtonStyle {
-    var prominent = false
-    /// Share the row's width with the other buttons.
-    var fill = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.callout.weight(.medium))
-            .padding(.horizontal, 12)
-            .frame(maxWidth: fill ? .infinity : nil, minHeight: 30)
-            .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .background(prominent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.fill.tertiary),
-                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .contentShape(Rectangle())
+    /// System buttons: glass on macOS 26, bordered before. `prominent` for the one main action of a group.
+    @ViewBuilder func systemButton(prominent: Bool = false) -> some View {
+        if #available(macOS 26, *) {
+            if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
+        } else {
+            if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
+        }
     }
 }
 
-/// An icon-only button with a hover-free, compact hit area.
-struct IconButtonStyle: ButtonStyle {
-    /// A visible square behind the icon, for toolbar-like buttons.
-    var filled = false
+/// An icon-only button for card and panel chrome: borderless, with a hover highlight and a real accessibility label.
+struct IconButton: View {
+    let title: String
+    let symbol: String
+    var tint: AnyShapeStyle = AnyShapeStyle(.secondary)
+    let action: () -> Void
+    @State private var hovering = false
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .medium))
-            .frame(width: filled ? 30 : 26, height: filled ? 30 : 26)
-            .background(.fill.tertiary.opacity(filled || configuration.isPressed ? 1 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .contentShape(Rectangle())
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(tint)
+                .frame(width: 26, height: 26)
+                .background(.fill.tertiary.opacity(hovering ? 1 : 0), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(title)
+        .accessibilityLabel(title)
     }
 }

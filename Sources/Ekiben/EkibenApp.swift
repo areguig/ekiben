@@ -2,35 +2,93 @@ import AppKit
 import EkibenCore
 import SwiftUI
 
+/// SwiftUI has a Widget too; in this app a widget is always an Ekiben widget.
+typealias Widget = EkibenCore.Widget
+
+/// An AppKit lifecycle: the menu bar item, its panel and the windows are ours, so a hotkey, a URL or a notification
+/// can open any of them, and the app gets a real menu (copy and paste, ⌘, and ⌘W) while a window is open.
 @main
-struct EkibenApp: App {
-    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    private let model = AppDelegate.model
-
-    var body: some Scene {
-        MenuBarExtra {
-            PanelView(model: model)
-        } label: {
-            Image(systemName: model.needsAttention ? "takeoutbag.and.cup.and.straw.fill" : "takeoutbag.and.cup.and.straw")
-        }
-        .menuBarExtraStyle(.window)
-
-        Window("Ekiben", id: "main") { MainWindow(model: model) }
-            .windowResizability(.contentSize)
-            .windowToolbarStyle(.unifiedCompact(showsTitle: false))
-            .defaultPosition(.center)
+enum EkibenMain {
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        withExtendedLifetime(delegate) { app.run() }
     }
 }
 
-/// Owns what lives for the whole run: the model and the pinned items.
+/// Owns what lives for the whole run: the model, the menu bar item and its panel, the pins and the windows.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static let model = AppModel(paths: Launch.paths, port: Launch.port)
     private var pins: Pins?
+    private var presenter: Presenter?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        pins = Pins(model: Self.model)
-        if let folder = Launch.snapshot { Task { await Snapshot.take(model: Self.model, to: folder) } }
+        let model = Self.model
+        NSApp.mainMenu = MainMenu.make()
+        Windows.shared.model = model
+        presenter = Presenter(model: model)
+        pins = Pins(model: model)
+        model.openPanel = { [weak self] in self?.presenter?.show() }
+        if let folder = Launch.snapshot { Task { await Snapshot.take(model: model, to: folder) } }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls { _ = Self.model.handleURL(url) }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    @objc func showSettings(_ sender: Any?) { Windows.shared.show(.settings(nil)) }
+    @objc func showLibrary(_ sender: Any?) { Windows.shared.show(.library(nil)) }
+    @objc func togglePanel(_ sender: Any?) { presenter?.toggle() }
+}
+
+/// The app menu, shown while a window is open: what every Mac app has, so ⌘C, ⌘V, ⌘W and ⌘, work.
+enum MainMenu {
+    @MainActor static func make() -> NSMenu {
+        let main = NSMenu()
+        func submenu(_ title: String, _ items: [NSMenuItem]) {
+            let menu = NSMenu(title: title)
+            items.forEach(menu.addItem)
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.submenu = menu
+            main.addItem(item)
+        }
+        func item(_ title: String, _ action: Selector?, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = modifiers
+            return item
+        }
+        submenu("Ekiben", [
+            item("About Ekiben", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            .separator(),
+            item("Settings…", #selector(AppDelegate.showSettings(_:)), ","),
+            .separator(),
+            item("Hide Ekiben", #selector(NSApplication.hide(_:)), "h"),
+            .separator(),
+            item("Quit Ekiben", #selector(NSApplication.terminate(_:)), "q"),
+        ])
+        submenu("File", [
+            item("Add Widget…", #selector(AppDelegate.showLibrary(_:)), "n"),
+            item("Close", #selector(NSWindow.performClose(_:)), "w"),
+        ])
+        submenu("Edit", [
+            item("Undo", Selector(("undo:")), "z"),
+            item("Redo", Selector(("redo:")), "z", [.command, .shift]),
+            .separator(),
+            item("Cut", #selector(NSText.cut(_:)), "x"),
+            item("Copy", #selector(NSText.copy(_:)), "c"),
+            item("Paste", #selector(NSText.paste(_:)), "v"),
+            item("Select All", #selector(NSText.selectAll(_:)), "a"),
+        ])
+        submenu("Window", [
+            item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+            item("Show Panel", #selector(AppDelegate.togglePanel(_:))),
+        ])
+        return main
     }
 }
 

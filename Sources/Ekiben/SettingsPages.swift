@@ -1,141 +1,308 @@
 import AppKit
+import Carbon.HIToolbox
 import EkibenCore
 import ServiceManagement
 import SwiftUI
 
-/// How agents reach Ekiben, and which agent "Change this panel" uses.
-struct AgentsPage: View {
-    let model: AppModel
-    @State private var custom = ""
-    @State private var useCustom = false
+enum SettingsTab: String, CaseIterable {
+    case general, agents
+
+    var title: String { self == .general ? "General" : "Agents" }
+    var symbol: String { self == .general ? "gearshape" : "sparkles" }
+}
+
+/// Settings as the Mac shows them: toolbar tabs, grouped forms.
+struct SettingsView: View {
+    @Bindable var model: AppModel
+    @Bindable var nav: Navigation
 
     var body: some View {
-        SettingsScroll(title: "Agents") {
-            SettingsCard(title: "MCP server", subtitle: "Agents add and change widgets through these tools. Only you can approve scripts.") {
-                HStack(spacing: 6) {
-                    StatusDot(status: model.serverProblem != nil ? .error : (model.connected.isEmpty ? .muted : .ok))
-                    Text(model.mcpStatus).font(.callout)
-                }
-                LabeledRow("Endpoint") { Text(model.mcpURL).monospaced().textSelection(.enabled) }
-                HStack(spacing: 8) {
-                    Button("Copy for Claude Code") { model.copy(model.claudeCommand) }.buttonStyle(QuietButtonStyle())
-                    Button("Copy JSON Config") { model.copy(model.mcpJSON) }.buttonStyle(QuietButtonStyle())
-                }
-                Text("Both include Ekiben's token: paste them only into your own agents.").font(.caption).foregroundStyle(.secondary)
-            }
-            SettingsCard(title: "Change this panel", subtitle: "The agent that gets the requests you type in the panel. It runs with Ekiben's tools only, and may write scripts in Ekiben's scripts folder.") {
-                Picker("Agent", selection: $useCustom) {
-                    Text("Claude Code").tag(false)
-                    Text("Custom command").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                if useCustom {
-                    TextField("codex exec {prompt}", text: $custom).textFieldStyle(.roundedBorder).monospaced()
-                    Text("Placeholders: {prompt}, {mcp_config} (a file connecting the agent to Ekiben), {scripts}.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button("Save") { save() }.buttonStyle(QuietButtonStyle(prominent: true)).disabled(!custom.contains("{prompt}"))
-                } else {
-                    Text(Agent.claude.command.joined(separator: " ")).font(.caption).monospaced().foregroundStyle(.secondary).textSelection(.enabled)
-                }
-            }
+        TabView(selection: $nav.settingsTab) {
+            GeneralPage(model: model)
+                .tabItem { Label(SettingsTab.general.title, systemImage: SettingsTab.general.symbol) }
+                .tag(SettingsTab.general)
+            AgentsPage(model: model)
+                .tabItem { Label(SettingsTab.agents.title, systemImage: SettingsTab.agents.symbol) }
+                .tag(SettingsTab.agents)
         }
-        .onAppear {
-            let agent = model.settings.agent
-            useCustom = agent != nil
-            custom = agent?.command.joined(separator: " ") ?? ""
-        }
-        .onChange(of: useCustom) { _, custom in if !custom { model.settings = Settings() } }
-    }
-
-    private func save() {
-        let command = custom.split(separator: " ").map(String.init)
-        model.settings = Settings(agent: Agent(name: command.first ?? "Agent", command: command))
+        .tabViewStyle(.automatic)
+        .frame(width: 620, height: 500)
     }
 }
 
-/// Start at login, the data folder, quit.
+/// Start at login, the panel shortcut, notifications, the data folder.
 struct GeneralPage: View {
     let model: AppModel
     @State private var atLogin = SMAppService.mainApp.status == .enabled
     @State private var loginProblem: String?
 
     var body: some View {
-        SettingsScroll(title: "General") {
-            SettingsCard(title: "Start at login", subtitle: "Keep your widgets in the menu bar from the moment you log in.") {
-                Toggle("Open Ekiben at login", isOn: $atLogin).toggleStyle(.switch)
+        Form {
+            Section {
+                Toggle("Open Ekiben at login", isOn: $atLogin)
                 if let loginProblem { Text(loginProblem).font(.caption).foregroundStyle(.orange) }
+            } footer: {
+                Text("Keeps your widgets in the menu bar from the moment you log in.").settingsFooter()
             }
-            SettingsCard(title: "Files", subtitle: "Widgets, scripts and pushed state are plain files: edit them by hand or keep them in git.") {
-                LabeledRow("Folder") { Text(model.engine.paths.root.path).monospaced().textSelection(.enabled) }
-                Button("Open in Finder") { model.openFolder() }.buttonStyle(QuietButtonStyle())
+
+            Section {
+                Toggle("Show the panel with a keyboard shortcut", isOn: hotkeyEnabled)
+                LabeledContent("Shortcut") { ShortcutRecorder(model: model) }
+                    .disabled(!(model.settings.hotkey?.enabled ?? true))
+                if let problem = model.hotkeyProblem { Text(problem).font(.caption).foregroundStyle(.orange) }
+            } header: {
+                Text("Keyboard")
+            } footer: {
+                Text("Works from any app. In the panel, ↑ and ↓ move between cards, Return opens one, ⌘, opens Settings.").settingsFooter()
             }
-            SettingsCard(title: "Ekiben", subtitle: "Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")") {
-                Button("Quit Ekiben") { NSApp.terminate(nil) }.buttonStyle(QuietButtonStyle())
+
+            Section {
+                Toggle("Notify me when a widget fails or a job finishes", isOn: notifications)
+                if let problem = model.notificationProblem { Text(problem).font(.caption).foregroundStyle(.orange) }
+            } header: {
+                Text("Notifications")
+            } footer: {
+                Text("Each widget can opt out from its editor. Nothing is sent for what was already true at launch.").settingsFooter()
+            }
+
+            Section {
+                LabeledContent("Folder") {
+                    Text(model.engine.paths.root.path(percentEncoded: false)).monospaced().textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                }
+                HStack {
+                    Spacer()
+                    Button("Open in Finder") { model.openFolder() }
+                }
+            } header: {
+                Text("Files")
+            } footer: {
+                Text("Widgets, scripts and pushed state are plain files: edit them by hand or keep them in git.").settingsFooter()
+            }
+
+            Section {
+                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")
+                HStack {
+                    Spacer()
+                    Button("Quit Ekiben") { NSApp.terminate(nil) }
+                }
             }
         }
+        .formStyle(.grouped)
         .onChange(of: atLogin) { _, on in
             do {
                 if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
                 loginProblem = nil
             } catch {
-                loginProblem = "macOS refused: \(error.localizedDescription). Run Ekiben from Applications."
+                loginProblem = "macOS refused: \(error.localizedDescription). Move Ekiben to Applications and try again."
                 atLogin = SMAppService.mainApp.status == .enabled
             }
         }
     }
+
+    private var hotkeyEnabled: Binding<Bool> {
+        Binding(get: { model.settings.hotkey?.enabled ?? true }, set: { on in
+            var settings = model.settings
+            var hotkey = settings.hotkey ?? .standard
+            hotkey.enabled = on
+            settings.hotkey = hotkey
+            model.settings = settings
+        })
+    }
+
+    private var notifications: Binding<Bool> {
+        Binding(get: { model.settings.notificationsEnabled ?? false }, set: { on in
+            Task { await model.setNotificationsEnabled(on) }
+        })
+    }
 }
 
-struct SettingsScroll<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: Content
+extension HotkeySettings {
+    /// ⌥⌘E.
+    static let standard = HotkeySettings(enabled: true, keyCode: UInt32(kVK_ANSI_E), modifiers: UInt32(cmdKey | optionKey))
+
+    /// "⌥⌘E", as menus write it.
+    var display: String {
+        var text = ""
+        if modifiers & UInt32(controlKey) != 0 { text += "⌃" }
+        if modifiers & UInt32(optionKey) != 0 { text += "⌥" }
+        if modifiers & UInt32(shiftKey) != 0 { text += "⇧" }
+        if modifiers & UInt32(cmdKey) != 0 { text += "⌘" }
+        return text + KeyName.name(UInt16(keyCode))
+    }
+}
+
+/// A key's name on the current keyboard layout: "E" on QWERTY and AZERTY alike for the physical key that types it.
+enum KeyName {
+    static func name(_ keyCode: UInt16) -> String {
+        let special: [Int: String] = [kVK_Space: "Space", kVK_Return: "↩", kVK_Tab: "⇥", kVK_Escape: "⎋", kVK_Delete: "⌫",
+                                      kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
+                                      kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5", kVK_F6: "F6",
+                                      kVK_F7: "F7", kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12"]
+        if let name = special[Int(keyCode)] { return name }
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let pointer = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return "#\(keyCode)" }
+        let data = Unmanaged<CFData>.fromOpaque(pointer).takeUnretainedValue() as Data
+        var dead: UInt32 = 0
+        var length = 0
+        var chars = [UniChar](repeating: 0, count: 4)
+        let status = data.withUnsafeBytes { bytes in
+            UCKeyTranslate(bytes.bindMemory(to: UCKeyboardLayout.self).baseAddress, keyCode, UInt16(kUCKeyActionDisplay), 0,
+                           UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, chars.count, &length, &chars)
+        }
+        guard status == noErr, length > 0 else { return "#\(keyCode)" }
+        return String(utf16CodeUnits: chars, count: length).uppercased()
+    }
+}
+
+/// Click, then press the new shortcut (with ⌘, ⌥ or ⌃). Escape cancels.
+struct ShortcutRecorder: View {
+    let model: AppModel
+    @State private var recording = false
+    @State private var monitor: Any?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(title).font(.title2.weight(.semibold))
-                content
+        Button(recording ? "Press a shortcut…" : (model.settings.hotkey ?? .standard).display) { recording ? stop() : start() }
+            .monospaced()
+            .frame(minWidth: 120)
+            .onDisappear(perform: stop)
+            .accessibilityHint("Click, then press the new shortcut")
+    }
+
+    private func start() {
+        recording = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == UInt16(kVK_Escape) { stop(); return nil }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            var carbon: UInt32 = 0
+            if flags.contains(.command) { carbon |= UInt32(cmdKey) }
+            if flags.contains(.option) { carbon |= UInt32(optionKey) }
+            if flags.contains(.control) { carbon |= UInt32(controlKey) }
+            if flags.contains(.shift) { carbon |= UInt32(shiftKey) }
+            guard carbon & UInt32(cmdKey | optionKey | controlKey) != 0 else { NSSound.beep(); return nil }
+            var settings = model.settings
+            settings.hotkey = HotkeySettings(enabled: true, keyCode: UInt32(event.keyCode), modifiers: carbon)
+            model.settings = settings
+            stop()
+            return nil
+        }
+    }
+
+    private func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        recording = false
+    }
+}
+
+/// How agents reach Ekiben, and which agent "Ask" uses.
+struct AgentsPage: View {
+    let model: AppModel
+    @State private var custom = ""
+    @State private var useCustom = false
+    @State private var copied: String?
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Server") {
+                    HStack(spacing: 6) {
+                        Image(systemName: model.serverProblem != nil ? "xmark.octagon.fill" : "checkmark.circle.fill")
+                            .foregroundStyle(model.serverProblem != nil ? .red : .green)
+                        Text(model.serverProblem ?? "Listening on \(model.mcpURL)").textSelection(.enabled)
+                    }
+                }
+                LabeledContent("Agents seen") {
+                    Text(model.connected.isEmpty ? "None in the last few minutes" : ListFormatter.localizedString(byJoining: model.connected))
+                        .foregroundStyle(model.connected.isEmpty ? .secondary : .primary)
+                }
+                HStack {
+                    Spacer()
+                    copyButton("Copy Command for Claude Code", model.claudeCommand)
+                    copyButton("Copy JSON Config", model.mcpJSON)
+                }
+            } header: {
+                Text("Let your agents change the panel")
+            } footer: {
+                Text("Paste the command in a terminal, or the JSON in your agent's MCP settings. Both hold Ekiben's token: paste them only into your own agents. Agents can add and change widgets; only you can approve scripts.").settingsFooter()
             }
-            .padding(20)
-            .frame(maxWidth: 620, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .scrollIndicators(.never)
-    }
-}
 
-struct SettingsCard<Content: View>: View {
-    let title: String
-    let subtitle: String
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline)
-                Text(subtitle).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Section {
+                Picker("Agent", selection: $useCustom) {
+                    Text("Claude Code").tag(false)
+                    Text("Custom command").tag(true)
+                }
+                if useCustom {
+                    TextField("Command", text: $custom, prompt: Text("codex exec {prompt}")).monospaced()
+                    HStack {
+                        Text("Placeholders: {prompt}, {mcp_config}, {scripts}").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Save") { save() }.disabled(!custom.contains("{prompt}"))
+                    }
+                } else {
+                    LabeledContent("Runs") {
+                        Text(Agent.claude.command.joined(separator: " ")).font(.caption).monospaced().foregroundStyle(.secondary)
+                            .textSelection(.enabled).lineLimit(2)
+                    }
+                }
+                LabeledContent("Status") { AgentAvailability(model: model) }
+            } header: {
+                Text("The agent behind “Ask”")
+            } footer: {
+                Text("The panel's ask box starts this agent with Ekiben's tools only. It may write scripts in Ekiben's scripts folder; those still need your approval to run.").settingsFooter()
             }
-            content
         }
-        .card()
+        .formStyle(.grouped)
+        .onAppear {
+            let agent = model.settings.agent
+            useCustom = agent != nil
+            custom = agent?.command.joined(separator: " ") ?? ""
+        }
+        .onChange(of: useCustom) { _, on in
+            if !on {
+                var settings = model.settings
+                settings.agent = nil
+                model.settings = settings
+                Task { await model.checkAgent() }
+            }
+        }
+        .task { await model.checkAgent() }
+    }
+
+    private func copyButton(_ title: String, _ text: String) -> some View {
+        Button(copied == title ? "Copied" : title) {
+            model.copy(text)
+            copied = title
+            Task { try? await Task.sleep(for: .seconds(2)); if copied == title { copied = nil } }
+        }
+    }
+
+    private func save() {
+        let command = custom.split(separator: " ").map(String.init)
+        var settings = model.settings
+        settings.agent = Agent(name: command.first ?? "Agent", command: command)
+        model.settings = settings
+        Task { await model.checkAgent() }
     }
 }
 
-struct LabeledRow<Content: View>: View {
-    let label: String
-    @ViewBuilder let content: Content
-
-    init(_ label: String, @ViewBuilder content: () -> Content) {
-        self.label = label
-        self.content = content()
-    }
+/// Whether the ask agent's program is installed: independent of which MCP clients have connected.
+struct AgentAvailability: View {
+    let model: AppModel
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label).foregroundStyle(.secondary).frame(width: 80, alignment: .leading)
-            content
-            Spacer(minLength: 0)
+        switch model.agentAvailable {
+        case nil:
+            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Checking…").foregroundStyle(.secondary) }
+        case true?:
+            Label("\(model.settings.currentAgent.name) is installed", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        case false?:
+            Label("\(model.settings.currentAgent.name) wasn't found on your PATH", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
         }
-        .font(.callout)
     }
+}
+
+extension Text {
+    func settingsFooter() -> some View { font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
 }
