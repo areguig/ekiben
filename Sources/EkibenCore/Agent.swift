@@ -40,8 +40,14 @@ public struct Agent: Codable, Sendable, Equatable {
 /// The few settings Ekiben has, in settings.json.
 public struct Settings: Codable, Sendable, Equatable {
     public var agent: Agent?
+    public var notificationsEnabled: Bool?
+    public var hotkey: HotkeySettings?
 
-    public init(agent: Agent? = nil) { self.agent = agent }
+    public init(agent: Agent? = nil, notificationsEnabled: Bool? = nil, hotkey: HotkeySettings? = nil) {
+        self.agent = agent
+        self.notificationsEnabled = notificationsEnabled
+        self.hotkey = hotkey
+    }
 
     public var currentAgent: Agent { agent ?? .claude }
 
@@ -65,5 +71,16 @@ public extension Paths {
         let config = #"{"mcpServers": {"ekiben": {"type": "http", "url": "http://127.0.0.1:\#(port)/mcp", "headers": {"Authorization": "Bearer \#(try readToken())"}}}}"#
         try Data(config.utf8).write(to: mcpConfig, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: mcpConfig.path)
+    }
+}
+
+/// A Carbon virtual key and modifier mask, independent of the UI framework.
+public struct HotkeySettings: Codable, Sendable, Equatable {
+    public var enabled: Bool
+    public var keyCode: UInt32
+    public var modifiers: UInt32
+
+    public init(enabled: Bool = true, keyCode: UInt32 = 14, modifiers: UInt32 = 2304) {
+        self.enabled = enabled; self.keyCode = keyCode; self.modifiers = modifiers
     }
 }

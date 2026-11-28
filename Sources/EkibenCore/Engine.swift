@@ -10,6 +10,20 @@ public actor Engine {
         /// When each card last changed.
         public var updated: [String: Date] = [:]
 
+        /// Last valid sample, even when its displayed value did not change.
+        public var lastSuccess: [String: Date] = [:]
+        public var refreshing: Set<String> = []
+
+        public func isStale(_ id: String, at date: Date = Date()) -> Bool {
+            guard let widget = widgets.first(where: { $0.id == id }), widget.paused != true,
+                  let last = lastSuccess[id] else { return false }
+            let threshold: Double
+            if let explicit = widget.staleAfter { threshold = explicit }
+            else if case .push = widget.source { return false }
+            else { threshold = max(3 * widget.interval, 30) }
+            return date.timeIntervalSince(last) > threshold
+        }
+
         public init() {}
 
         public func sample(_ id: String) -> Sample? { samples[id] }
@@ -23,6 +37,7 @@ public actor Engine {
     private var state = State()
     private var pollers: [String: Task<Void, Never>] = [:]
     private var watcher: Task<Void, Never>?
+    private var requests: [String: UUID] = [:]
     private var fingerprint = ""
     private var publish: @Sendable (State) -> Void = { _ in }
     private let fetch: Fetch
@@ -54,6 +69,8 @@ public actor Engine {
         watcher?.cancel()
         pollers.values.forEach { $0.cancel() }
         pollers = [:]
+        requests = [:]
+        state.refreshing = []
     }
 
     public func current() -> State { state }
@@ -64,6 +81,10 @@ public actor Engine {
     public func reload() {
         fingerprint = store.fingerprint()
         let (widgets, broken) = store.load()
+        let previous = Dictionary(uniqueKeysWithValues: state.widgets.map { ($0.id, $0.source) })
+        state.lastSuccess = state.lastSuccess.filter { id, _ in
+            widgets.contains { $0.id == id && previous[id] == $0.source }
+        }
         state.widgets = widgets
         state.broken = broken
         let ids = Set(widgets.map(\.id))
@@ -71,12 +92,25 @@ public actor Engine {
         state.updated = state.updated.filter { ids.contains($0.key) }
         pollers.values.forEach { $0.cancel() }
         pollers = [:]
-        for widget in widgets { pollers[widget.id] = poll(widget) }
+        requests = [:]
+        state.refreshing = []
+        for widget in widgets where widget.paused != true { pollers[widget.id] = poll(widget) }
         publish(state)
     }
 
-    private func reloadIfChanged() {
+    private func reloadIfChanged() async {
         if store.fingerprint() != fingerprint { reload() }
+        // Push state can also be written directly to disk, independently of MCP.
+        for widget in state.widgets where widget.paused != true {
+            guard case .push = widget.source else { continue }
+            let stamp = pushedDate(widget.id)
+            if stamp != state.lastSuccess[widget.id] { await refresh(widget) }
+        }
+    }
+
+    private func pushedDate(_ id: String) -> Date? {
+        try? paths.state.appending(path: "\(id).json")
+            .resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
     private func poll(_ widget: Widget) -> Task<Void, Never> {
@@ -96,13 +130,29 @@ public actor Engine {
     }
 
     private func refresh(_ widget: Widget) async {
+        guard requests[widget.id] == nil else { return }
+        let request = UUID()
+        requests[widget.id] = request
+        state.refreshing.insert(widget.id)
+        publish(state)
         let sample = await sampler.sample(widget)
-        guard !Task.isCancelled, state.widgets.contains(where: { $0.id == widget.id }) else { return }
+        // A reload, pause, or deletion invalidates the old request, including manual requests.
+        guard requests[widget.id] == request else { return }
+        requests[widget.id] = nil
+        state.refreshing.remove(widget.id)
+        guard !Task.isCancelled, state.widgets.contains(where: { $0.id == widget.id }) else {
+            publish(state)
+            return
+        }
+        if case .output = sample {
+            if case .push = widget.source { state.lastSuccess[widget.id] = pushedDate(widget.id) }
+            else { state.lastSuccess[widget.id] = Date() }
+        }
         if state.samples[widget.id] != sample {
             state.samples[widget.id] = sample
             state.updated[widget.id] = Date()
-            publish(state)
         }
+        publish(state)
     }
 
     /// What a widget would show, without adding it (commands show that they need approval).

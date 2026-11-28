@@ -93,11 +93,19 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
     public var order: Int?
     /// The preset it was made from, if any.
     public var preset: String?
+    /// Pause automatic sampling; manual refresh remains available.
+    public var paused: Bool?
+    /// Per-widget notification opt-out; global permission is still required.
+    public var notify: Bool?
+    /// Expected maximum sample age, in seconds. Push widgets have no default.
+    public var staleAfter: Double?
 
     public init(id: String, title: String, icon: String? = nil, accent: Accent? = nil, every: Double? = nil, source: Source,
-                pinned: Bool? = nil, actions: [Action]? = nil, order: Int? = nil, preset: String? = nil) {
+                pinned: Bool? = nil, actions: [Action]? = nil, order: Int? = nil, preset: String? = nil,
+                paused: Bool? = nil, notify: Bool? = nil, staleAfter: Double? = nil) {
         self.id = id; self.title = title; self.icon = icon; self.accent = accent; self.every = every
         self.source = source; self.pinned = pinned; self.actions = actions; self.order = order; self.preset = preset
+        self.paused = paused; self.notify = notify; self.staleAfter = staleAfter
     }
 
     public var interval: Double { min(max(every ?? 10, 2), 86400) }
@@ -110,6 +118,7 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
         }
         if title.isEmpty || title.count > 40 { out.append("title: 1 to 40 characters") }
         if let every, !(2...86400).contains(every) { out.append("every: seconds from 2 to 86400") }
+        if let staleAfter, !staleAfter.isFinite || staleAfter <= 0 { out.append("staleAfter: positive finite seconds") }
         switch source {
         case let .command(argv, timeout):
             if argv.isEmpty || argv[0].isEmpty { out.append("source.command: argv list, the program first, e.g. [\"/usr/bin/uptime\"]") }
