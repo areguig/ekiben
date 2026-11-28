@@ -5,10 +5,23 @@ import ServiceManagement
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable {
-    case general, agents
+    case general, credentials, agents
 
-    var title: String { self == .general ? "General" : "Agents" }
-    var symbol: String { self == .general ? "gearshape" : "sparkles" }
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .credentials: "Keys"
+        case .agents: "Agents"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .credentials: "key"
+        case .agents: "sparkles"
+        }
+    }
 }
 
 /// Settings as the Mac shows them: toolbar tabs, grouped forms.
@@ -21,6 +34,9 @@ struct SettingsView: View {
             GeneralPage(model: model)
                 .tabItem { Label(SettingsTab.general.title, systemImage: SettingsTab.general.symbol) }
                 .tag(SettingsTab.general)
+            CredentialsPage(model: model)
+                .tabItem { Label(SettingsTab.credentials.title, systemImage: SettingsTab.credentials.symbol) }
+                .tag(SettingsTab.credentials)
             AgentsPage(model: model)
                 .tabItem { Label(SettingsTab.agents.title, systemImage: SettingsTab.agents.symbol) }
                 .tag(SettingsTab.agents)
