@@ -28,7 +28,7 @@ final class Windows: NSObject, NSWindowDelegate {
         case let .settings(tab):
             if let tab { nav.settingsTab = tab }
             key = "settings"
-            make = { Self.window(SettingsView(model: self.model, nav: self.nav), title: "Ekiben Settings", size: NSSize(width: 620, height: 520), resizable: false, fullSize: false) }
+            make = { Self.window(SettingsView(model: self.model, nav: self.nav), title: "Ekiben Settings", size: NSSize(width: 620, height: 560), resizable: false, fullSize: false) }
         case let .library(category):
             nav.libraryCategory = category
             key = "library"

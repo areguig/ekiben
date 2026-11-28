@@ -26,7 +26,7 @@ struct SettingsView: View {
                 .tag(SettingsTab.agents)
         }
         .tabViewStyle(.automatic)
-        .frame(width: 620, height: 500)
+        .frame(width: 620, height: 560)
     }
 }
 
