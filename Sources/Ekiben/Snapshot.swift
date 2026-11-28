@@ -13,7 +13,7 @@ enum Snapshot {
         try? await Task.sleep(for: .seconds(1))
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let nav = Windows.shared.nav
-            await save(PanelView(model: model).background(VisualEffect(material: .popover)), name: "panel-\(name)", appearance: appearance, to: folder)
+            await save(PanelView(model: model).background(.background), name: "panel-\(name)", appearance: appearance, to: folder)
             await save(LibraryView(model: model, nav: nav).frame(width: 940, height: 620), name: "add-\(name)", appearance: appearance, to: folder)
             for tab in SettingsTab.allCases {
                 nav.settingsTab = tab
