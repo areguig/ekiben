@@ -26,6 +26,8 @@ print '{"data":[{"id":"test-model"}]}' > "$home/fake/v1/models"
 python3 -m http.server $fake --bind 127.0.0.1 --directory "$home/fake" >/dev/null 2>&1 &
 pids+=($!)
 
+# Agents may read the inbox only when the user shares it.
+mkdir -p "$home/data" && print '{"inboxForAgents":true}' > "$home/data/settings.json"
 "$app" --home "$home/data" --port $port >"$home/app.log" 2>&1 &
 pids+=($!)
 for i in {1..50}; do curl -sf $base/health >/dev/null && break; sleep 0.2; done
@@ -70,7 +72,15 @@ print '#!/bin/sh\necho "{\\"v\\":1,\\"value\\":42}"' > "$home/script.sh"; chmod 
   || fail "add command widget"
 bad=$(call add_widget '{"widget":{"id":"Bad","title":"","source":{"type":"http","url":"https://example.com"}}}')
 [[ $(print -r -- $bad | is_error) == true && $(print -r -- $bad | text) == *"source.url"* ]] || fail "invalid widget accepted: $bad"
-ok "presets and widgets added; invalid ones refused with reasons"
+# Only system cards are readable by agents by default; the user shares the others.
+[[ $(call get_widget '{"id":"model"}' | text) == *"not shared with agents"* ]] || fail "model card must be private by default"
+model=$(call get_widget '{"id":"model"}' | text | sed '/^$/,$d' | jq -c '.agents=true')
+[[ $(call update_widget "{\"widget\":$model}" | text) == *"set by the user"* ]] || fail "agents must not share cards themselves"
+# The user shares them, as the editor's switch does: in the widget files.
+for w in model job script; do
+  jq '.agents=true' "$home/data/widgets/$w.json" > "$home/w.json" && mv "$home/w.json" "$home/data/widgets/$w.json"
+done
+ok "presets and widgets added; invalid ones refused; card data private until the user shares it"
 
 [[ $(call set_state '{"id":"job","output":{"v":1,"state":"Running tests","progress":0.25}}' | is_error) == false ]] || fail "set_state"
 reply=$(curl -s -H "Authorization: Bearer $token" --data '{"v":1,"status":"busy","state":"Running tests","progress":0.75,"progressLabel":"9 / 12","spark":[3,5,4,7,6,9],"rows":[{"label":"Failures","value":0,"status":"ok"},{"label":"Elapsed","value":"4 min"}]}' $base/state/job)

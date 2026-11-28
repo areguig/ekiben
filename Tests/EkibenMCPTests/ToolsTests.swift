@@ -95,6 +95,24 @@ actor FakeControl: EkibenControl {
         #expect(await tools.call("set_state", ["id": "none", "output": try widget(#"{"v":1}"#)]).isError)
     }
 
+    @Test func cardDataFollowsTheAgentsSetting() async throws {
+        _ = await tools.call("add_widget", ["widget": try widget(#"{"id":"job","title":"Job","source":{"type":"push"}}"#)])
+        _ = await tools.call("add_widget", ["widget": try widget(#"{"id":"sys","title":"Sys","source":{"type":"system","metric":"cpu"}}"#)])
+        let sneaky = await tools.call("add_widget", ["widget": try widget(#"{"id":"open","title":"Open","agents":true,"group":"Work","source":{"type":"push"}}"#)])
+        #expect(sneaky.text.contains("set by the user"))
+        #expect(await tools.call("get_widget", ["id": "open"]).text.contains("not shared with agents"))
+        var shared = try #require(WidgetStore(folder: home.widgets).get("open"))
+        shared.agents = true
+        try WidgetStore(folder: home.widgets).save(shared)
+        _ = await tools.call("update_widget", ["widget": try widget(#"{"id":"open","title":"Renamed","group":"Work","source":{"type":"push"}}"#)])
+        #expect(await tools.call("get_widget", ["id": "job"]).text.contains("not shared with agents"))
+        #expect(await tools.call("get_widget", ["id": "sys"]).text.contains("untrusted data"))
+        #expect(await tools.call("get_widget", ["id": "open"]).text.contains("untrusted data"))
+        let listing = await tools.call("list_widgets", [:]).text
+        #expect(listing.contains("job (Job): push — card data not shared with agents"))
+        #expect(listing.contains("group Work"))
+    }
+
     @Test func unknownToolIsAnError() async {
         #expect(await tools.call("approve", [:]).isError)
     }
@@ -112,7 +130,10 @@ actor FakeControl: EkibenControl {
         #expect(!duplicate.isError)
         let object = try #require(JSONSerialization.jsonObject(with: Data(duplicate.text.utf8)) as? [String: Any])
         #expect(object["created"] as? Bool == false)
+        #expect(await tools.call("list_inbox", [:]).isError, "The inbox is private until the user shares it")
+        try Settings(inboxForAgents: true).save(paths)
         let page = await tools.call("list_inbox", [:])
+        #expect(page.text.contains("untrusted data"))
         let decoded = try JSONDecoder().decode(InboxPage.self, from: Data(page.text.utf8))
         #expect(decoded.items.map(\.report.title) == ["Done"])
         #expect(await engine.current().unreadCount == 1)

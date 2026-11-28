@@ -42,11 +42,14 @@ public struct Settings: Codable, Sendable, Equatable {
     public var agent: Agent?
     public var notificationsEnabled: Bool?
     public var hotkey: HotkeySettings?
+    /// Agents may read the inbox through Ekiben's tools. Off unless the user turns it on: reports come from scripts.
+    public var inboxForAgents: Bool?
 
-    public init(agent: Agent? = nil, notificationsEnabled: Bool? = nil, hotkey: HotkeySettings? = nil) {
+    public init(agent: Agent? = nil, notificationsEnabled: Bool? = nil, hotkey: HotkeySettings? = nil, inboxForAgents: Bool? = nil) {
         self.agent = agent
         self.notificationsEnabled = notificationsEnabled
         self.hotkey = hotkey
+        self.inboxForAgents = inboxForAgents
     }
 
     public var currentAgent: Agent { agent ?? .claude }
