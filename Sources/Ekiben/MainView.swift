@@ -69,8 +69,13 @@ struct WidgetsPage: View {
     @FocusState private var focusedCard: String?
     @State private var gridWidth: CGFloat = 0
 
-    private func tile(_ widget: Widget) -> some View {
-        WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id), highlighted: widget.id == nav.selectedWidget)
+    /// The card a summary link just pointed at: outlined for a moment.
+    @State private var flashed: String?
+
+    private func tile(_ widget: Widget, half: Bool) -> some View {
+        WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id),
+                   highlighted: widget.id == nav.selectedWidget || widget.id == flashed, half: half)
+            .id(widget.id)
             .overlay(alignment: .topTrailing) {
                 if nav.drafts[widget.id] != nil {
                     Text("Edited").font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
@@ -86,7 +91,7 @@ struct WidgetsPage: View {
             }
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
                 guard let step = CardGrid.Step(press.key) else { return .ignored }
-                guard let next = CardGrid.move(from: widget.id, step, in: visibleSections, columns: columns) else { return .ignored }
+                guard let next = Bento.move(from: widget.id, step, in: visibleRows) else { return .ignored }
                 focusedCard = next
                 return .handled
             }
@@ -98,15 +103,34 @@ struct WidgetsPage: View {
             .accessibilityAction(named: "Select") { nav.selectedWidget = widget.id }
     }
 
-    /// The ids of the cards on screen, by group, in the order they are drawn.
-    private var visibleSections: [[String]] {
-        WidgetSection.make(model.widgets)
-            .filter { section in section.name.map { !groups.collapsed.contains($0) } ?? true }
-            .map { $0.widgets.map(\.id) }
+    /// Three columns at window size, fewer when the inspector leaves less room.
+    private var columns: Int { Bento.columns(width: gridWidth) }
+
+    private func rows(_ section: WidgetSection) -> [[Bento.Cell]] {
+        Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.state.sample($0.id))) }, columns: columns)
     }
 
-    /// Columns of the adaptive grid below at its current width.
-    private var columns: Int { CardGrid.columns(width: gridWidth) }
+    /// The rows on screen, group after group, for the arrow keys.
+    private var visibleRows: [[Bento.Cell]] {
+        WidgetSection.make(model.widgets)
+            .filter { section in section.name.map { !groups.collapsed.contains($0) } ?? true }
+            .flatMap(rows)
+    }
+
+    /// A summary link: opens the card's group if collapsed, scrolls to the card, focuses and outlines it for a moment.
+    private func jump(to id: String, _ proxy: ScrollViewProxy) {
+        let sections = WidgetSection.make(model.widgets).map { (name: $0.name, ids: $0.widgets.map(\.id)) }
+        if let name = Summary.groupToOpen(for: id, in: sections, collapsed: groups.collapsed) {
+            withAnimation(.snappy(duration: 0.2)) { _ = groups.collapsed.remove(name) }
+        }
+        Task { @MainActor in
+            withAnimation(.snappy(duration: 0.3)) { proxy.scrollTo(id, anchor: .center) }
+            focusedCard = id
+            flashed = id
+            try? await Task.sleep(for: .seconds(1.5))
+            if flashed == id { flashed = nil }
+        }
+    }
 
     private var selected: Widget? { model.widgets.first { $0.id == nav.selectedWidget } }
 
@@ -121,8 +145,12 @@ struct WidgetsPage: View {
                     Button("Add a Widget") { nav.destination = .add(nil) }.systemButton(prominent: true)
                 }
             } else {
+                ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        TimelineView(.periodic(from: .now, by: 5)) { context in
+                            SummaryLine(summary: model.summary(now: context.date)) { jump(to: $0, proxy) }
+                        }
                         ForEach(WidgetSection.make(model.widgets)) { section in
                             if let name = section.name {
                                 GroupHeader(model: model, section: section, collapsed: groups.collapsed.contains(name)) {
@@ -130,9 +158,11 @@ struct WidgetsPage: View {
                                 }
                             }
                             if section.name.map({ !groups.collapsed.contains($0) }) ?? true {
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: CardGrid.minimum, maximum: 440), spacing: CardGrid.spacing, alignment: .top)],
-                                          alignment: .leading, spacing: 14) {
-                                    ForEach(section.widgets) { widget in tile(widget) }
+                                let rows = rows(section)
+                                BentoGrid(rows: rows, columns: columns, width: gridWidth, spacing: 14) { id in
+                                    if let widget = section.widgets.first(where: { $0.id == id }) {
+                                        tile(widget, half: rows.contains { $0.contains { $0.id == id && $0.span == 1 } })
+                                    }
                                 }
                             }
                         }
@@ -140,10 +170,12 @@ struct WidgetsPage: View {
                     .padding(20)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width - 40 } action: { gridWidth = $0 }
                 }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
+        .navigationSubtitle(model.widgets.isEmpty ? "" : model.summary().short)
         .toolbar {
             Button("Add Widget", systemImage: "plus") { nav.destination = .add(nil) }
             Button("Refresh All", systemImage: "arrow.clockwise") { model.widgets.forEach(model.refresh) }
@@ -168,11 +200,8 @@ struct WidgetsPage: View {
     }
 }
 
-/// Arrow-key movement over the dashboard's grids: one grid per group, filled row by row.
+/// The arrow keys on the dashboard (`Bento.move` decides where they lead).
 enum CardGrid {
-    static let minimum: CGFloat = 300
-    static let spacing: CGFloat = 14
-
     enum Step {
         case left, right, up, down
 
@@ -184,36 +213,6 @@ enum CardGrid {
             case .downArrow: self = .down
             default: return nil
             }
-        }
-    }
-
-    /// How many columns `GridItem.adaptive(minimum:)` fits in `width`.
-    static func columns(width: CGFloat) -> Int { max(1, Int((width + spacing) / (minimum + spacing))) }
-
-    /// The card an arrow leads to, or nil at the edge. Left and right run through every card in order; up and down
-    /// keep the column within a group and step to the nearest card of the group above or below.
-    static func move(from id: String, _ step: Step, in sections: [[String]], columns: Int) -> String? {
-        guard let s = sections.firstIndex(where: { $0.contains(id) }), let i = sections[s].firstIndex(of: id) else { return nil }
-        let all = sections.flatMap { $0 }
-        let columns = max(1, columns)
-        switch step {
-        case .left, .right:
-            guard let at = all.firstIndex(of: id) else { return nil }
-            let to = at + (step == .left ? -1 : 1)
-            return all.indices.contains(to) ? all[to] : nil
-        case .up:
-            if i >= columns { return sections[s][i - columns] }
-            guard s > 0 else { return nil }
-            let above = sections[s - 1]
-            let lastRow = (above.count - 1) / columns * columns
-            return above[min(lastRow + i % columns, above.count - 1)]
-        case .down:
-            if i + columns < sections[s].count { return sections[s][i + columns] }
-            // A shorter last row: drop to its last card rather than skip the group's tail.
-            if i / columns < (sections[s].count - 1) / columns { return sections[s].last }
-            guard s + 1 < sections.count else { return nil }
-            let below = sections[s + 1]
-            return below[min(i % columns, below.count - 1)]
         }
     }
 }

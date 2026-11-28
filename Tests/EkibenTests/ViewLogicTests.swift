@@ -107,24 +107,6 @@ struct ViewLogicTests {
         #expect(Pins.detail(.failed("x"), alert: CardAlert(.failed("x")), updated: nil, now: now) == "Failed · no data yet")
     }
 
-    @Test func arrowsMoveThroughTheDashboardGrid() {
-        // Two columns: group one is a b / c d / e, group two is f g.
-        let sections = [["a", "b", "c", "d", "e"], ["f", "g"]]
-        func move(_ id: String, _ step: CardGrid.Step) -> String? { CardGrid.move(from: id, step, in: sections, columns: 2) }
-        #expect(move("b", .right) == "c")
-        #expect(move("e", .right) == "f")
-        #expect(move("a", .left) == nil)
-        #expect(move("a", .down) == "c")
-        #expect(move("d", .down) == "e")
-        #expect(move("e", .down) == "f")
-        #expect(move("g", .up) == "e")
-        #expect(move("c", .up) == "a")
-        #expect(move("a", .up) == nil)
-        #expect(move("g", .down) == nil)
-        #expect(CardGrid.columns(width: 600) == 1)
-        #expect(CardGrid.columns(width: 614) == 2)
-    }
-
     @Test func refreshIntervalsReadNaturally() {
         #expect(RefreshPicker.text(5) == "5 s")
         #expect(RefreshPicker.text(120) == "2 min")
