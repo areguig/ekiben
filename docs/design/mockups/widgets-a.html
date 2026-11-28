@@ -1,0 +1,193 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Ekiben widgets A</title><style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:13px/1.38 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;background:#d9dade;color:#1d1d1f;padding:28px}
+.page-title{font-size:20px;font-weight:700;letter-spacing:-.01em;margin-bottom:4px}
+.page-note{color:#55555b;max-width:880px;margin-bottom:6px}.trade{color:#55555b;max-width:880px;margin:0 0 22px 18px;font-size:12.5px;line-height:1.5}.trade b{color:#1d1d1f}
+.page-note b{color:#1d1d1f}
+.stage{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;margin-bottom:36px}
+.cap{font-size:11.5px;font-weight:600;color:#55555b;margin:0 0 8px 2px;text-transform:none}
+.sample{font-size:10.5px;color:#6e6e73;margin-top:6px}
+/* themes */
+.light{--bg:#f6f6f6;--content:#fff;--mat:rgba(244,244,245,.97);--ply:#fff;--ply-line:rgba(0,0,0,.08);--line:rgba(0,0,0,.09);--t1:#1d1d1f;--t2:#6e6e73;--t3:#a1a1a6;--fill:rgba(0,0,0,.05);--fill2:rgba(0,0,0,.08);--sect:#fff;--sect-line:rgba(0,0,0,.07);--side:#e9e9eb;--sel:rgba(0,0,0,.08);--tb:#f2f2f3;--ok:#34c759;--warn:#ff9f0a;--err:#ff3b30;--busy:#007aff;--acc:#007aff;--shadow:0 1px 2px rgba(0,0,0,.06);--bar:#fff;--menubar:rgba(246,246,246,.86);--menu:rgba(242,242,244,.97)}
+.dark{--bg:#1e1e20;--content:#1e1e20;--mat:rgba(40,40,42,.97);--ply:rgba(255,255,255,.07);--ply-line:rgba(255,255,255,.09);--line:rgba(255,255,255,.1);--t1:#f5f5f7;--t2:#a1a1a6;--t3:#6e6e73;--fill:rgba(255,255,255,.07);--fill2:rgba(255,255,255,.11);--sect:rgba(255,255,255,.05);--sect-line:rgba(255,255,255,.07);--side:#2b2b2e;--sel:rgba(255,255,255,.1);--tb:#2a2a2c;--ok:#30d158;--warn:#ff9f0a;--err:#ff453a;--busy:#0a84ff;--acc:#0a84ff;--shadow:0 1px 2px rgba(0,0,0,.3);--bar:#2a2a2c;--menubar:rgba(30,30,32,.8);--menu:rgba(44,44,46,.97);color:#f5f5f7}
+.light,.dark{color:var(--t1)}
+svg.i{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i.s{width:12px;height:12px}svg.i.l{width:18px;height:18px}
+/* panel */
+.panel{width:372px;background:var(--mat);border-radius:16px;padding:10px 10px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:0 12px 40px rgba(0,0,0,.22),0 0 0 .5px rgba(0,0,0,.25)}
+.dark .panel{box-shadow:0 12px 40px rgba(0,0,0,.5),0 0 0 .5px rgba(255,255,255,.14)}
+.phead{display:flex;align-items:center;gap:4px;padding:2px 2px 2px 6px;height:28px}
+.phead .ttl{font-weight:700;font-size:13px}
+.icb{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--t2)}
+.icb.on{background:var(--fill)}
+.inb{display:flex;align-items:center;gap:4px;color:var(--acc);font-size:12px;font-weight:500;padding:0 6px;height:24px;border-radius:7px}
+.sp{flex:1}
+/* summary (the signature) */
+.sum{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:var(--fill);font-size:12.5px;min-height:34px}
+.sum.err{background:color-mix(in srgb,var(--err) 11%,transparent)}
+.sum.warn{background:color-mix(in srgb,var(--warn) 13%,transparent)}
+.sum .msg{font-weight:600}
+.sum a{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:2px}
+.sum .rest{margin-left:auto;color:var(--t2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sum .lnk{color:var(--acc);font-weight:500}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+.d-ok{background:var(--ok)}.d-warn{background:var(--warn)}.d-err{background:var(--err)}.d-busy{background:var(--busy)}.d-mute{background:var(--t3)}
+/* rows and cards */
+.list{display:flex;flex-direction:column;gap:2px}
+.rw{display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:9px;min-height:38px}
+.rw.hover{background:var(--fill)}
+.rw.sel{background:var(--sel)}
+.tile{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;flex:none}
+.tile svg.i{width:13px;height:13px}
+.a-blue{background:color-mix(in srgb,#007aff 15%,transparent);color:#0a6ae0}.a-purple{background:color-mix(in srgb,#af52de 16%,transparent);color:#9a3fcf}.a-teal{background:color-mix(in srgb,#30b0c7 18%,transparent);color:#178ea3}.a-gray{background:var(--fill2);color:var(--t2)}.a-indigo{background:color-mix(in srgb,#5856d6 16%,transparent);color:#4d4bc9}
+.dark .a-blue{color:#5aa6ff}.dark .a-purple{color:#cf8cf2}.dark .a-teal{color:#5fd0e2}.dark .a-indigo{color:#8f8dff}
+.nm{font-weight:600;white-space:nowrap}
+.ctx{color:var(--t2);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v{margin-left:auto;font-weight:600;font-size:14.5px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.v small{font-size:11.5px;font-weight:500;color:var(--t2);margin-left:2px}
+.v.state{font-size:13px;font-weight:500;display:flex;align-items:center;gap:6px}
+.spark{width:56px;height:18px;flex:none;margin-left:auto}
+.spark+.v{margin-left:10px}
+.stale{opacity:.55}
+.stalebadge{display:inline-flex;align-items:center;gap:3px;color:var(--t2);font-size:11px;font-weight:500;margin-left:auto;white-space:nowrap}
+.stalebadge+.v{margin-left:8px}
+.card{background:var(--ply);border:1px solid var(--ply-line);border-radius:12px;padding:9px 10px 10px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow);margin:3px 0}
+.card .rw{padding:0;min-height:24px}
+.card.sel{outline:2px solid var(--acc);outline-offset:-1px}
+.stw{margin-left:auto;display:flex;align-items:center;gap:6px;font-weight:500;white-space:nowrap}
+.note{font-size:12px;color:var(--t2)}
+.mono{font:11.5px ui-monospace,"SF Mono",Menlo,monospace;color:var(--t2)}
+.bar{height:5px;border-radius:3px;background:var(--fill2);overflow:hidden}.bar i{display:block;height:100%;border-radius:3px}
+.prow{display:flex;justify-content:space-between;font-size:11.5px;color:var(--t2);font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:auto 1fr;column-gap:12px;row-gap:3px;font-size:12px}.grid2 span:nth-child(odd){color:var(--t2)}.grid2 span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
+.gauges{display:flex;justify-content:space-around}
+.gauge{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--t2)}
+.btns{display:flex;gap:6px;flex-wrap:wrap}
+.btn{font-size:12px;padding:2px 10px;height:22px;display:inline-flex;align-items:center;gap:4px;border-radius:6px;background:var(--bar);border:.5px solid rgba(0,0,0,.18);box-shadow:0 .5px 1px rgba(0,0,0,.08);color:var(--t1);white-space:nowrap}
+.dark .btn{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.08)}
+.btn.p{background:var(--acc);color:#fff;border-color:transparent}
+.btn.lg{height:28px;font-size:13px;padding:0 14px;border-radius:7px}
+.btn.dis{opacity:.45}
+.gh{display:flex;align-items:center;gap:5px;color:var(--t2);font-size:11.5px;font-weight:600;padding:8px 8px 3px}
+.gh .c{font-weight:400}
+.gh .dot{margin-left:2px}
+/* window */
+.win{border-radius:11px;overflow:hidden;box-shadow:0 16px 50px rgba(0,0,0,.25),0 0 0 .5px rgba(0,0,0,.3);display:grid;grid-template-columns:200px 1fr;background:var(--content)}
+.dark.win{box-shadow:0 16px 50px rgba(0,0,0,.55),0 0 0 .5px rgba(255,255,255,.15)}
+.side{background:var(--side);padding:44px 10px 12px;display:flex;flex-direction:column;gap:1px;position:relative}
+.tl{position:absolute;top:15px;left:16px;display:flex;gap:8px}.tl i{width:12px;height:12px;border-radius:50%;display:block}.tl i:nth-child(1){background:#ff5f57}.tl i:nth-child(2){background:#febc2e}.tl i:nth-child(3){background:#28c840}
+.si{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;font-size:13px}
+.si svg.i{color:var(--acc)}
+.si.on{background:var(--sel)}
+.si .bd{margin-left:auto;font-size:11px;color:var(--t2);font-variant-numeric:tabular-nums}
+.sh{font-size:11px;font-weight:600;color:var(--t3);padding:12px 8px 4px}
+.main{display:flex;flex-direction:column;min-width:0}
+.tbar{height:52px;display:flex;align-items:center;gap:6px;padding:0 14px 0 18px;border-bottom:1px solid var(--line);background:var(--content)}
+.tbar .h{font-weight:700;font-size:15px}
+.tbar .st{color:var(--t2);font-size:11.5px;margin-left:8px}
+.tbtn{width:30px;height:26px;border-radius:6px;display:grid;place-items:center;color:var(--t2)}
+.search{display:flex;align-items:center;gap:6px;height:26px;width:200px;border-radius:7px;background:var(--fill);color:var(--t3);padding:0 8px;font-size:12.5px}
+.body{display:flex;min-height:0;flex:1}
+.pane{flex:1;padding:18px 20px;display:flex;flex-direction:column;gap:6px;min-width:0;overflow:hidden}
+.insp{width:330px;flex:none;border-left:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column}
+.seg{display:flex;background:var(--fill);border-radius:7px;padding:2px;margin:10px 12px 4px;font-size:12px}
+.seg span{flex:1;text-align:center;padding:3px 0;border-radius:5px;color:var(--t2)}.seg span.on{background:var(--bar);color:var(--t1);box-shadow:0 1px 2px rgba(0,0,0,.12);font-weight:500}
+.dark .seg span.on{background:rgba(255,255,255,.18)}
+.form{padding:6px 12px 12px;display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.fh{font-size:12px;font-weight:600;color:var(--t1);padding:10px 4px 5px;display:flex;align-items:center;gap:6px}
+.sec{background:var(--sect);border:1px solid var(--sect-line);border-radius:9px;padding:0 10px}
+.fr{display:flex;align-items:center;gap:8px;min-height:32px;border-bottom:1px solid var(--line);font-size:12.5px}
+.fr:last-child{border-bottom:0}
+.fr .val{margin-left:auto;color:var(--t2);display:flex;align-items:center;gap:6px;text-align:right}
+.fr .val.t{color:var(--t1)}
+.ff{font-size:11px;color:var(--t2);padding:4px 4px 2px;line-height:1.35}
+.ff a,.lnk{color:var(--acc);text-decoration:none}
+.tog{width:26px;height:15px;border-radius:8px;background:var(--fill2);position:relative;flex:none}.tog::after{content:"";position:absolute;top:1.5px;left:1.5px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.tog.on{background:var(--acc)}.tog.on::after{left:12.5px}
+.pop{display:inline-flex;align-items:center;gap:4px;color:var(--t1)}
+.pop::after{content:"";width:12px;height:14px;background:linear-gradient(var(--acc),var(--acc));border-radius:3px;mask:none;opacity:0}
+.chev{color:var(--t3)}
+.sw{display:flex;gap:6px}.sw i{width:14px;height:14px;border-radius:50%;display:block}
+.sw i.on{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--t2)}
+.field{border:1px solid var(--line);background:var(--content);border-radius:5px;height:22px;display:flex;align-items:center;padding:0 7px;font-size:12px;min-width:120px}
+.foot{margin-top:auto;border-top:1px solid var(--line);padding:10px 12px;display:flex;align-items:center;gap:8px;background:var(--bg)}
+.disc{display:flex;align-items:center;gap:5px;font-size:12.5px;padding:8px 4px;color:var(--t1)}
+/* menubar */
+.mbar{height:26px;background:var(--menubar);display:flex;align-items:center;gap:2px;padding:0 10px;font-size:13px;border-radius:8px 8px 0 0;width:640px}
+.mbar .mi{display:flex;align-items:center;gap:4px;padding:0 7px;height:22px;border-radius:5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mbar .mi.on{background:var(--fill2)}
+.menu{background:var(--menu);border-radius:9px;padding:5px;width:290px;box-shadow:0 10px 30px rgba(0,0,0,.25),0 0 0 .5px rgba(0,0,0,.2);font-size:13px}
+.dark .menu{box-shadow:0 10px 30px rgba(0,0,0,.5),0 0 0 .5px rgba(255,255,255,.15)}
+.mn{padding:4px 9px;border-radius:5px;display:flex;align-items:center;gap:8px}
+.mn.hi{background:var(--acc);color:#fff}
+.mn .k{margin-left:auto;color:var(--t3)}.mn.hi .k{color:rgba(255,255,255,.8)}
+.msep{height:1px;background:var(--line);margin:5px 9px}
+.mhd{padding:6px 9px 4px;display:flex;flex-direction:column;gap:2px}
+/* library */
+.lib{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.pt{border:1px solid var(--line);background:var(--ply);border-radius:11px;padding:11px;display:flex;flex-direction:column;gap:6px;min-height:104px}
+.pt.on{background:color-mix(in srgb,var(--acc) 10%,var(--ply));border-color:color-mix(in srgb,var(--acc) 55%,transparent)}
+.pt .tile{width:28px;height:28px;border-radius:7px}.pt .tile svg.i{width:15px;height:15px}
+.pt b{font-size:13px}.pt p{font-size:11.5px;color:var(--t2);line-height:1.3}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{font-size:12px;padding:3px 10px;border-radius:12px;background:var(--fill);color:var(--t1)}.chip.on{background:var(--acc);color:#fff}
+.lh{font-size:13px;font-weight:700;margin:10px 2px 6px}
+/* inbox */
+.ibl{width:340px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column}
+.ir{display:flex;gap:8px;padding:9px 12px 9px 8px;border-bottom:1px solid var(--line);align-items:flex-start}
+.ir.on{background:var(--sel)}
+.ir .u{width:8px;padding-top:5px;flex:none}
+.ir .t{font-weight:400}.ir.unread .t{font-weight:600}
+.ir .m{font-size:11.5px;color:var(--t2)}
+.ir .tm{margin-left:auto;font-size:11px;color:var(--t2);white-space:nowrap;padding-top:1px}
+.sev-err{color:var(--err)}.sev-warn{color:var(--warn)}.sev-ok{color:var(--ok)}.sev-info{color:var(--busy)}
+.sheet{position:absolute;left:50%;top:52px;transform:translateX(-50%);width:440px;background:var(--content);border-radius:11px;box-shadow:0 18px 50px rgba(0,0,0,.3),0 0 0 .5px rgba(0,0,0,.25);padding:16px;display:flex;flex-direction:column;gap:10px;font-size:12.5px}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.12)}
+pre.diff{font:11px/1.45 ui-monospace,"SF Mono",Menlo,monospace;background:var(--fill);border-radius:7px;padding:8px 10px;white-space:pre;overflow:hidden;color:var(--t2)}
+pre.diff b{color:var(--ok);font-weight:500}
+.auto{--bg:#f6f6f6;--content:#fff;--mat:rgba(244,244,245,.97);--ply:#fff;--ply-line:rgba(0,0,0,.08);--line:rgba(0,0,0,.09);--t1:#1d1d1f;--t2:#6e6e73;--t3:#a1a1a6;--fill:rgba(0,0,0,.05);--fill2:rgba(0,0,0,.08);--sect:#fff;--sect-line:rgba(0,0,0,.07);--side:#e9e9eb;--sel:rgba(0,0,0,.08);--tb:#f2f2f3;--ok:#34c759;--warn:#ff9f0a;--err:#ff3b30;--busy:#007aff;--acc:#007aff;--shadow:0 1px 2px rgba(0,0,0,.06);--bar:#fff;--menubar:rgba(246,246,246,.86);--menu:rgba(242,242,244,.97)}@media (prefers-color-scheme:dark){body{background:#141416;color:#f5f5f7}.page-note,.cap,.sample,.trade{color:#a1a1a6}.page-note b,.trade b{color:#f5f5f7}.auto{--bg:#1e1e20;--content:#1e1e20;--mat:rgba(40,40,42,.97);--ply:rgba(255,255,255,.07);--ply-line:rgba(255,255,255,.09);--line:rgba(255,255,255,.1);--t1:#f5f5f7;--t2:#a1a1a6;--t3:#6e6e73;--fill:rgba(255,255,255,.07);--fill2:rgba(255,255,255,.11);--sect:rgba(255,255,255,.05);--sect-line:rgba(255,255,255,.07);--side:#2b2b2e;--sel:rgba(255,255,255,.1);--tb:#2a2a2c;--ok:#30d158;--warn:#ff9f0a;--err:#ff453a;--busy:#0a84ff;--acc:#0a84ff;--shadow:0 1px 2px rgba(0,0,0,.3);--bar:#2a2a2c;--menubar:rgba(30,30,32,.8);--menu:rgba(44,44,46,.97);color:#f5f5f7}.auto .panel{box-shadow:0 12px 40px rgba(0,0,0,.5),0 0 0 .5px rgba(255,255,255,.14)}.auto .a-blue{color:#5aa6ff}.auto .a-purple{color:#cf8cf2}.auto .a-teal{color:#5fd0e2}.auto .a-indigo{color:#8f8dff}.auto .btn{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.08)}.auto.win{box-shadow:0 16px 50px rgba(0,0,0,.55),0 0 0 .5px rgba(255,255,255,.15)}.auto .seg span.on{background:rgba(255,255,255,.18)}.auto .menu{box-shadow:0 10px 30px rgba(0,0,0,.5),0 0 0 .5px rgba(255,255,255,.15)}}</style></head><body>
+<h1 class="page-title">Widgets dashboard, option A: a bento grid at window size</h1><p class="page-note"></p><ul class=trade><li><b>Keeps:</b> compartments at full richness, in your order and groups, with your colours.</li><li><b>Changes:</b> a three-column grid; wide cards (gauges) span two; the inspector edits live and shows template fields.</li><li><b>Cost:</b> uneven heights leave gaps; with the inspector open only two columns fit on a 13-inch screen.</li></ul>
+<style>
+.ac-blue{--a:#007aff}.ac-green{--a:#34c759}.ac-orange{--a:#ff9500}.ac-purple{--a:#af52de}.ac-pink{--a:#ff2d55}.ac-teal{--a:#30b0c7}.ac-gray{--a:#8e8e93}
+.ctile{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--a) 16%,transparent);color:var(--a)}
+.ctile svg.i{width:13px;height:13px}
+.cmp{background:var(--ply);border:1px solid var(--ply-line);border-radius:12px;padding:10px 11px;display:flex;flex-direction:column;gap:9px;box-shadow:var(--shadow);min-width:0}
+.cmp.wash{background:color-mix(in srgb,var(--a) 7%,var(--ply));border-color:color-mix(in srgb,var(--a) 18%,transparent)}
+.cmp.need{border-color:color-mix(in srgb,var(--st) 55%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--st) 25%,transparent),var(--shadow)}
+.cmp.sel{outline:2px solid var(--acc);outline-offset:1px}
+.cmp.stale>*{opacity:.55}.cmp.stale>.hd{opacity:1}.cmp.stale>.hd>*:not(.badge){opacity:.55}
+.hd{display:flex;align-items:center;gap:8px;min-width:0}
+.hd .nm{overflow:hidden;text-overflow:ellipsis}
+.badge{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;color:var(--t2);white-space:nowrap}
+.badge.st{color:var(--t1);font-size:12px}
+.big{font-size:26px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.05}
+.big small{font-size:13px;font-weight:500;color:var(--t2);margin-left:3px;letter-spacing:0}
+.hv{margin-left:auto;font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hv small{font-size:11.5px;color:var(--t2);font-weight:500;margin-left:2px}
+.vs{display:flex;align-items:flex-end;gap:10px}
+.sp2{flex:1;height:34px;min-width:60px}
+.stt{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px}
+.abar{height:5px;border-radius:3px;background:var(--fill2);overflow:hidden}.abar i{display:block;height:100%;border-radius:3px;background:var(--a)}
+.bento{display:grid;grid-template-columns:1fr 1fr;gap:7px}.bento .w{grid-column:span 2}
+.stack{display:flex;flex-direction:column;gap:7px}
+.scroll{max-height:620px;overflow:hidden;position:relative;-webkit-mask-image:linear-gradient(#000 92%,transparent)}
+.panel .gh{padding:6px 4px 1px}
+.foot-sum{margin-top:2px}
+.mpin{display:inline-flex;align-items:center;gap:4px}
+.bento>.cmp .hd{flex-wrap:wrap;row-gap:1px}.bento>.cmp .hd .badge:not(.st){flex-basis:100%;margin-left:30px;justify-content:flex-start}
+</style><div class="stage"><div><p class="cap">Widgets, inspector on Edit (a template card shows its own form, live)</p><div class="win auto" style="width:1240px;height:760px;position:relative"><div class="side"><div class="tl"><i></i><i></i><i></i></div><div class="si on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>Widgets<span class="bd">2</span></div><div class="si"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l2.5-7.5h13L21 13v5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></svg>Inbox<span class="bd">3</span></div><div class="si"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M12 8.5v7M8.5 12h7"/></svg>Add Widget</div><div class="sh">Settings</div><div class="si"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>General</div><div class="si"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21M18 12v3M15 12v2"/></svg>Keys</div><div class="si"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6z"/></svg>Agents</div></div><div class="main"><div class="tbar"><span class="h">Widgets</span><span class="st">2 need you · 6 fine</span><span class="sp"></span><span class="tbtn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span class="tbtn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19 4.5V8h-3.5"/></svg></span><span class="tbtn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M14.5 5v14"/></svg></span></div><div class="body"><div class="pane"><div style="display:flex;flex-direction:column;gap:7px"><div class="sum err"><span class="dot d-err"></span><span class="msg"><a>Build</a> failed · <a>Disk</a> 91 %</span><span class="rest">6 fine · 1 running</span></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-items:start"><div class="cmp ac-green"><div class="hd"><span class="ctile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/></svg></span><span class="nm">CPU</span></div><div class="vs"><div class="big">17<small>%</small></div><svg class="sp2" viewBox="0 0 120 34" preserveAspectRatio="none"><polygon points="0,34 0.0,3.0 13.3,10.0 26.7,6.5 40.0,20.5 53.3,13.5 66.7,27.5 80.0,17.0 93.3,24.0 106.7,13.5 120.0,31.0 120,34" fill="var(--a)" opacity=".14"/><polyline points="0.0,3.0 13.3,10.0 26.7,6.5 40.0,20.5 53.3,13.5 66.7,27.5 80.0,17.0 93.3,24.0 106.7,13.5 120.0,31.0" fill="none" stroke="var(--a)" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg></div></div><div class="cmp ac-blue sel"><div class="hd"><span class="ctile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/></svg></span><span class="nm">AAPL</span><span class="badge">at close</span></div><div class="big">231.40<small>+1.2 %</small></div></div><div class="cmp ac-pink"><div class="hd"><span class="ctile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span><span class="nm">Baby feed</span><span class="badge">next ~20:30</span></div><div class="big">1 h 40<small>min ago</small></div></div><div class="cmp ac-purple"><div class="hd"><span class="ctile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="3.5"/><path d="M10.5 9.5v5l4.2-2.5z" fill="currentColor"/></svg></span><span class="nm">My channel</span><span class="badge">+120 this week</span></div><div class="vs"><div class="big">12.4k<small>subs</small></div><svg class="sp2" viewBox="0 0 120 34" preserveAspectRatio="none"><polygon points="0,34 0.0,31.0 20.0,27.5 40.0,20.5 60.0,17.0 80.0,17.0 100.0,10.0 120.0,3.0 120,34" fill="var(--a)" opacity=".14"/><polyline points="0.0,31.0 20.0,27.5 40.0,20.5 60.0,17.0 80.0,17.0 100.0,10.0 120.0,3.0" fill="none" stroke="var(--a)" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg></div></div><div style="grid-column:span 2"><div class="cmp ac-teal need" style="--st:var(--warn)"><div class="hd"><span class="ctile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 16a8 8 0 1 1 15 0"/><path d="M12 13l3.5-4"/></svg></span><span class="nm">This Mac</span><span class="badge st"><span class="dot d-warn"></span>Disk almost full</span></div><div class="gauges"><div class="gauge"><svg width="40" height="40" viewBox="0 0 38 38"><circle cx="19" cy="19" r="15" fill="none" stroke="var(--fill2)" stroke-width="4"/><circle cx="19" cy="19" r="15" fill="none" stroke="var(--a)" stroke-width="4" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="78.2" transform="rotate(-90 19 19)"/><text x="19" y="22.5" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--t1)" style="font-family:system-ui,-apple-system,sans-serif">17%</text></svg>CPU</div><div class="gauge"><svg width="40" height="40" viewBox="0 0 38 38"><circle cx="19" cy="19" r="15" fill="none" stroke="var(--fill2)" stroke-width="4"/><circle cx="19" cy="19" r="15" fill="none" stroke="var(--a)" stroke-width="4" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="36.8" transform="rotate(-90 19 19)"/><text x="19" y="22.5" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--t1)" style="font-family:system-ui,-apple-system,sans-serif">61%</text></svg>Memory</div><div class="gauge"><svg width="40" height="40" viewBox="0 0 38 38"><circle cx="19" cy="19" r="15" fill="none" stroke="var(--fill2)" stroke-width="4"/><circle cx="19" cy="19" r="15" fill="none" stroke="var(--warn)" stroke-width="4" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="8.5" transform="rotate(-90 19 19)"/><text x="19" y="22.5" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--t1)" style="font-family:system-ui,-apple-system,sans-serif">91%</text></svg>Disk</div></div></div></div></div><div class="gh"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>Work<span class="c">4</span></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-items:start"><div class="cmp ac-purple need" style="--st:var(--err)"><div class="hd"><span class="ctile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5.5h7.5a1 1 0 0 1 1 1V9a1 1 0 0 1-1 1H11z"/><path d="M11 6.5H8a3 3 0 0 0-3 2.5M14 10v9.5"/></svg></span><span class="nm">Build</span><span class="ctx">main</span><span class="badge st"><span class="dot d-err"></span>Failed</span></div><div class="mono">3 tests failed in api/auth · 6 min ago</div><div class="btns"><span class="btn">Try Again</span><span class="btn">Details</span><span class="btn">Open Run</span></div></div><div class="cmp ac-blue"><div class="hd"><span class="ctile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8.5 12.5L12 16l3.5-3.5"/></svg></span><span class="nm">Nightly import</span><span class="badge">now</span></div><div class="vs"><div class="stt"><span class="dot d-busy"></span>Importing files</div><svg class="sp2" viewBox="0 0 120 26" preserveAspectRatio="none"><polygon points="0,26 0.0,23.0 20.0,20.1 40.0,20.1 60.0,14.4 80.0,11.6 100.0,5.9 120.0,3.0 120,26" fill="var(--a)" opacity=".14"/><polyline points="0.0,23.0 20.0,20.1 40.0,20.1 60.0,14.4 80.0,11.6 100.0,5.9 120.0,3.0" fill="none" stroke="var(--a)" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg></div><div class="prow"><span>9 of 12</span><span>75 %</span></div><div class="abar"><i style="width:75%"></i></div><div class="grid2"><span>Failures</span><span>0</span><span>Elapsed</span><span>4 min</span></div></div><div class="stack"><div class="cmp ac-orange"><div class="hd"><span class="ctile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.8 4.7 4.7 1.8-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8z"/><path d="M18 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></span><span class="nm">test-model</span><span class="badge">28 tok/s</span></div><div class="stt"><span class="dot d-ok"></span>Ready</div></div><div class="cmp ac-gray"><div class="hd"><span class="ctile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 10.5 3.75 3.75 0 0 0 7 18z"/></svg></span><span class="nm">prod cluster</span><span class="badge">web</span></div><div class="big">12/12<small>pods ready</small></div></div></div></div></div></div><div class="insp"><div class="seg"><span class="on">Edit</span><span>Details</span></div><div class="form"><div class="fh ac-blue"><span class="ctile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/></svg></span>Stock price</div><div class="sec"><div class="fr"><span>Symbol</span><span class="val"><span class="field" style="min-width:90px">AAPL</span></span></div><div class="fr"><span>Currency</span><span class="val"><span class="pop">USD<svg class="i s" viewBox="0 0 24 24" style="color:var(--t3)"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></span></div><div class="fr"><span>API key</span><span class="val"><span class="pop">Alpha Vantage<svg class="i s" viewBox="0 0 24 24" style="color:var(--t3)"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></span></div></div><div class="ff">Changing these asks once to run the updated script. <a>Get a free key</a></div><div class="fh">Card</div><div class="sec"><div class="fr"><span>Title</span><span class="val"><span class="field" style="min-width:150px">AAPL</span></span></div><div class="fr"><span>Icon</span><span class="val"><span class="btn ac-blue"><span class="ctile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/></svg></span> Choose…</span></span></div><div class="fr"><span>Colour</span><span class="val"><span class="sw"><i style="background:#007aff" class="on"></i><i style="background:#34c759"></i><i style="background:#ff9500"></i><i style="background:#af52de"></i><i style="background:#ff2d55"></i><i style="background:#30b0c7"></i><i style="background:#8e8e93"></i></span></span></div><div class="fr"><span>Group</span><span class="val"><span class="pop">None<svg class="i s" viewBox="0 0 24 24" style="color:var(--t3)"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></span></div></div><div class="fh">Updates</div><div class="sec"><div class="fr"><span>Refresh</span><span class="val"><span class="pop">Every 4 h<svg class="i s" viewBox="0 0 24 24" style="color:var(--t3)"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></span></div><div class="fr"><span>Paused</span><span class="val"><span class="tog"></span></span></div></div><div class="fh">Menu bar and notifications</div><div class="sec"><div class="fr"><span>Pin to menu bar</span><span class="val"><span class="tog on"></span></span></div><div class="fr"><span>Notify when it fails</span><span class="val"><span class="tog on"></span></span></div></div><div class="disc"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7l5 5-5 5"/></svg>Advanced <span class="ctx">&nbsp;script, JSON, agents, remove</span></div></div><div class="foot"><span class="note">Changes apply as you make them · ⌘Z undoes</span></div></div></div></div></div><p class="sample">Sample data, labelled as such. Icons are stand-ins for the SF Symbols the app uses. Follows your Mac's light or dark setting.</p></div></div><div class="stage"><div><p class="cap">Details for the failed Build card</p><div class="auto" style="height:640px;border-radius:11px;overflow:hidden;box-shadow:0 0 0 .5px rgba(0,0,0,.25)"><div class="insp" style="height:100%"><div class="seg"><span>Edit</span><span class="on">Details</span></div><div class="form"><div class="sec" style="padding:10px"><div style="display:flex;align-items:center;gap:7px;font-weight:600"><span class="dot d-err"></span>Failed 6 min ago</div><div class="note" style="margin-top:3px">The script exited with code 1 after 4.2 s. It last worked 2 h ago; the card shows that data, dimmed.</div></div><div class="fh">Last attempt</div><div class="sec"><div class="fr"><span>Finished</span><span class="val">20:34:12</span></div><div class="fr"><span>Took</span><span class="val">4.2 s</span></div><div class="fr"><span>Exit code</span><span class="val">1</span></div><div class="fr"><span>Failed in a row</span><span class="val">3 times</span></div><div class="fr"><span>Next try</span><span class="val">in 54 s</span></div></div><div class="fh">What it printed</div><pre class="diff" style="height:96px">FAIL api/auth/login_test
+FAIL api/auth/token_test
+FAIL api/auth/refresh_test
+3 failed, 41 passed</pre><div class="fh">Source</div><div class="sec"><div class="fr"><span>Runs</span><span class="val"><span class="mono">~/ci/status.sh main</span></span></div><div class="fr"><span>Approved</span><span class="val">28 Nov, 09:12</span></div></div></div><div class="foot"><span class="btn">Copy Report ▾</span><span class="sp"></span><span class="btn">Refresh Now</span></div></div></div><p class="sample">Sample data, labelled as such. Icons are stand-ins for the SF Symbols the app uses. Follows your Mac's light or dark setting.</p></div><div><p class="cap">Edit › Advanced: the JSON editor and rare actions</p><div class="insp auto" style="height:640px;border:1px solid var(--line);border-radius:11px;overflow:hidden;width:330px"><div class="seg"><span class="on">Edit</span><span>Details</span></div><div class="form"><div class="disc"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><b>Advanced</b></div><div class="sec"><div class="fr"><span>Runs</span><span class="val"><span class="mono">stock-quote template</span></span></div><div class="fr"><span>Script</span><span class="val"><span class="lnk">Show in Finder</span></span></div><div class="fr"><span>Readable by agents</span><span class="val"><span class="tog"></span></span></div></div><div class="ff">Agents connected to Ekiben can read what this card shows, as untrusted text.</div><div class="fh">JSON</div><pre class="diff" style="height:210px">{
+  "id" : "aapl",
+  "title" : "AAPL",
+  "icon" : "chart.line.uptrend.xyaxis",
+  "accent" : "blue",
+  "every" : 14400,
+  "template" : "stock-quote",
+  "values" : { "symbol" : <b>"AAPL"</b>, "currency" : "USD" },
+  "credentials" : { "ALPHAVANTAGE_API_KEY" : "alpha-vantage" },
+  "pinned" : true
+}</pre><div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--t2);padding:2px 2px"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.6-5"/></svg>Valid · 1 change</div><div style="display:flex;gap:6px;padding-top:4px"><span class="btn">Revert</span><span class="sp"></span><span class="btn p">Save JSON</span></div><div class="msep" style="margin:12px 0"></div><div style="display:flex;gap:6px"><span class="btn">Duplicate</span><span class="btn">Show File</span><span class="sp"></span><span class="btn" style="color:var(--err)">Remove Widget…</span></div></div></div><p class="sample">Sample data, labelled as such. Icons are stand-ins for the SF Symbols the app uses. Follows your Mac's light or dark setting.</p></div></div>
+</body></html>
