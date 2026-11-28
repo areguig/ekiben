@@ -60,12 +60,23 @@ struct PanelView: View {
                 Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
+            if model.state.unreadCount > 0 {
+                Button { Windows.shared.show(.inbox(nil)) } label: {
+                    Label("\(model.state.unreadCount) new", systemImage: "tray.full").font(.caption.weight(.medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .help("Open the inbox")
+                .accessibilityLabel("\(model.state.unreadCount) new in Inbox")
+            }
             IconButton(title: "Add a widget (⌘N)", symbol: "plus") { Windows.shared.show(.library(nil)) }
             Menu {
                 Toggle("Compact Cards", isOn: $compact)
                 Button("Refresh All") { model.widgets.forEach(model.refresh) }
                 Divider()
                 Button("Open Widgets Folder") { model.openFolder() }
+                Button("Open Ekiben") { Windows.shared.show(.widgets) }
+                Button("Inbox") { Windows.shared.show(.inbox(nil)) }
                 Button("Settings…") { Windows.shared.show(.settings(nil)) }
                 Divider()
                 Button("Quit Ekiben") { NSApp.terminate(nil) }
@@ -85,13 +96,7 @@ struct PanelView: View {
     /// "4 widgets · 1 needs you".
     private var summary: String {
         let count = model.widgets.count
-        let attention = model.widgets.filter { widget in
-            switch model.state.sample(widget.id) {
-            case .needsApproval?, .schemaError?, .failed?: true
-            case let .output(out)?: out.status == .error
-            default: false
-            }
-        }.count
+        let attention = model.widgets.filter { model.needsUser($0) }.count
         let base = "\(count) widget\(count == 1 ? "" : "s")"
         return attention > 0 ? "\(base) · \(attention) need\(attention == 1 ? "s" : "") you" : base
     }
