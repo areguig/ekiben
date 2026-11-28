@@ -325,6 +325,7 @@ struct ConnectSection: View {
             if let plan {
                 LabeledContent("Changes") { Text(plan.file.path(percentEncoded: false)).monospaced().textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
                 Text(plan.summary).font(.callout).fixedSize(horizontal: false, vertical: true)
+                LabeledContent("It can read") { Text(readable).multilineTextAlignment(.trailing) }
                 ScrollView {
                     Text(plan.redactedPreview).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(8)
@@ -354,6 +355,14 @@ struct ConnectSection: View {
         } footer: {
             Text("Nothing changes until you click Connect. Ekiben adds only its own entry, keeps a backup, and no token is written into the agent's settings.").settingsFooter()
         }
+    }
+
+    /// What a connected agent sees through Ekiben, said before connecting it.
+    private var readable: String {
+        let cards = model.widgets.filter(\.sharedWithAgents).map(\.title)
+        let cardText = cards.isEmpty ? "No cards" : cards.formatted(.list(type: .and))
+        let inbox = model.settings.inboxForAgents == true ? "the inbox" : "not the inbox"
+        return "\(cardText); \(inbox). Change it per card in its editor."
     }
 
     private func preview() async {
