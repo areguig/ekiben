@@ -23,6 +23,7 @@ actor FakeControl: EkibenControl {
     init() throws {
         home = Paths(root: FileManager.default.temporaryDirectory.appending(path: "ekiben-mcp-\(UUID().uuidString)"))
         try home.create()
+        _ = TemplateStore(paths: home).prepare()
         tools = Tools(paths: home, control: control)
     }
 

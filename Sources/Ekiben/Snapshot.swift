@@ -30,7 +30,7 @@ enum Snapshot {
                 nav.selectedWidget = nil
             }
             for id in ["stock-quote", "youtube-channel"] {
-                if let preset = Preset.all.first(where: { $0.id == id }) {
+                if let preset = model.presets.first(where: { $0.id == id }) {
                     await save(PresetEditor(model: model, preset: preset).frame(width: 340, height: 620), name: "\(id)-\(name)", appearance: appearance, to: folder)
                 }
             }

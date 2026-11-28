@@ -15,8 +15,8 @@ struct MainView: View {
                 }
                 Section("Add Widget") {
                     row("All Widgets", "plus.square.on.square", .add(nil))
-                    ForEach(LibraryView.categories, id: \.self) { category in
-                        row(category, LibraryView.icon(category), .add(category))
+                    ForEach(LibraryView.categories(model.presets), id: \.self) { category in
+                        row(category, LibraryView.icon(category, in: model.presets), .add(category))
                     }
                 }
                 Section("Settings") {

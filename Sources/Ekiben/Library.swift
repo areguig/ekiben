@@ -9,12 +9,12 @@ struct LibraryView: View {
     @State private var search = ""
     @State private var selected: String?
 
-    static var categories: [String] {
-        Preset.all.map(\.category).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    static func categories(_ presets: [Preset]) -> [String] {
+        presets.map(\.category).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
     private var presets: [Preset] {
-        Preset.all.filter { preset in
+        model.presets.filter { preset in
             (nav.libraryCategory == nil || preset.category == nav.libraryCategory)
                 && (search.isEmpty || "\(preset.title) \(preset.summary) \(preset.category)".localizedCaseInsensitiveContains(search))
         }
@@ -25,6 +25,7 @@ struct LibraryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             AskBox(model: model, prompt: "Or describe it: “my GitLab MRs with CI status”", compact: false)
+            TemplateNotes(model: model)
             if presets.isEmpty {
                 ContentUnavailableView.search(text: search)
             } else {
@@ -50,8 +51,8 @@ struct LibraryView: View {
         }
     }
 
-    static func icon(_ category: String) -> String {
-        Preset.all.first { $0.category == category }?.icon ?? "square.grid.2x2"
+    static func icon(_ category: String, in presets: [Preset]) -> String {
+        presets.first { $0.category == category }?.icon ?? "square.grid.2x2"
     }
 }
 
@@ -146,6 +147,10 @@ struct PresetEditor: View {
             .formStyle(.grouped)
             Divider()
             HStack {
+                if let folder = preset.templateFolder {
+                    Button("Show Template Files") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
+                        .help("A readable script and its form. Edit it, or copy the folder to make your own card.")
+                }
                 Spacer()
                 Button("Add Widget") { add() }
                     .keyboardShortcut(.defaultAction)
@@ -289,5 +294,32 @@ struct PinPreview: View {
         .font(.callout)
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+}
+
+/// Templates that can't be read, and newer versions of templates you edited (kept aside, never applied for you).
+struct TemplateNotes: View {
+    let model: AppModel
+
+    var body: some View {
+        if !model.templateProblems.isEmpty || !model.templateUpdates.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(model.templateProblems, id: \.file) { broken in
+                    ProblemLine(text: "Template \(broken.file) can't be used: \(broken.problem)")
+                }
+                ForEach(model.templateUpdates) { update in
+                    HStack {
+                        Label("A newer “\(update.title)” template is available. Yours has your edits, so it was kept.",
+                              systemImage: "arrow.down.circle")
+                            .font(.callout)
+                        Spacer()
+                        Button("Compare in Finder") {
+                            NSWorkspace.shared.activateFileViewerSelecting([update.installed, update.available])
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            }
+        }
     }
 }
