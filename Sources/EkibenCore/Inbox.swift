@@ -103,6 +103,10 @@ public actor InboxStore {
         return InboxPage(items: page, nextCursor: next)
     }
 
+    public func snapshot() throws -> (page: InboxPage, unreadCount: Int) {
+        (try page(), try unreadCount())
+    }
+
     public func unreadCount() throws -> Int { try load().filter { $0.readAt == nil }.count }
     public func markRead(_ id: UUID) throws {
         var current = try load()

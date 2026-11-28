@@ -23,6 +23,7 @@ final class AppModel {
     private(set) var hotkeyProblem: String?
     private(set) var credentialReferences: [String] = []
     var openPanel: (() -> Void)?
+    var openInboxItem: ((UUID) -> Void)?
     /// Windows a link can open: settings, the widget library, one widget's editor. Never runs anything.
     enum LinkWindow: Equatable { case settings, add, edit(String) }
     var showWindow: ((LinkWindow) -> Void)?
@@ -49,7 +50,10 @@ final class AppModel {
         token = (try? paths.readToken()) ?? ""
         let engine = engine
         Task { [weak self] in
-            await engine.start { state in Task { @MainActor in
+            await engine.start(onInbox: { item in Task { @MainActor in
+                guard let self else { return }
+                self.notifier.inbox(item, enabled: self.storedSettings.notificationsEnabled == true)
+            } }) { state in Task { @MainActor in
                 guard let self else { return }
                 self.state = state
                 self.notifier.observe(state, enabled: self.storedSettings.notificationsEnabled == true)
@@ -57,6 +61,10 @@ final class AppModel {
         }
         notifier.reportProblem = { [weak self] in self?.notificationProblem = $0 }
         notifier.onOpen = { [weak self] _ in self?.openPanel?() }
+        notifier.onOpenInbox = { [weak self] id in
+            guard let self else { return }
+            if let openInboxItem { openInboxItem(id) } else { openPanel?() }
+        }
         if serve {
             startServer(paths: paths)
             configureHotkey()
@@ -92,6 +100,22 @@ final class AppModel {
         return "MCP on · \(ListFormatter.localizedString(byJoining: connected)) connected"
     }
 
+    func report(_ report: InboxReport) async -> String? {
+        do { _ = try await engine.report(report); return nil } catch { return error.localizedDescription }
+    }
+    func markRead(_ item: InboxItem) {
+        Task { do { try await engine.markRead(item.id) } catch { problem = error.localizedDescription } }
+    }
+    func markAllRead() {
+        Task { do { try await engine.markAllRead() } catch { problem = error.localizedDescription } }
+    }
+    func removeInboxItem(_ item: InboxItem) {
+        Task { do { try await engine.removeInboxItem(item.id) } catch { problem = error.localizedDescription } }
+    }
+    func loadInboxPage(cursor: String?) async -> InboxPage? {
+        do { return try await engine.inboxPage(cursor: cursor) } catch { problem = error.localizedDescription; return nil }
+    }
+
     func ask(_ request: String) { asker.ask(request) }
 
     var widgets: [Widget] { state.widgets }
@@ -105,7 +129,7 @@ final class AppModel {
             case let .output(out): out.status == .error
             case .waiting: false
             }
-        } || !state.broken.isEmpty
+        } || !state.broken.isEmpty || state.unreadCount > 0
     }
 
     func approve(_ widget: Widget) {

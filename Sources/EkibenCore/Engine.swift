@@ -18,6 +18,9 @@ public actor Engine {
         public var failures: [String: Int] = [:]
         public var nextRefresh: [String: Date] = [:]
         public var reports: [String: RunReport] = [:]
+        public var inbox: [InboxItem] = []
+        public var unreadCount = 0
+        public var inboxProblem: String?
 
         public func isStale(_ id: String, at date: Date = Date()) -> Bool {
             guard let widget = widgets.first(where: { $0.id == id }), widget.paused != true,
@@ -37,6 +40,9 @@ public actor Engine {
     public nonisolated let paths: Paths
     private let store: WidgetStore
     private let approvals: Approvals
+    private let inboxStore: InboxStore
+    private var inboxGeneration = 0
+    private var onInbox: @Sendable (InboxItem) -> Void = { _ in }
     private var sampler: Sampler
     private var path = ""
     private var state = State()
@@ -51,6 +57,7 @@ public actor Engine {
 
     public init(paths: Paths, fetch: Fetch = .live) {
         self.paths = paths
+        inboxStore = InboxStore(paths: paths)
         self.fetch = fetch
         store = WidgetStore(folder: paths.widgets)
         approvals = Approvals(file: paths.approvals)
@@ -58,11 +65,13 @@ public actor Engine {
     }
 
     /// Starts polling and watching. `publish` gets every new state.
-    public func start(path: String? = nil, publish: @escaping @Sendable (State) -> Void) async {
+    public func start(path: String? = nil, onInbox: @escaping @Sendable (InboxItem) -> Void = { _ in }, publish: @escaping @Sendable (State) -> Void) async {
         watcher?.cancel()
         suspend()
         suspended = false
         self.publish = publish
+        self.onInbox = onInbox
+        await refreshInbox()
         if let path { self.path = path } else { self.path = await Runner.loginPath() }
         sampler = Sampler(approvals: approvals, states: StateStore(folder: paths.state), path: self.path, fetch: fetch)
         try? paths.create()
@@ -125,6 +134,45 @@ public actor Engine {
     public func current() -> State { state }
 
     public func card(_ id: String) -> Sample? { state.samples[id] }
+
+    public func report(_ report: InboxReport) async throws -> (item: InboxItem, created: Bool) {
+        let result = try await inboxStore.report(report)
+        await refreshInbox()
+        if result.created { onInbox(result.item) }
+        return result
+    }
+
+    public func inboxPage(limit: Int = 50, cursor: String? = nil) async throws -> InboxPage {
+        try await inboxStore.page(limit: limit, cursor: cursor)
+    }
+    public func markRead(_ id: UUID) async throws {
+        try await inboxStore.markRead(id)
+        await refreshInbox()
+    }
+    public func markAllRead() async throws {
+        try await inboxStore.markAllRead()
+        await refreshInbox()
+    }
+    public func removeInboxItem(_ id: UUID) async throws {
+        try await inboxStore.remove(id)
+        await refreshInbox()
+    }
+    private func refreshInbox() async {
+        inboxGeneration += 1
+        let generation = inboxGeneration
+        do {
+            let snapshot = try await inboxStore.snapshot()
+            guard generation == inboxGeneration else { return }
+            state.inbox = snapshot.page.items
+            state.unreadCount = snapshot.unreadCount
+            state.inboxProblem = nil
+        } catch {
+            guard generation == inboxGeneration else { return }
+            state.inboxProblem = error.localizedDescription
+        }
+        publish(state)
+    }
+
 
     /// Reload definitions, keeping unaffected sources and in-flight work on their existing clocks.
     public func reload() {
