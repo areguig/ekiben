@@ -194,6 +194,23 @@ struct AgentsPage: View {
 
     var body: some View {
         Form {
+            ConnectSection(model: model)
+
+            Section {
+                LabeledContent("One line for any agent") {
+                    copyButton("Copy Prompt", model.agentGuidePrompt)
+                }
+                Text(model.agentGuidePrompt).font(.caption).monospaced().foregroundStyle(.secondary).textSelection(.enabled)
+                HStack {
+                    Spacer()
+                    Button("Show Guide in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.agentGuideFile]) }
+                }
+            } header: {
+                Text("Any Other Agent")
+            } footer: {
+                Text("Paste it into an agent running on this Mac. It points to Ekiben's guide, which holds no key or token. The agent still needs Ekiben's tools set up above to change cards.").settingsFooter()
+            }
+
             Section {
                 LabeledContent("Server") {
                     HStack(spacing: 6) {
@@ -206,15 +223,10 @@ struct AgentsPage: View {
                     Text(model.connected.isEmpty ? "None in the last few minutes" : ListFormatter.localizedString(byJoining: model.connected))
                         .foregroundStyle(model.connected.isEmpty ? .secondary : .primary)
                 }
-                HStack {
-                    Spacer()
-                    copyButton("Copy Command for Claude Code", model.claudeCommand)
-                    copyButton("Copy JSON Config", model.mcpJSON)
-                }
             } header: {
-                Text("Let your agents change the panel")
+                Text("Status")
             } footer: {
-                Text("Paste the command in a terminal, or the JSON in your agent's MCP settings. Both hold Ekiben's token: paste them only into your own agents. Agents can add and change widgets; only you can approve scripts.").settingsFooter()
+                Text("Agents can read and change widgets and report to the inbox; only you can approve scripts.").settingsFooter()
             }
 
             Section {
@@ -280,6 +292,71 @@ struct AgentsPage: View {
         settings.agent = Agent(name: command.first ?? "Agent", command: command)
         model.settings = settings
         Task { await model.checkAgent() }
+    }
+}
+
+/// Sets up Ekiben's tools in one agent: preview exactly what changes in which file, then apply it.
+/// Only Ekiben's own entry is added or replaced; the rest of the agent's settings stay, and a backup is kept.
+struct ConnectSection: View {
+    let model: AppModel
+    @State private var harness: AgentHarness = .claude
+    @State private var plan: AgentConnectionPlan?
+    @State private var working = false
+    @State private var done: String?
+
+    var body: some View {
+        Section {
+            Picker("Agent", selection: $harness) {
+                ForEach(AgentHarness.allCases) { Text($0.title).tag($0) }
+            }
+            .onChange(of: harness) { plan = nil; done = nil }
+            if let plan {
+                LabeledContent("Changes") { Text(plan.file.path(percentEncoded: false)).monospaced().textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
+                Text(plan.summary).font(.callout).fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    Text(plan.redactedPreview).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                }
+                .frame(maxHeight: 140)
+                .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                HStack {
+                    if plan.alreadyConfigured {
+                        Label("Already set up", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                    Spacer()
+                    Button("Cancel") { self.plan = nil }
+                    Button(plan.replacesExisting ? "Replace Ekiben Entry" : "Connect") { Task { await apply(plan) } }
+                        .systemButton(prominent: true)
+                        .disabled(working || plan.alreadyConfigured)
+                }
+            } else {
+                HStack {
+                    if let done { Label(done, systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                    Spacer()
+                    Button("Preview Setup…") { Task { await preview() } }.disabled(working)
+                }
+            }
+            if let problem = model.connectionProblem { ProblemLine(text: problem) }
+        } header: {
+            Text("Connect Your Agent")
+        } footer: {
+            Text("Nothing changes until you click Connect. Ekiben adds only its own entry, keeps a backup, and no token is written into the agent's settings.").settingsFooter()
+        }
+    }
+
+    private func preview() async {
+        working = true; done = nil
+        plan = await model.planAgentConnection(harness)
+        working = false
+    }
+
+    private func apply(_ plan: AgentConnectionPlan) async {
+        working = true
+        if await model.applyAgentConnection(plan) == nil {
+            done = "\(plan.harness.title) is set up. Start a new session to load Ekiben."
+            self.plan = nil
+        }
+        working = false
     }
 }
 
