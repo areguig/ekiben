@@ -15,12 +15,34 @@ final class Pins: NSObject {
         observe()
     }
 
+    /// Pins that were stale at the last look; checked again every few seconds, since data goes stale with no event.
+    private var stale: Set<String> = []
+    private var clock: Timer?
+
     private func observe() {
         withObservationTracking {
+            stale = staleNow()
             update(model.pinned, samples: model.state.samples)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
+        if clock == nil {
+            clock = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.tick() }
+            }
+        }
+    }
+
+    private func staleNow() -> Set<String> {
+        let now = Date()
+        return Set(model.pinned.map(\.id).filter { model.state.isStale($0, at: now) })
+    }
+
+    private func tick() {
+        let now = staleNow()
+        guard now != stale else { return }
+        stale = now
+        update(model.pinned, samples: model.state.samples)
     }
 
     private func update(_ pinned: [Widget], samples: [String: Sample]) {
@@ -36,10 +58,10 @@ final class Pins: NSObject {
                 return item
             }()
             items[widget.id] = item
-            let (status, text) = Self.content(widget, samples[widget.id])
-            item.button?.attributedTitle = Self.title(status, text)
-            item.button?.toolTip = "\(widget.title): \(status.name)"
-            item.button?.setAccessibilityLabel("\(widget.title), \(text), \(status.name)")
+            let look = Self.look(widget, samples[widget.id], stale: stale.contains(widget.id))
+            item.button?.attributedTitle = Self.title(look)
+            item.button?.toolTip = look.said.map { "\(widget.title): \($0)" } ?? widget.title
+            item.button?.setAccessibilityLabel([widget.title, look.text, look.said].compactMap { $0 }.joined(separator: ", "))
             let card = WidgetCard(model: model, widget: widget, sample: samples[widget.id]).padding(8).frame(width: Metrics.panelWidth)
             if let menu = item.menu, let host = menu.items.first?.view as? NSHostingView<AnyView> {
                 host.rootView = AnyView(card)
@@ -79,25 +101,34 @@ final class Pins: NSObject {
         model.togglePin(widget)
     }
 
-    /// The status and short text a pinned widget shows.
-    static func content(_ widget: Widget, _ sample: Sample?) -> (Status, String) {
+    /// What a pinned widget shows: a symbol only when there is something worth seeing, and its short text.
+    /// `stale` is `Engine.State.isStale` now, so a pin turns stale as time passes.
+    nonisolated static func look(_ widget: Widget, _ sample: Sample?, stale: Bool = false) -> PinLook {
         switch sample {
-        case let .output(out)?: (out.status ?? .ok, out.pinText ?? widget.title)
-        case .needsApproval?: (.warn, widget.title)
-        case .failed?, .schemaError?: (.error, widget.title)
-        case .waiting?, nil: (.muted, widget.title)
+        case let .output(out)?:
+            let text = out.pinText ?? widget.title
+            if stale { return PinLook(symbol: "clock.badge.exclamationmark", text: text, said: "Stale", dimmed: true) }
+            guard let status = out.status else { return PinLook(symbol: nil, text: text, said: nil) }
+            return PinLook(symbol: status.symbol, color: status == .warn || status == .error ? status.color : nil, text: text, said: status.name)
+        case .needsApproval?:
+            return PinLook(symbol: "lock.shield", color: Status.warn.color, text: widget.title, said: "Needs approval")
+        case .failed?, .schemaError?:
+            return PinLook(symbol: Status.error.symbol, color: Status.error.color, text: widget.title, said: Status.error.name)
+        case .waiting?, nil:
+            return PinLook(symbol: Status.muted.symbol, text: widget.title, said: "Waiting for its first update")
         }
     }
 
-    /// "✓ 28 tok/s": a status symbol, coloured only when it needs you, and the text in the menu bar's own colour.
-    static func title(_ status: Status, _ text: String) -> NSAttributedString {
+    /// "⚠ 28 tok/s": a symbol, coloured only when it needs you, and the text in the menu bar's own colour (dimmed when stale).
+    static func title(_ look: PinLook) -> NSAttributedString {
         let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         let title = NSMutableAttributedString()
         let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
-        if let symbol = NSImage(systemSymbolName: status.symbol, accessibilityDescription: status.name)?.withSymbolConfiguration(config) {
+        if let name = look.symbol,
+           let symbol = NSImage(systemSymbolName: name, accessibilityDescription: look.said)?.withSymbolConfiguration(config) {
             let attachment = NSTextAttachment()
-            if status == .warn || status == .error {
-                attachment.image = symbol.withSymbolConfiguration(.init(paletteColors: [NSColor(status.color)]))
+            if let color = look.color {
+                attachment.image = symbol.withSymbolConfiguration(.init(paletteColors: [NSColor(color)]))
             } else {
                 symbol.isTemplate = true
                 attachment.image = symbol
@@ -105,7 +136,18 @@ final class Pins: NSObject {
             title.append(NSAttributedString(attachment: attachment))
             title.append(NSAttributedString(string: " "))
         }
-        title.append(NSAttributedString(string: text, attributes: [.font: font, .baselineOffset: 0]))
+        var attributes: [NSAttributedString.Key: Any] = [.font: font, .baselineOffset: 0]
+        if look.dimmed { attributes[.foregroundColor] = NSColor.secondaryLabelColor }
+        title.append(NSAttributedString(string: look.text, attributes: attributes))
         return title
     }
+}
+
+/// A pin's symbol (nil: text only), its colour (nil: the menu bar's own), its text, and what the symbol means in words.
+struct PinLook: Equatable {
+    var symbol: String?
+    var color: Color?
+    var text: String
+    var said: String?
+    var dimmed = false
 }

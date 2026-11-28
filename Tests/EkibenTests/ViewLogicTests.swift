@@ -44,6 +44,21 @@ struct ViewLogicTests {
         #expect(GaugeRing.spoken(Gauge(label: "Disk", value: 0.4)) == "40 percent")
     }
 
+    @Test func pinsShowASymbolOnlyWhenThereIsSomethingToSee() {
+        let widget = Widget(id: "stock", title: "Stock", source: .push)
+        var out = Output()
+        out.pin = "AAPL 231"
+        #expect(Pins.look(widget, .output(out)) == PinLook(symbol: nil, text: "AAPL 231", said: nil))
+        out.status = .warn
+        #expect(Pins.look(widget, .output(out)).symbol == Status.warn.symbol)
+        let stale = Pins.look(widget, .output(out), stale: true)
+        #expect(stale.symbol == "clock.badge.exclamationmark" && stale.dimmed && stale.text == "AAPL 231")
+        #expect(Pins.look(widget, .schemaError(["v: required"])).color == Status.error.color)
+        #expect(Pins.look(widget, .failed("exit 1")).color == Status.error.color)
+        #expect(Pins.look(widget, .needsApproval(command: ["x"], changed: false)) ==
+                PinLook(symbol: "lock.shield", color: Status.warn.color, text: "Stock", said: "Needs approval"))
+    }
+
     @Test func refreshIntervalsReadNaturally() {
         #expect(RefreshPicker.text(5) == "5 s")
         #expect(RefreshPicker.text(120) == "2 min")
