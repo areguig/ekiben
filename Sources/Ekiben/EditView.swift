@@ -36,9 +36,14 @@ struct WidgetEditor: View {
         self.nav = nav
         self.original = original
         // Unsaved edits made earlier come back when you return to this widget.
-        let start = nav.drafts[original.id] ?? original
-        _widget = State(initialValue: start)
-        _json = State(initialValue: Self.encode(start))
+        let draft = nav.drafts[original.id]
+        _widget = State(initialValue: draft?.widget ?? original)
+        _json = State(initialValue: draft?.json ?? Self.encode(original))
+        // JSON left unparseable stays visible, with its problem, when you come back.
+        if let draft, (try? Self.decode(draft.json)) == nil {
+            _jsonProblem = State(initialValue: "The JSON doesn't parse yet: fix it or Revert")
+            _advanced = State(initialValue: true)
+        }
     }
 
     var body: some View {
@@ -67,7 +72,7 @@ struct WidgetEditor: View {
                     }
                     Picker("Mark as stale after", selection: $widget.staleAfter) {
                         Text("Automatic").tag(Double?.none)
-                        ForEach([60.0, 300, 900, 3600, 86400], id: \.self) { Text(RefreshPicker.text($0)).tag(Double?.some($0)) }
+                        ForEach(staleChoices, id: \.self) { Text(RefreshPicker.text($0)).tag(Double?.some($0)) }
                     }
                 } header: {
                     Text("Updates")
@@ -130,8 +135,8 @@ struct WidgetEditor: View {
                 }
                 Button("Show File") { model.reveal(original) }
                 Spacer()
-                Button("Revert") { widget = original; json = Self.encode(original) }
-                    .disabled(widget == original)
+                Button("Revert") { widget = original; json = Self.encode(original); jsonProblem = nil; nav.drafts[original.id] = nil }
+                    .disabled(widget == original && json == Self.encode(original))
                 Button("Save") { save() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(widget == original || jsonProblem != nil || !widget.problems().isEmpty)
@@ -142,9 +147,10 @@ struct WidgetEditor: View {
         }
         .onChange(of: widget) { _, new in
             if (try? Self.decode(json)) != new { json = Self.encode(new) }
-            nav.drafts[original.id] = new == original ? nil : new
+            keepDraft()
         }
         .onChange(of: json) { _, text in
+            defer { keepDraft() }
             do {
                 let parsed = try Self.decode(text)
                 var problems = parsed.problems()
@@ -159,12 +165,25 @@ struct WidgetEditor: View {
         }
     }
 
+    /// Common thresholds, plus the widget's own value when it is something else, so it always shows.
+    private var staleChoices: [Double] {
+        var values: [Double] = [60, 300, 900, 3600, 86400]
+        if let current = widget.staleAfter, !values.contains(current) { values.append(current); values.sort() }
+        return values
+    }
+
     private var iconBinding: Binding<String> {
         Binding(get: { widget.icon ?? "" }, set: { widget.icon = $0.isEmpty ? nil : $0 })
     }
 
     private func flag(_ key: WritableKeyPath<Widget, Bool?>, default value: Bool) -> Binding<Bool> {
         Binding(get: { widget[keyPath: key] ?? value }, set: { widget[keyPath: key] = $0 == value ? nil : $0 })
+    }
+
+    /// Unsaved work, including JSON that doesn't parse yet, survives moving to another page.
+    private func keepDraft() {
+        let clean = widget == original && json == Self.encode(original)
+        nav.drafts[original.id] = clean ? nil : EditorDraft(widget: widget, json: json)
     }
 
     private func save() {

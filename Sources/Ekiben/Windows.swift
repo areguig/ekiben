@@ -123,7 +123,7 @@ final class Navigation {
     var pane: Pane = .edit
     var inboxFocus: UUID?
     /// Edited but unsaved widgets, by id: kept while you look elsewhere.
-    var drafts: [String: Widget] = [:]
+    var drafts: [String: EditorDraft] = [:]
 
     func select(_ id: String, pane: Pane) {
         destination = .widgets
@@ -134,6 +134,12 @@ final class Navigation {
     var libraryCategory: String? {
         if case let .add(category) = destination { category } else { nil }
     }
+}
+
+/// An editor's unsaved state: the form's widget and the JSON text, which may not parse yet.
+struct EditorDraft: Equatable {
+    var widget: Widget
+    var json: String
 }
 
 extension SettingsTab {
