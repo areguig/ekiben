@@ -149,6 +149,8 @@ struct PresetEditor: View {
                         if options.pinned {
                             LabeledContent("Menu bar") { PinPreview(widget: widget, sample: preview) }
                         }
+                    } else if !missing.isEmpty {
+                        Text("Fill in \(missing.formatted(.list(type: .and))) to see a preview.").font(.callout).foregroundStyle(.secondary)
                     } else if case let .failure(error) = draft {
                         Text(WidgetStore.describe(error)).font(.callout).foregroundStyle(.secondary)
                     }
@@ -175,9 +177,19 @@ struct PresetEditor: View {
         }
     }
 
+    /// Required fields not filled in yet, by their label.
+    private var missing: [String] {
+        preset.params.filter { $0.fallback == nil && (values[$0.name] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }.map(label)
+    }
+
     /// The refresh interval the preset uses when none is chosen.
     private var presetDefault: Double {
-        (try? model.draft(preset, values: values, options: WidgetOptions()).get())?.every ?? 10
+        // Required fields still empty would fail the draft, so stand-ins fill them: only the interval is read.
+        var filled = values
+        for param in preset.params where (filled[param.name] ?? "").isEmpty && param.fallback == nil {
+            filled[param.name] = "placeholder"
+        }
+        return (try? model.draft(preset, values: filled, options: WidgetOptions()).get())?.every ?? 10
     }
 
     private var draftKey: String { "\(values)\(options.every ?? 0)\(options.accent?.rawValue ?? "")" }
