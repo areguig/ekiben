@@ -24,27 +24,6 @@ enum SettingsTab: String, CaseIterable {
     }
 }
 
-/// Settings as the Mac shows them: toolbar tabs, grouped forms.
-struct SettingsView: View {
-    @Bindable var model: AppModel
-    @Bindable var nav: Navigation
-
-    var body: some View {
-        TabView(selection: $nav.settingsTab) {
-            GeneralPage(model: model)
-                .tabItem { Label(SettingsTab.general.title, systemImage: SettingsTab.general.symbol) }
-                .tag(SettingsTab.general)
-            CredentialsPage(model: model)
-                .tabItem { Label(SettingsTab.credentials.title, systemImage: SettingsTab.credentials.symbol) }
-                .tag(SettingsTab.credentials)
-            AgentsPage(model: model)
-                .tabItem { Label(SettingsTab.agents.title, systemImage: SettingsTab.agents.symbol) }
-                .tag(SettingsTab.agents)
-        }
-        .tabViewStyle(.automatic)
-        .frame(width: 620, height: 560)
-    }
-}
 
 /// Start at login, the panel shortcut, notifications, the data folder.
 struct GeneralPage: View {

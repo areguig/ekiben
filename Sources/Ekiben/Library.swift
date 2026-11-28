@@ -1,15 +1,13 @@
 import EkibenCore
 import SwiftUI
 
-/// The widget library: categories in the sidebar, presets in a grid, the chosen preset's form and live preview in the inspector.
+/// The widget library: categories in the window's sidebar, presets in a grid, the chosen preset's form and live preview in the inspector.
 /// For anything no preset covers, the same ask box as the panel sits on top.
 struct LibraryView: View {
     let model: AppModel
     @Bindable var nav: Navigation
     @State private var search = ""
     @State private var selected: String?
-
-    private static let all = "\u{0}all"
 
     static var categories: [String] {
         Preset.all.map(\.category).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
@@ -25,42 +23,29 @@ struct LibraryView: View {
     private var current: Preset? { presets.first { $0.id == selected } ?? presets.first }
 
     var body: some View {
-        NavigationSplitView {
-            List(selection: Binding(get: { nav.libraryCategory ?? Self.all }, set: { nav.libraryCategory = $0 == Self.all ? nil : $0 })) {
-                Label("All Widgets", systemImage: "square.grid.2x2").tag(Self.all)
-                Section("Categories") {
-                    ForEach(Self.categories, id: \.self) { category in
-                        Label(category, systemImage: Self.icon(category)).tag(category)
-                    }
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
-        } detail: {
-            VStack(alignment: .leading, spacing: 16) {
-                AskBox(model: model, prompt: "Or describe it: “my GitLab MRs with CI status”", compact: false)
-                if presets.isEmpty {
-                    ContentUnavailableView.search(text: search)
-                } else {
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 12)], spacing: 12) {
-                            ForEach(presets) { preset in
-                                PresetCard(preset: preset, selected: preset.id == current?.id) { selected = preset.id }
-                            }
+        VStack(alignment: .leading, spacing: 16) {
+            AskBox(model: model, prompt: "Or describe it: “my GitLab MRs with CI status”", compact: false)
+            if presets.isEmpty {
+                ContentUnavailableView.search(text: search)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 12)], spacing: 12) {
+                        ForEach(presets) { preset in
+                            PresetCard(preset: preset, selected: preset.id == current?.id) { selected = preset.id }
                         }
-                        .padding(.bottom, 12)
                     }
+                    .padding(.bottom, 12)
                 }
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(.background)
-            .navigationTitle(nav.libraryCategory ?? "All Widgets")
-            .searchable(text: $search, placement: .toolbar, prompt: "Search widgets")
-            .inspector(isPresented: .constant(current != nil)) {
-                if let preset = current {
-                    PresetEditor(model: model, preset: preset).id(preset.id)
-                        .inspectorColumnWidth(min: 320, ideal: 340, max: 420)
-                }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(.background)
+        .searchable(text: $search, placement: .toolbar, prompt: "Search widgets")
+        .inspector(isPresented: .constant(current != nil)) {
+            if let preset = current {
+                PresetEditor(model: model, nav: nav, preset: preset).id(preset.id)
+                    .inspectorColumnWidth(min: 320, ideal: 340, max: 420)
             }
         }
     }
@@ -118,6 +103,7 @@ struct WidgetOptions: Equatable {
 /// The selected preset's fields, its options and a live preview of the card it makes.
 struct PresetEditor: View {
     let model: AppModel
+    var nav: Navigation?
     let preset: Preset
     @State private var values: [String: String] = [:]
     @State private var options = WidgetOptions()
@@ -161,7 +147,6 @@ struct PresetEditor: View {
             Divider()
             HStack {
                 Spacer()
-                Button("Cancel") { Windows.shared.close("library") }.keyboardShortcut(.cancelAction)
                 Button("Add Widget") { add() }
                     .keyboardShortcut(.defaultAction)
                     .disabled((try? draft.get()) == nil)
@@ -199,8 +184,7 @@ struct PresetEditor: View {
         case let .success(widget):
             problem = model.add(widget)
             if problem == nil {
-                Windows.shared.close("library")
-                model.openPanel?()
+                if let id = try? draft.get().id { nav?.select(id, pane: .details) }
             }
         case let .failure(error):
             problem = WidgetStore.describe(error)

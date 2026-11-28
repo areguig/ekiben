@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case let .edit(id): Windows.shared.show(.edit(id))
             }
         }
+        model.openInboxItem = { id in Windows.shared.show(.inbox(id)) }
         Windows.shared.willShow = { [weak self] in self?.presenter?.hide() }
         if let folder = Launch.snapshot { Task { await Snapshot.take(model: model, to: folder) } }
     }

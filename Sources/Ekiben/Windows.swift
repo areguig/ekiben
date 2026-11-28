@@ -2,16 +2,18 @@ import AppKit
 import EkibenCore
 import SwiftUI
 
-/// The app's windows, made with AppKit so they open from anywhere (panel, menu, hotkey, link) and come to the front.
-/// While one is open the app shows in the Dock and has its menu; when the last closes it goes back to the menu bar.
+/// The Ekiben window, made with AppKit so it opens from anywhere (panel, menu, hotkey, link) and comes to the front.
+/// One window with a sidebar holds everything beyond the panel: widgets, the library, the inbox and settings.
+/// While it is open the app shows in the Dock and has its menu; when it closes it goes back to the menu bar.
 @MainActor
 final class Windows: NSObject, NSWindowDelegate {
     static let shared = Windows()
     var model: AppModel!
     let nav = Navigation()
 
+    /// Places in the Ekiben window, as callers name them.
     enum Kind: Equatable {
-        /// Settings, on a tab.
+        /// Settings, on a page.
         case settings(SettingsTab?)
         /// The widget library, on a category.
         case library(String?)
@@ -19,39 +21,29 @@ final class Windows: NSObject, NSWindowDelegate {
         case edit(String)
         /// What happened the last time a widget fetched its data.
         case details(String)
+        /// All widgets.
+        case widgets
+        /// The inbox, on an item.
+        case inbox(UUID?)
     }
 
-    private var open: [String: NSWindow] = [:]
+    private var window: NSWindow?
 
     func show(_ kind: Kind) {
-        let key: String
-        let make: () -> NSWindow
         switch kind {
-        case let .settings(tab):
-            if let tab { nav.settingsTab = tab }
-            key = "settings"
-            make = { Self.window(SettingsView(model: self.model, nav: self.nav), title: "Ekiben Settings", size: NSSize(width: 620, height: 560), resizable: false, fullSize: false) }
-        case let .library(category):
-            nav.libraryCategory = category
-            key = "library"
-            make = { Self.window(LibraryView(model: self.model, nav: self.nav), title: "Add Widget", size: NSSize(width: 940, height: 620), resizable: true) }
-        case let .edit(id):
-            // One window per widget, so opening another never drops unsaved edits.
-            key = "edit-\(id)"
-            let title = model.widgets.first { $0.id == id }?.title ?? id
-            make = { Self.window(EditView(model: self.model, id: id), title: "Edit “\(title)”", size: NSSize(width: 520, height: 620), resizable: true, fullSize: false) }
-        case let .details(id):
-            key = "details-\(id)"
-            let title = model.widgets.first { $0.id == id }?.title ?? id
-            make = { Self.window(DetailsView(model: self.model, id: id), title: "“\(title)” Details", size: NSSize(width: 540, height: 560), resizable: true, fullSize: false) }
+        case let .settings(tab): nav.destination = (tab ?? .general).destination
+        case let .library(category): nav.destination = .add(category)
+        case let .edit(id): nav.select(id, pane: .edit)
+        case let .details(id): nav.select(id, pane: .details)
+        case .widgets: nav.destination = .widgets
+        case let .inbox(id): nav.destination = .inbox; nav.inboxFocus = id
         }
-        let window = open[key] ?? {
-            let window = make()
+        let window = self.window ?? {
+            let window = Self.window(MainView(model: model, nav: nav), title: "Ekiben", size: NSSize(width: 1080, height: 700))
             window.delegate = self
-            window.identifier = NSUserInterfaceItemIdentifier(key)
             window.center()
-            window.setFrameAutosaveName("Ekiben.\(key)")
-            open[key] = window
+            window.setFrameAutosaveName("Ekiben.main")
+            self.window = window
             return window
         }()
         willShow()
@@ -75,24 +67,37 @@ final class Windows: NSObject, NSWindowDelegate {
         }
     }
 
-    func close(_ key: String) { open[key]?.performClose(nil) }
+    func close() { window?.performClose(nil) }
 
-    func windowWillClose(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow, let key = window.identifier?.rawValue else { return }
-        open[key] = nil
-        if open.isEmpty { NSApp.setActivationPolicy(.accessory) }
+    /// Unsaved edits stay while you move around the window; closing it asks first.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        let titles = nav.drafts.keys.compactMap { id in model.widgets.first { $0.id == id }?.title }
+        guard !titles.isEmpty else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Discard unsaved changes?"
+        alert.informativeText = "Your changes to \(titles.formatted(.list(type: .and))) aren't saved."
+        alert.addButton(withTitle: "Keep Editing")
+        alert.addButton(withTitle: "Discard Changes").hasDestructiveAction = true
+        alert.beginSheetModal(for: sender) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self else { return }
+            nav.drafts = [:]
+            sender.close()
+        }
+        return false
     }
 
-    /// `fullSize` lets content run under the title bar, for split views; forms keep the plain title bar.
-    private static func window(_ view: some View, title: String, size: NSSize, resizable: Bool, fullSize: Bool = true) -> NSWindow {
+    func windowWillClose(_ notification: Notification) {
+        window = nil
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    private static func window(_ view: some View, title: String, size: NSSize) -> NSWindow {
         let controller = NSHostingController(rootView: view)
         let window = NSWindow(contentViewController: controller)
         window.title = title
-        window.styleMask = [.titled, .closable, .miniaturizable]
-        if fullSize { window.styleMask.insert(.fullSizeContentView) }
-        if resizable { window.styleMask.insert(.resizable) }
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.setContentSize(size)
-        if resizable { window.contentMinSize = NSSize(width: size.width * 0.8, height: size.height * 0.8) }
+        window.contentMinSize = NSSize(width: 820, height: 520)
         window.isReleasedWhenClosed = false
         // Opens on the Space you're on, also over a full-screen app, instead of switching Spaces.
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
@@ -101,9 +106,42 @@ final class Windows: NSObject, NSWindowDelegate {
     }
 }
 
-/// Where the windows are: which settings tab, library category and widget, set by whoever opens them.
+/// Where the Ekiben window is: the sidebar destination, the selected widget and its pane, and unsaved edits.
 @MainActor @Observable
 final class Navigation {
-    var settingsTab: SettingsTab = .general
-    var libraryCategory: String?
+    enum Destination: Hashable {
+        case widgets, inbox, add(String?), general, keys, agents
+    }
+
+    enum Pane: String, CaseIterable {
+        case edit, details
+        var title: String { self == .edit ? "Edit" : "Details" }
+    }
+
+    var destination: Destination = .widgets
+    var selectedWidget: String?
+    var pane: Pane = .edit
+    var inboxFocus: UUID?
+    /// Edited but unsaved widgets, by id: kept while you look elsewhere.
+    var drafts: [String: Widget] = [:]
+
+    func select(_ id: String, pane: Pane) {
+        destination = .widgets
+        selectedWidget = id
+        self.pane = pane
+    }
+
+    var libraryCategory: String? {
+        if case let .add(category) = destination { category } else { nil }
+    }
+}
+
+extension SettingsTab {
+    var destination: Navigation.Destination {
+        switch self {
+        case .general: .general
+        case .credentials: .keys
+        case .agents: .agents
+        }
+    }
 }

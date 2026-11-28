@@ -4,19 +4,26 @@ import SwiftUI
 /// One widget's editor: the everyday options as a form, everything else as its JSON, checked as you type.
 struct EditView: View {
     let model: AppModel
+    let nav: Navigation
     let id: String
 
     var body: some View {
         if let widget = model.widgets.first(where: { $0.id == id }) {
-            WidgetEditor(model: model, original: widget).id(widget.id)
+            // A new identity per saved version, so a save or an outside change starts the form afresh.
+            WidgetEditor(model: model, nav: nav, original: widget).id("\(widget.id)\(EditView.encodeKey(widget))")
         } else {
             ContentUnavailableView("No Widget", systemImage: "square.dashed", description: Text("It was removed or renamed."))
         }
     }
 }
 
+extension EditView {
+    static func encodeKey(_ widget: Widget) -> Int { WidgetEditor.encode(widget).hashValue }
+}
+
 struct WidgetEditor: View {
     let model: AppModel
+    let nav: Navigation
     let original: Widget
     @State private var widget: Widget
     @State private var json = ""
@@ -24,11 +31,14 @@ struct WidgetEditor: View {
     @State private var problem: String?
     @State private var advanced = false
 
-    init(model: AppModel, original: Widget) {
+    init(model: AppModel, nav: Navigation, original: Widget) {
         self.model = model
+        self.nav = nav
         self.original = original
-        _widget = State(initialValue: original)
-        _json = State(initialValue: Self.encode(original))
+        // Unsaved edits made earlier come back when you return to this widget.
+        let start = nav.drafts[original.id] ?? original
+        _widget = State(initialValue: start)
+        _json = State(initialValue: Self.encode(start))
     }
 
     var body: some View {
@@ -114,12 +124,14 @@ struct WidgetEditor: View {
             Divider()
             HStack {
                 Button("Remove Widget", role: .destructive) {
+                    nav.drafts[original.id] = nil
+                    nav.selectedWidget = nil
                     model.remove(original)
-                    Windows.shared.close("edit-\(original.id)")
                 }
                 Button("Show File") { model.reveal(original) }
                 Spacer()
-                Button("Cancel") { Windows.shared.close("edit-\(original.id)") }.keyboardShortcut(.cancelAction)
+                Button("Revert") { widget = original; json = Self.encode(original) }
+                    .disabled(widget == original)
                 Button("Save") { save() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(widget == original || jsonProblem != nil || !widget.problems().isEmpty)
@@ -130,6 +142,7 @@ struct WidgetEditor: View {
         }
         .onChange(of: widget) { _, new in
             if (try? Self.decode(json)) != new { json = Self.encode(new) }
+            nav.drafts[original.id] = new == original ? nil : new
         }
         .onChange(of: json) { _, text in
             do {
@@ -156,7 +169,7 @@ struct WidgetEditor: View {
 
     private func save() {
         problem = model.update(widget)
-        if problem == nil { Windows.shared.close("edit-\(original.id)") }
+        if problem == nil { nav.drafts[original.id] = nil }
     }
 
     static func encode(_ widget: Widget) -> String {

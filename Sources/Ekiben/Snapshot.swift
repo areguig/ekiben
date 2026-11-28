@@ -15,22 +15,24 @@ enum Snapshot {
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let nav = Windows.shared.nav
             await save(PanelView(model: model).background(.background), name: "panel-\(name)", appearance: appearance, to: folder)
-            await save(LibraryView(model: model, nav: nav).frame(width: 940, height: 620), name: "add-\(name)", appearance: appearance, to: folder)
-            for tab in SettingsTab.allCases {
-                nav.settingsTab = tab
-                await save(SettingsView(model: model, nav: nav), name: "\(tab.rawValue)-\(name)", appearance: appearance, to: folder)
+            let pages: [(String, Navigation.Destination)] = [("widgets", .widgets), ("inbox", .inbox), ("add", .add(nil)),
+                                                              ("general", .general), ("keys", .keys), ("agents", .agents)]
+            for (page, destination) in pages {
+                nav.destination = destination
+                nav.selectedWidget = nil
+                await save(MainView(model: model, nav: nav).frame(width: 1080, height: 700), name: "\(page)-\(name)", appearance: appearance, to: folder)
             }
             if let widget = model.widgets.first {
-                await save(EditView(model: model, id: widget.id).frame(width: 520, height: 760), name: "edit-\(name)", appearance: appearance, to: folder)
+                for pane in Navigation.Pane.allCases {
+                    nav.select(widget.id, pane: pane)
+                    await save(MainView(model: model, nav: nav).frame(width: 1080, height: 700), name: "\(pane.rawValue)-\(name)", appearance: appearance, to: folder)
+                }
+                nav.selectedWidget = nil
             }
             for id in ["stock-quote", "youtube-channel"] {
                 if let preset = Preset.all.first(where: { $0.id == id }) {
                     await save(PresetEditor(model: model, preset: preset).frame(width: 340, height: 620), name: "\(id)-\(name)", appearance: appearance, to: folder)
                 }
-            }
-            let failing = model.widgets.first { model.report(for: $0).map { $0.outcome != .success } ?? false }
-            if let widget = failing ?? model.widgets.first {
-                await save(DetailsView(model: model, id: widget.id).frame(width: 540, height: 620), name: "details-\(name)", appearance: appearance, to: folder)
             }
         }
         exit(0)
