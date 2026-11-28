@@ -145,3 +145,33 @@ actor FakeControl: EkibenControl {
         #expect(await tools.call("list_inbox", ["limit": .string("1")]).isError)
     }
 }
+
+@Suite struct AgentRepairTests {
+    @Test func invalidTemplateArgumentsProduceAnExecutableCorrectedCall() async throws {
+        let paths = Paths(root: FileManager.default.temporaryDirectory.appending(path: "ekiben-repair-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        _ = TemplateStore(paths: paths).prepare()
+        let tools = Tools(paths: paths, control: FakeControl())
+        let bad = await tools.call("add_from_preset", ["preset": "github-count", "params": ["repo": "swiftbar/SwiftBar", "kind": "pullrequests"]])
+        #expect(bad.isError)
+        #expect(bad.text.contains("kind: choose issues, prs"))
+        let start = try #require(bad.text.range(of: "Example: ")?.upperBound)
+        let object = try JSONDecoder().decode([String: Value].self, from: Data(bad.text[start...].utf8))
+        #expect(object["name"]?.stringValue == "add_from_preset")
+        let corrected = await tools.call("add_from_preset", object["arguments"]?.objectValue ?? [:])
+        #expect(!corrected.isError, "\(corrected.text)")
+        #expect(await tools.call("add_from_preset", ["preset": "system", "params": "wrong shape"]).isError)
+        #expect(await tools.call("add_from_preset", ["preset": "system", "params": ["metric": ["cpu"]]]).isError)
+    }
+
+    @Test func quickGuideStaysShortAndReferenceIsAvailableOnDemand() async {
+        let tools = Tools(paths: Paths(root: URL(fileURLWithPath: "/tmp/ekiben-unused-guide")), control: FakeControl())
+        let quick = await tools.call("guide", [:])
+        let reference = await tools.call("guide", ["topic": "reference"])
+        #expect(quick.text.utf8.count < 5000)
+        #expect(quick.text.contains("github-count"))
+        #expect(reference.text.contains("staleAfter"))
+        let bad = await tools.call("guide", ["topic": "unknown"])
+        #expect(bad.isError && bad.text.contains("Example:"))
+    }
+}
