@@ -69,6 +69,7 @@ struct CardBackground: ViewModifier {
     /// The status colour of a card that needs you: a full tinted border (never a one-sided bar).
     var edge: Color?
     @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.cardFillsHeight) private var fillsHeight
 
     private var border: AnyShapeStyle {
         if highlighted { return AnyShapeStyle(Color.accentColor) }
@@ -80,7 +81,7 @@ struct CardBackground: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
         content
             .padding(Metrics.cardPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
             .background(opaque ? AnyShapeStyle(.background) : AnyShapeStyle(.fill.quinary), in: shape)
             .overlay(shape.strokeBorder(border, lineWidth: highlighted ? 2 : edge == nil ? 1 : 1.5))
     }

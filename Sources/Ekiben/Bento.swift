@@ -1,0 +1,102 @@
+import EkibenCore
+import SwiftUI
+
+/// How much room a card takes: a single value or state packs two to a row; anything rich, and any card that needs
+/// you, takes the row.
+enum CardWidth: Equatable {
+    case half, full
+
+    nonisolated static func of(_ widget: Widget, _ sample: Sample?) -> CardWidth {
+        if CardAlert(sample) != nil || !(widget.actions ?? []).isEmpty { return .full }
+        guard case let .output(out)? = sample else { return .half }
+        let rich = out.progress != nil || out.subtitle != nil || out.status == .busy
+            || !(out.gauges ?? []).isEmpty || !(out.rows ?? []).isEmpty || !(out.tiles ?? []).isEmpty
+        return rich ? .full : .half
+    }
+}
+
+/// The packed layout of the panel and the Widgets page: cards in the user's order, row by row. Nothing is moved to fill
+/// a gap; the last card of a row widens to the row's end instead, so there are no holes and positions stay put.
+enum Bento {
+    struct Cell: Equatable {
+        let id: String
+        let column: Int
+        var span: Int
+    }
+
+    static let spacing: CGFloat = 10
+
+    /// Columns at a width: three on a wide window, two in the panel or a narrow window, one below that.
+    nonisolated static func columns(width: CGFloat, minimum: CGFloat = 220) -> Int {
+        max(1, min(3, Int((width + spacing) / (minimum + spacing))))
+    }
+
+    /// Rows of one group. A full card spans two columns (all of them with fewer than three).
+    nonisolated static func rows(_ items: [(id: String, width: CardWidth)], columns: Int) -> [[Cell]] {
+        let columns = max(1, columns)
+        var rows: [[Cell]] = [], row: [Cell] = [], used = 0
+        func close() {
+            guard !row.isEmpty else { return }
+            row[row.count - 1].span += columns - used
+            rows.append(row)
+            row = []; used = 0
+        }
+        for item in items {
+            let span = item.width == .half ? 1 : min(columns, 2)
+            if used + span > columns { close() }
+            row.append(Cell(id: item.id, column: used, span: span))
+            used += span
+        }
+        close()
+        return rows
+    }
+
+    /// The card an arrow key leads to, over the rows of every visible group in order. Left and right follow the card
+    /// order; up and down go to the card above or below the current card's first column.
+    nonisolated static func move(from id: String, _ step: CardGrid.Step, in rows: [[Cell]]) -> String? {
+        let order = rows.flatMap { $0 }
+        guard let r = rows.firstIndex(where: { $0.contains { $0.id == id } }),
+              let cell = rows[r].first(where: { $0.id == id }), let at = order.firstIndex(of: cell) else { return nil }
+        switch step {
+        case .left: return at > 0 ? order[at - 1].id : nil
+        case .right: return at + 1 < order.count ? order[at + 1].id : nil
+        case .up, .down:
+            let to = r + (step == .up ? -1 : 1)
+            guard rows.indices.contains(to) else { return nil }
+            let target = rows[to]
+            return (target.first { $0.column <= cell.column && cell.column < $0.column + $0.span } ?? target.last)?.id
+        }
+    }
+}
+
+/// Lays out rows of cells at a given width; cards in a row share its height.
+struct BentoGrid<Content: View>: View {
+    let rows: [[Bento.Cell]]
+    let columns: Int
+    let width: CGFloat
+    var spacing: CGFloat = Bento.spacing
+    @ViewBuilder let content: (String) -> Content
+
+    private var column: CGFloat { max(0, (width - CGFloat(columns - 1) * spacing) / CGFloat(max(columns, 1))) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            ForEach(rows, id: \.first?.id) { row in
+                HStack(alignment: .top, spacing: spacing) {
+                    ForEach(row, id: \.id) { cell in
+                        content(cell.id)
+                            .environment(\.cardFillsHeight, true)
+                            .frame(width: CGFloat(cell.span) * column + CGFloat(cell.span - 1) * spacing)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Set in a bento row: the card's surface stretches to the row's height, so neighbours line up.
+    @Entry var cardFillsHeight = false
+}
