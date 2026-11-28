@@ -11,8 +11,8 @@ actor FakeControl: EkibenControl {
     func report(_ report: InboxReport) async throws -> (item: InboxItem, created: Bool) { throw StoreError.invalid(["Not used by widget tests"]) }
     func inboxPage(limit: Int, cursor: String?) async throws -> InboxPage { throw StoreError.invalid(["Not used by widget tests"]) }
     func card(_ id: String) async -> Sample? { id == "sys" ? .output(Output()) : nil }
-    func freshness(_ id: String) async -> (last: Date?, stale: Bool) {
-        id == "sys" ? (Date(timeIntervalSinceNow: -600), true) : (nil, false)
+    func reading(_ id: String) async -> (sample: Sample?, last: Date?, stale: Bool) {
+        (await card(id), id == "sys" ? Date(timeIntervalSinceNow: -600) : nil, id == "sys")
     }
     func reload() async { reloads += 1 }
     func run(widget: String, action: String) async -> (text: String, isError: Bool) { ("ran \(action)", false) }

@@ -8,8 +8,8 @@ public protocol EkibenControl: Sendable {
     func report(_ report: InboxReport) async throws -> (item: InboxItem, created: Bool)
     func inboxPage(limit: Int, cursor: String?) async throws -> InboxPage
     func card(_ id: String) async -> Sample?
-    /// When the card last got good data, and whether that is older than the card expects.
-    func freshness(_ id: String) async -> (last: Date?, stale: Bool)
+    /// What the card shows, when it last got good data and whether that is too old, read together.
+    func reading(_ id: String) async -> (sample: Sample?, last: Date?, stale: Bool)
     /// Widget files or pushed state changed: show it now instead of at the next poll.
     func reload() async
     /// Runs an approved action; the text says what happened.
@@ -18,7 +18,7 @@ public protocol EkibenControl: Sendable {
 
 /// The MCP tools: everything an agent needs to add, check and change widgets. Approving commands is not one of them.
 public extension EkibenControl {
-    func freshness(_ id: String) async -> (last: Date?, stale: Bool) { (nil, false) }
+    func reading(_ id: String) async -> (sample: Sample?, last: Date?, stale: Bool) { (await card(id), nil, false) }
 }
 
 public struct Tools: Sendable {
@@ -275,8 +275,8 @@ public struct Tools: Sendable {
 
     /// What the card shows and how old it is, so an agent never presents old data as current.
     private func shown(_ id: String) async -> String {
-        let text = Self.describe(await control.card(id))
-        let (last, stale) = await control.freshness(id)
+        let (sample, last, stale) = await control.reading(id)
+        let text = Self.describe(sample)
         guard let last else { return text }
         let seconds = Int(max(0, Date().timeIntervalSince(last)))
         let age = seconds < 120 ? "\(seconds) s" : seconds < 7200 ? "\(seconds / 60) min" : "\(seconds / 3600) h"
