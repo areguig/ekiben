@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let model = AppModel(paths: Launch.paths, port: Launch.port)
     private var pins: Pins?
     private var presenter: Presenter?
+    private var lifecycle: Lifecycle?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let model = Self.model
@@ -31,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Windows.shared.model = model
         presenter = Presenter(model: model)
         pins = Pins(model: model)
+        lifecycle = Lifecycle(engine: model.engine)
         model.openPanel = { [weak self] in self?.presenter?.show() }
         model.showWindow = { target in
             switch target {
