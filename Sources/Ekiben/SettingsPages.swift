@@ -102,7 +102,7 @@ struct GeneralPage: View {
     private var hotkeyEnabled: Binding<Bool> {
         Binding(get: { model.settings.hotkey?.enabled ?? true }, set: { on in
             var settings = model.settings
-            var hotkey = settings.hotkey ?? .standard
+            var hotkey = settings.hotkey ?? HotkeySettings()
             hotkey.enabled = on
             settings.hotkey = hotkey
             model.settings = settings
@@ -117,9 +117,6 @@ struct GeneralPage: View {
 }
 
 extension HotkeySettings {
-    /// ⌥⌘E.
-    static let standard = HotkeySettings(enabled: true, keyCode: UInt32(kVK_ANSI_E), modifiers: UInt32(cmdKey | optionKey))
-
     /// "⌥⌘E", as menus write it.
     var display: String {
         var text = ""
@@ -161,7 +158,7 @@ struct ShortcutRecorder: View {
     @State private var monitor: Any?
 
     var body: some View {
-        Button(recording ? "Press a shortcut…" : (model.settings.hotkey ?? .standard).display) { recording ? stop() : start() }
+        Button(recording ? "Press a shortcut…" : (model.settings.hotkey ?? HotkeySettings()).display) { recording ? stop() : start() }
             .monospaced()
             .frame(minWidth: 120)
             .onDisappear(perform: stop)
