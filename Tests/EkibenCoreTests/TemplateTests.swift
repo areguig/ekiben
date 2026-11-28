@@ -73,7 +73,7 @@ import Testing
         let argv = [helper.path, "source", "stock-quote", "--symbol=IBM", "--currency=USD"]
         let old = Widget(id: "finance", title: "My quote", icon: "star", accent: .orange, every: 123,
             source: .command(argv: argv, timeout: 12), pinned: true, order: 7, preset: "stock-quote", paused: true,
-            notify: false, staleAfter: 900, credentials: ["ALPHAVANTAGE_API_KEY": "personal-stock-key"])
+            notify: false, staleAfter: 900, credentials: ["ALPHAVANTAGE_API_KEY": "personal-stock-key"], group: "Work", agents: false)
         let widgets = WidgetStore(folder: paths.widgets); try widgets.save(old)
         let approvals = Approvals(file: paths.approvals)
         try approvals.approve(old.id, command: argv, path: "/usr/bin:/bin", credentialReferences: old.credentials!)
@@ -146,6 +146,22 @@ import Testing
         #expect(deployments.value == "1")
         let count = try output(await render("github-count", #"{"total_count":12,"incomplete_results":true}"#, params: ["repo": "owner/repo", "kind": "prs", "state": "open"]))
         #expect(count.value == "12" && count.status == .warn)
+    }
+
+    @Test func actualClaudeCaptureShowsItsAgeAndMissingWindowsFail() async throws {
+        let paths = FileManager.default.temporaryDirectory.appending(path: "ekiben-capture-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: paths) }
+        try FileManager.default.createDirectory(at: paths, withIntermediateDirectories: true)
+        let file = paths.appending(path: "capture.json")
+        try Data(#"{"rate_limits":{"five_hour":{"used_percentage":32}}}"#.utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-600)], ofItemAtPath: file.path)
+        let script = try #require(TemplateStore.bundledFolder).appending(path: "claude-usage/run.js")
+        let params = String(decoding: try JSONEncoder().encode(["file": file.path, "window": "five_hour"]), as: UTF8.self)
+        let result = await Runner.run(["/usr/bin/osascript", "-l", "JavaScript", script.path, params], timeout: 5, path: "/usr/bin:/bin")
+        let captured = try output(result)
+        #expect(captured.status == .warn)
+        #expect(captured.state == "Capture is old")
+        #expect(captured.rows?.contains { $0.label == "Captured" } == true)
     }
 
     @Test func actualJXAPipeReaderStopsAtEOFAndBoundsOutput() async throws {
