@@ -17,6 +17,8 @@ final class Windows: NSObject, NSWindowDelegate {
         case library(String?)
         /// One widget's editor.
         case edit(String)
+        /// What happened the last time a widget fetched its data.
+        case details(String)
     }
 
     private var open: [String: NSWindow] = [:]
@@ -38,6 +40,10 @@ final class Windows: NSObject, NSWindowDelegate {
             key = "edit-\(id)"
             let title = model.widgets.first { $0.id == id }?.title ?? id
             make = { Self.window(EditView(model: self.model, id: id), title: "Edit “\(title)”", size: NSSize(width: 520, height: 620), resizable: true, fullSize: false) }
+        case let .details(id):
+            key = "details-\(id)"
+            let title = model.widgets.first { $0.id == id }?.title ?? id
+            make = { Self.window(DetailsView(model: self.model, id: id), title: "“\(title)” Details", size: NSSize(width: 540, height: 560), resizable: true, fullSize: false) }
         }
         let window = open[key] ?? {
             let window = make()

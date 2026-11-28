@@ -1,0 +1,171 @@
+import EkibenCore
+import SwiftUI
+
+/// What happened the last time a card fetched its data: what ran, whether it was approved, how it ended and what it
+/// printed. The place to look when a card fails, and a report to copy without its output or credentials.
+struct DetailsView: View {
+    let model: AppModel
+    let id: String
+
+    private var widget: Widget? { model.widgets.first { $0.id == id } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let widget {
+                Form {
+                    if let report = model.report(for: widget) {
+                        run(report, widget: widget)
+                        source(report)
+                        output(report)
+                    } else {
+                        Section {
+                            Text(widget.isPaused ? "Paused: nothing has run yet." : "Not fetched yet. The report appears after the first update.")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .formStyle(.grouped)
+                bar(widget)
+            } else {
+                ContentUnavailableView("This widget was removed", systemImage: "questionmark.square.dashed")
+            }
+        }
+        .frame(minWidth: 480, minHeight: 420)
+    }
+
+    @ViewBuilder private func run(_ report: RunReport, widget: Widget) -> some View {
+        Section("Last Update") {
+            LabeledContent("Result") {
+                Label(report.outcome.text, systemImage: report.outcome.status.symbol)
+                    .foregroundStyle(report.outcome.status.color)
+            }
+            if let message = report.message, !message.isEmpty {
+                Text(message).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+            LabeledContent("Finished") {
+                Text(report.finishedAt.formatted(date: .abbreviated, time: .standard))
+            }
+            LabeledContent("Took") { Text(Duration.seconds(report.duration).formatted(.units(allowed: [.minutes, .seconds, .milliseconds], width: .abbreviated, maximumUnitCount: 2))) }
+            if let code = report.exitCode { LabeledContent("Exit code") { Text("\(code)").monospacedDigit() } }
+            LabeledContent("Last good data") {
+                if let last = model.state.lastSuccess[widget.id] {
+                    Text(last.formatted(date: .abbreviated, time: .shortened))
+                } else {
+                    Text("Never").foregroundStyle(.secondary)
+                }
+            }
+            if let failures = model.state.failures[widget.id], failures > 1 {
+                LabeledContent("Failed in a row") { Text("\(failures) times").monospacedDigit() }
+            }
+            if let next = model.state.nextRefresh[widget.id] {
+                LabeledContent(report.outcome == .success ? "Next update" : "Next try") { Text(next, style: .relative) }
+            }
+        }
+    }
+
+    @ViewBuilder private func source(_ report: RunReport) -> some View {
+        Section("Source") {
+            LabeledContent("Kind") { Text(report.sourceType) }
+            if let command = report.command {
+                LabeledContent("Command") { mono(Argv.join(command)) }
+            }
+            if let executable = report.executable { LabeledContent("Program") { mono(executable) } }
+            if let endpoint = report.endpoint { LabeledContent("Address") { mono(endpoint) } }
+            LabeledContent("Approval") { Text(report.approval.text) }
+        }
+    }
+
+    @ViewBuilder private func output(_ report: RunReport) -> some View {
+        if !report.stdout.isEmpty || !report.stderr.isEmpty {
+            Section {
+                if !report.stdout.isEmpty { OutputBox(title: "Output", text: report.stdout) }
+                if !report.stderr.isEmpty { OutputBox(title: "Errors", text: report.stderr) }
+            } header: {
+                Text("What It Printed")
+            } footer: {
+                Text(report.truncated ? "Cut short: only the start is kept." : "Known credential patterns are hidden; other private text may remain.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func bar(_ widget: Widget) -> some View {
+        HStack {
+            Button("Edit…") { Windows.shared.show(.edit(widget.id)) }
+            Spacer()
+            Menu("Copy Report") {
+                Button("Copy Report") { model.copyReport(for: widget) }
+                Button("Copy Report with Output") {
+                    if let report = model.report(for: widget) { model.copy(report.copyText(includeOutput: true)) }
+                }
+            } primaryAction: {
+                model.copyReport(for: widget)
+            }
+            .fixedSize()
+            .disabled(model.report(for: widget) == nil)
+            .help("Without what it printed, unless you choose to include it")
+            Button(model.report(for: widget)?.outcome == .success ? "Refresh Now" : "Try Again") { model.refresh(widget) }
+                .systemButton(prominent: true)
+                .disabled(widget.isPaused)
+        }
+        .padding(12)
+        .background(.bar)
+    }
+
+    private func mono(_ text: String) -> some View {
+        Text(text).monospaced().textSelection(.enabled).lineLimit(3).truncationMode(.middle)
+    }
+}
+
+/// Captured text in a bounded, selectable box.
+private struct OutputBox: View {
+    let title: String
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            ScrollView {
+                Text(text).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+            }
+            .frame(maxHeight: 160)
+            .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+    }
+}
+
+extension RunReport.Outcome {
+    var text: String {
+        switch self {
+        case .success: "Worked"
+        case .failed: "Failed"
+        case .timedOut: "Took too long and was stopped"
+        case .cancelled: "Cancelled"
+        case .invalidOutput: "Printed something Ekiben can't read"
+        case .needsApproval: "Waiting for your approval"
+        case .waiting: "Waiting for its first push"
+        }
+    }
+
+    var status: Status {
+        switch self {
+        case .success: .ok
+        case .failed, .timedOut, .invalidOutput: .error
+        case .needsApproval: .warn
+        case .cancelled, .waiting: .muted
+        }
+    }
+}
+
+extension RunReport.Approval {
+    var text: String {
+        switch self {
+        case .notRequired: "Not needed"
+        case .approved: "Approved"
+        case .required: "Needs your approval"
+        case .changed: "Changed since you approved it"
+        case .executableMissing: "Program not found"
+        }
+    }
+}

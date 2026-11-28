@@ -161,6 +161,7 @@ struct WidgetCard: View {
                           cancel: { model.confirming = nil })
         } else if case let .schemaError(problems)? = sample {
             HStack {
+                Button("Details…") { Windows.shared.show(.details(widget.id)) }
                 Button("Edit…") { Windows.shared.show(.edit(widget.id)) }
                 Button("Ask Agent to Fix") {
                     model.ask("The Ekiben widget \"\(widget.id)\" prints invalid output: \(problems.joined(separator: "; ")). Fix it.")
@@ -171,6 +172,7 @@ struct WidgetCard: View {
         } else if case .failed? = sample {
             HStack {
                 Button("Try Again") { model.refresh(widget) }
+                Button("Details…") { Windows.shared.show(.details(widget.id)) }
                 Button("Edit…") { Windows.shared.show(.edit(widget.id)) }
             }
             .controlSize(.small)
@@ -203,6 +205,7 @@ struct CardMenu: View {
         }
         Divider()
         Button("Edit…", systemImage: "pencil") { Windows.shared.show(.edit(widget.id)) }
+        Button("Details…", systemImage: "info.circle") { Windows.shared.show(.details(widget.id)) }
         Button("Duplicate", systemImage: "plus.square.on.square") { _ = model.duplicate(widget) }
         Button("Move Up", systemImage: "arrow.up") { model.move(widget, by: -1) }
             .disabled(model.widgets.first?.id == widget.id)

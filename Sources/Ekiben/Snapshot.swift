@@ -22,6 +22,10 @@ enum Snapshot {
             if let widget = model.widgets.first {
                 await save(EditView(model: model, id: widget.id).frame(width: 520, height: 760), name: "edit-\(name)", appearance: appearance, to: folder)
             }
+            let failing = model.widgets.first { model.report(for: $0).map { $0.outcome != .success } ?? false }
+            if let widget = failing ?? model.widgets.first {
+                await save(DetailsView(model: model, id: widget.id).frame(width: 540, height: 620), name: "details-\(name)", appearance: appearance, to: folder)
+            }
         }
         exit(0)
     }
