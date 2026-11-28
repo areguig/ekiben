@@ -111,29 +111,32 @@ struct WidgetCard: View {
                 if model.state.refreshing.contains(widget.id) {
                     ProgressView().controlSize(.mini).frame(width: 18, height: 26).accessibilityLabel("Refreshing")
                 }
-                if widget.isPinned && !showControls {
-                    Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(tint)
-                        .frame(width: 26, height: 26).help("Pinned to the menu bar").accessibilityHidden(true)
-                }
-                // Always in the tree, so keyboard and VoiceOver reach them; shown on hover or focus.
-                Group {
-                    IconButton(title: widget.isPinned ? "Unpin from the menu bar" : "Pin to the menu bar",
-                               symbol: widget.isPinned ? "pin.fill" : "pin") { model.togglePin(widget) }
-                    Menu { CardMenu(model: model, widget: widget) } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
-                            .frame(width: 26, height: 26).contentShape(Rectangle())
+                // One trailing slot: the pin glyph at rest, the controls on hover or focus. The controls stay in the tree
+                // (keyboard and VoiceOver reach them) inside a single stack, so their zero width adds no spacing.
+                ZStack(alignment: .trailing) {
+                    if widget.isPinned && !showControls {
+                        Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(tint)
+                            .frame(height: 26).help("Pinned to the menu bar").accessibilityHidden(true)
                     }
-                    .menuStyle(.button)
-                    .buttonStyle(.plain)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("More")
-                    .accessibilityLabel("More for \(widget.title)")
+                    HStack(spacing: 8) {
+                        IconButton(title: widget.isPinned ? "Unpin from the menu bar" : "Pin to the menu bar",
+                                   symbol: widget.isPinned ? "pin.fill" : "pin") { model.togglePin(widget) }
+                        Menu { CardMenu(model: model, widget: widget) } label: {
+                            Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                                .frame(width: 26, height: 26).contentShape(Rectangle())
+                        }
+                        .menuStyle(.button)
+                        .buttonStyle(.plain)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .help("More")
+                        .accessibilityLabel("More for \(widget.title)")
+                    }
+                    .focused($focused)
+                    .opacity(showControls ? 1 : 0)
+                    .frame(width: showControls ? nil : 0, alignment: .trailing)
+                    .clipped()
                 }
-                .focused($focused)
-                .opacity(showControls ? 1 : 0)
-                .frame(width: showControls ? nil : 0)
-                .clipped()
             }
         }
     }
