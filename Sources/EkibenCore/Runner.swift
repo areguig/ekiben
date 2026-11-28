@@ -9,30 +9,45 @@ public enum Runner {
         public let status: Int32
         public let timedOut: Bool
         public let cancelled: Bool
+        public let stdoutTruncated: Bool
+        public let stderrTruncated: Bool
+        public var truncated: Bool { stdoutTruncated || stderrTruncated }
 
-        public init(stdout: Data, stderr: String, status: Int32, timedOut: Bool, cancelled: Bool = false) {
+        public init(stdout: Data, stderr: String, status: Int32, timedOut: Bool, cancelled: Bool = false, stdoutTruncated: Bool = false, stderrTruncated: Bool = false) {
             self.stdout = stdout; self.stderr = stderr; self.status = status
             self.timedOut = timedOut; self.cancelled = cancelled
+            self.stdoutTruncated = stdoutTruncated; self.stderrTruncated = stderrTruncated
         }
     }
 
-    public static func run(_ argv: [String], timeout: Double = 10, path: String) async -> Result {
+    public static let stdoutLimit = 1 << 20
+    public static let stderrLimit = 64 << 10
+
+    public static func run(_ argv: [String], timeout: Double = 10, path: String,
+                           stdoutLimit: Int = Runner.stdoutLimit, stderrLimit: Int = Runner.stderrLimit,
+                           limiter: ProcessLimiter = .shared) async -> Result {
         guard let program = argv.first, let executable = resolve(program, path: path) else {
             return Result(stdout: Data(), stderr: "can't find \(argv.first ?? "") on PATH", status: 127, timedOut: false)
         }
+        guard await limiter.acquire() else {
+            return Result(stdout: Data(), stderr: "Cancelled", status: -1, timedOut: false, cancelled: true)
+        }
         let cancellation = Cancellation()
-        return await withTaskCancellationHandler {
+        let result = await withTaskCancellationHandler {
             if Task.isCancelled { cancellation.cancel() }
             return await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .utility).async {
                     continuation.resume(returning: runBlocking(executable, Array(argv.dropFirst()).map(expand),
-                        timeout: timeout, path: path, cancellation: cancellation))
+                        timeout: timeout, path: path, cancellation: cancellation,
+                        stdoutLimit: max(0, stdoutLimit), stderrLimit: max(0, stderrLimit)))
                 }
             }
         } onCancel: { cancellation.cancel() }
+        await limiter.release()
+        return result
     }
 
-    private static func runBlocking(_ executable: String, _ arguments: [String], timeout: Double, path: String, cancellation: Cancellation) -> Result {
+    private static func runBlocking(_ executable: String, _ arguments: [String], timeout: Double, path: String, cancellation: Cancellation, stdoutLimit: Int, stderrLimit: Int) -> Result {
         if cancellation.value { return Result(stdout: Data(), stderr: "Cancelled", status: -1, timedOut: false, cancelled: true) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -46,9 +61,9 @@ public enum Runner {
         process.standardError = err
         process.standardInput = FileHandle.nullDevice
 
-        let output = Collector(), errors = Collector()
-        out.fileHandleForReading.readabilityHandler = { output.append($0.availableData) }
-        err.fileHandleForReading.readabilityHandler = { errors.append($0.availableData) }
+        let output = Collector(limit: stdoutLimit), errors = Collector(limit: stderrLimit)
+        let descriptors = [out.fileHandleForReading.fileDescriptor, err.fileHandleForReading.fileDescriptor]
+        for descriptor in descriptors { _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK) }
         let done = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in done.signal() }
         do { try process.run() } catch {
@@ -57,39 +72,49 @@ public enum Runner {
         let deadline = Date().addingTimeInterval(timeout)
         var timedOut = false
         var cancelled = false
-        while done.wait(timeout: .now() + 0.05) == .timedOut {
+        while true {
+            output.drain(descriptors[0]); errors.drain(descriptors[1])
+            if done.wait(timeout: .now()) == .success { break }
             cancelled = cancellation.value
             timedOut = Date() >= deadline
             if cancelled || timedOut {
                 // Freeze the parent while enumerating children so they cannot escape between snapshots.
                 let pid = process.processIdentifier
                 kill(pid, SIGSTOP)
-                let descendants = children(of: pid)
+                let descendants = children(of: pid, freeze: true)
                 for child in descendants.reversed() { kill(child, SIGTERM) }
                 kill(pid, SIGTERM)
+                for child in descendants { kill(child, SIGCONT) }
                 kill(pid, SIGCONT)
                 _ = done.wait(timeout: .now() + 0.3)
                 for child in descendants.reversed() { kill(child, SIGKILL) }
                 if process.isRunning { kill(pid, SIGKILL) }
-                _ = done.wait(timeout: .now() + 1)
+                if process.isRunning { _ = done.wait(timeout: .now() + 1) }
                 break
             }
+            var pollers = descriptors.map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
+            _ = pollers.withUnsafeMutableBufferPointer { Darwin.poll($0.baseAddress, nfds_t($0.count), 50) }
+            // A closed pipe otherwise makes poll spin while the process keeps working.
+            if pollers.allSatisfy({ $0.revents & Int16(POLLHUP) != 0 }) {
+                _ = done.wait(timeout: .now() + 0.05)
+                if !process.isRunning { break }
+            }
         }
-        out.fileHandleForReading.readabilityHandler = nil
-        err.fileHandleForReading.readabilityHandler = nil
-        output.append(out.fileHandleForReading.readDataToEndOfFile())
-        errors.append(err.fileHandleForReading.readDataToEndOfFile())
-        let stderr = String(decoding: errors.data.prefix(2000), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return Result(stdout: output.data, stderr: stderr, status: (timedOut || cancelled) ? -1 : process.terminationStatus, timedOut: timedOut, cancelled: cancelled)
+        // Never wait for EOF: a detached child can inherit a pipe after the parent exits.
+        output.drain(descriptors[0]); errors.drain(descriptors[1])
+        let stderr = String(decoding: errors.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return Result(stdout: output.data, stderr: stderr, status: (timedOut || cancelled) ? -1 : process.terminationStatus, timedOut: timedOut, cancelled: cancelled,
+                      stdoutTruncated: output.truncated, stderrTruncated: errors.truncated)
     }
 
-    private static func children(of pid: pid_t) -> [pid_t] {
+    private static func children(of pid: pid_t, freeze: Bool) -> [pid_t] {
         var buffer = [pid_t](repeating: 0, count: 4096)
         let capacity = Int32(buffer.count * MemoryLayout<pid_t>.size)
         let count = buffer.withUnsafeMutableBytes { proc_listchildpids(pid, $0.baseAddress, capacity) }
         guard count > 0 else { return [] }
         let direct = Array(buffer.prefix(Int(count))).filter { $0 > 0 }
-        return direct + direct.flatMap { children(of: $0) }
+        if freeze { for child in direct { kill(child, SIGSTOP) } }
+        return direct + direct.flatMap { children(of: $0, freeze: freeze) }
     }
 
     /// "~/bin/x" → "/Users/me/bin/x".
@@ -118,18 +143,23 @@ public enum Runner {
     }
 }
 
-/// Bytes gathered from a pipe's handler thread.
-private final class Collector: @unchecked Sendable {
-    private let lock = NSLock()
-    private var buffer = Data()
+/// Retains a bounded prefix while draining both pipes on the process worker thread.
+private final class Collector {
+    private let limit: Int
+    private(set) var data = Data()
+    private(set) var truncated = false
+    init(limit: Int) { self.limit = limit }
 
-    func append(_ data: Data) {
-        lock.lock(); buffer.append(data); lock.unlock()
-    }
-
-    var data: Data {
-        lock.lock(); defer { lock.unlock() }
-        return buffer
+    func drain(_ descriptor: Int32) {
+        var buffer = [UInt8](repeating: 0, count: 8192)
+        // Fairness: a source continuously writing stdout must not starve stderr or cancellation.
+        for _ in 0..<32 {
+            let count = Darwin.read(descriptor, &buffer, buffer.count)
+            guard count > 0 else { return }
+            let retained = min(count, max(0, limit - data.count))
+            if retained > 0 { data.append(contentsOf: buffer.prefix(retained)) }
+            if retained < count { truncated = true }
+        }
     }
 }
 
