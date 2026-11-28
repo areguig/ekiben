@@ -86,6 +86,16 @@ struct ViewLogicTests {
         #expect(Pins.shortLabel("CPU") == "CPU")
     }
 
+    @Test func pinMenusLeadWithTheFixWhenFailing() {
+        #expect(Pins.MenuEntry.list(for: .failed("exit 1")).prefix(2) == [.tryAgain, .details])
+        #expect(Pins.MenuEntry.list(for: .output(Output())) == [.refresh, .show, .edit, .separator, .unpin])
+        let now = Date()
+        var out = Output()
+        out.subtitle = "+1.2 %"
+        #expect(Pins.detail(.output(out), alert: nil, updated: now.addingTimeInterval(-120), now: now) == "+1.2 % · updated 2 min ago")
+        #expect(Pins.detail(.failed("x"), alert: CardAlert(.failed("x")), updated: nil, now: now) == "Failed · no data yet")
+    }
+
     @Test func arrowsMoveThroughTheDashboardGrid() {
         // Two columns: group one is a b / c d / e, group two is f g.
         let sections = [["a", "b", "c", "d", "e"], ["f", "g"]]

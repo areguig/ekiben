@@ -2,8 +2,8 @@ import AppKit
 import EkibenCore
 import SwiftUI
 
-/// Pinned widgets as their own menu bar items: a status symbol and a short text. Clicking one shows its card,
-/// with a way to the full panel, its editor, or to unpin it.
+/// Pinned widgets as their own menu bar items: the card's symbol and its value. Clicking one opens a native menu: the
+/// card's title, value and age, then Refresh Now, Show in Ekiben, Edit Widget… and Unpin.
 @MainActor
 final class Pins: NSObject {
     private var items: [String: NSStatusItem] = [:]
@@ -62,25 +62,77 @@ final class Pins: NSObject {
             item.button?.attributedTitle = Self.title(look)
             item.button?.toolTip = look.said.map { "\(widget.title): \($0)" } ?? widget.title
             item.button?.setAccessibilityLabel([widget.title, look.text, look.said].compactMap { $0 }.joined(separator: ", "))
-            let card = WidgetCard(model: model, widget: widget, sample: samples[widget.id]).padding(8).frame(width: Metrics.panelWidth)
-            if let menu = item.menu, let host = menu.items.first?.view as? NSHostingView<AnyView> {
-                host.rootView = AnyView(card)
-                host.frame.size = host.fittingSize
-            } else {
-                let host = NSHostingView(rootView: AnyView(card))
-                host.frame.size = host.fittingSize
-                let cardItem = NSMenuItem()
-                cardItem.view = host
+            if item.menu == nil {
+                // Native items, built fresh each time the menu opens: arrow keys and VoiceOver reach every one.
                 let menu = NSMenu()
-                menu.addItem(cardItem)
-                menu.addItem(.separator())
-                menu.addItem(entry(title: "Open Ekiben", action: #selector(openPanel), id: widget.id))
-                menu.addItem(entry(title: "Edit Widget…", action: #selector(edit(_:)), id: widget.id))
-                menu.addItem(entry(title: "Unpin", action: #selector(unpin(_:)), id: widget.id))
+                menu.autoenablesItems = false
+                menu.delegate = self
+                menu.identifier = NSUserInterfaceItemIdentifier(widget.id)
                 item.menu = menu
             }
         }
     }
+
+    /// What a pin's menu holds, in order: a failing card leads with Try Again and Details….
+    enum MenuEntry: Equatable {
+        case tryAgain, details, separator, refresh, show, edit, unpin
+
+        nonisolated static func list(for sample: Sample?) -> [MenuEntry] {
+            switch sample {
+            case .failed?, .schemaError?: [.tryAgain, .details, .separator, .show, .edit, .separator, .unpin]
+            default: [.refresh, .show, .edit, .separator, .unpin]
+            }
+        }
+    }
+
+    /// The header's second line: "+1.2 % · Failed · updated 2 min ago".
+    nonisolated static func detail(_ sample: Sample?, alert: CardAlert?, updated: Date?, now: Date) -> String {
+        var parts: [String] = []
+        if let subtitle = sample?.output?.subtitle { parts.append(subtitle) }
+        if let alert { parts.append(alert.word) }
+        parts.append(updated.map { "updated \(Freshness.age($0, now: now))" } ?? "no data yet")
+        return parts.joined(separator: " · ")
+    }
+
+    fileprivate func fill(_ menu: NSMenu, for widget: Widget) {
+        menu.removeAllItems()
+        let sample = model.state.sample(widget.id)
+        let look = Self.look(widget, sample, stale: model.state.isStale(widget.id))
+        let header = NSMenuItem(title: widget.title, action: #selector(openPanel), keyEquivalent: "")
+        header.target = self
+        let text = NSMutableAttributedString(string: "\(widget.title)\t\(look.text)\n",
+                                             attributes: [.font: NSFont.menuFont(ofSize: 0).withWeight(.semibold),
+                                                          .paragraphStyle: Self.headerStyle])
+        text.append(NSAttributedString(string: Self.detail(sample, alert: CardAlert(sample), updated: model.state.lastSuccess[widget.id], now: Date()),
+                                       attributes: [.font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize),
+                                                    .foregroundColor: NSColor.secondaryLabelColor]))
+        header.attributedTitle = text
+        header.image = NSImage(systemSymbolName: look.symbol, accessibilityDescription: nil)
+        header.setAccessibilityLabel([widget.title, look.text, look.said].compactMap { $0 }.joined(separator: ", "))
+        menu.addItem(header)
+        menu.addItem(.separator())
+        for entry in MenuEntry.list(for: sample) {
+            switch entry {
+            case .tryAgain: menu.addItem(self.entry(title: "Try Again", action: #selector(refresh(_:)), id: widget.id))
+            case .details: menu.addItem(self.entry(title: "Details…", action: #selector(details(_:)), id: widget.id))
+            case .separator: menu.addItem(.separator())
+            case .refresh:
+                let item = self.entry(title: "Refresh Now", action: #selector(refresh(_:)), id: widget.id)
+                item.isEnabled = !model.state.refreshing.contains(widget.id)
+                menu.addItem(item)
+            case .show: menu.addItem(self.entry(title: "Show in Ekiben", action: #selector(openPanel), id: widget.id))
+            case .edit: menu.addItem(self.entry(title: "Edit Widget…", action: #selector(edit(_:)), id: widget.id))
+            case .unpin: menu.addItem(self.entry(title: "Unpin", action: #selector(unpin(_:)), id: widget.id))
+            }
+        }
+    }
+
+    /// Title left, value right-aligned on the first line of the header item.
+    private static let headerStyle: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.tabStops = [NSTextTab(textAlignment: .right, location: 240)]
+        return style
+    }()
 
     private func entry(title: String, action: Selector, id: String) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -91,14 +143,29 @@ final class Pins: NSObject {
 
     @objc private func openPanel() { model.openPanel?() }
 
+    @objc private func refresh(_ sender: NSMenuItem) {
+        guard let widget = widget(sender) else { return }
+        model.refresh(widget)
+    }
+
+    @objc private func details(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        Windows.shared.show(.details(id))
+    }
+
     @objc private func edit(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
         Windows.shared.show(.edit(id))
     }
 
     @objc private func unpin(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String, let widget = model.widgets.first(where: { $0.id == id }) else { return }
+        guard let widget = widget(sender) else { return }
         model.togglePin(widget)
+    }
+
+    private func widget(_ sender: NSMenuItem) -> Widget? {
+        guard let id = sender.representedObject as? String else { return nil }
+        return model.widgets.first { $0.id == id }
     }
 
     /// What a pinned widget shows: the card's own symbol, then its value (pin text, else the compact value, else its
@@ -170,4 +237,15 @@ struct PinLook: Equatable {
     var text: String
     var said: String?
     var dimmed = false
+}
+
+extension Pins: NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard let id = menu.identifier?.rawValue, let widget = model.widgets.first(where: { $0.id == id }) else { return }
+        fill(menu, for: widget)
+    }
+}
+
+private extension NSFont {
+    func withWeight(_ weight: NSFont.Weight) -> NSFont { .systemFont(ofSize: pointSize, weight: weight) }
 }
