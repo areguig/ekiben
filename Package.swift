@@ -13,7 +13,7 @@ let package = Package(
         .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.28.0"),
     ],
     targets: [
-        .target(name: "EkibenCore"),
+        .target(name: "EkibenCore", resources: [.copy("Resources/Templates")]),
         .target(name: "EkibenMCP", dependencies: [
             "EkibenCore",
             .product(name: "MCP", package: "swift-sdk"),

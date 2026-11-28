@@ -22,6 +22,9 @@ final class AppModel {
     private(set) var notificationProblem: String?
     private(set) var hotkeyProblem: String?
     private(set) var credentialReferences: [String] = []
+    private(set) var presets: [Preset] = Preset.all
+    private(set) var templateProblems: [Broken] = []
+    private(set) var templateUpdates: [TemplateUpdate] = []
     private(set) var connectionProblem: String?
     private let agentConnector: AgentConnector
     var openPanel: (() -> Void)?
@@ -54,6 +57,12 @@ final class AppModel {
         do { try paths.writeGuide() } catch { connectionProblem = error.localizedDescription }
         let engine = engine
         Task { [weak self] in
+            let catalog = await Task.detached { TemplateStore(paths: paths).prepare() }.value
+            if let self {
+                self.presets = Preset.all + catalog.presets
+                self.templateProblems = catalog.problems
+                self.templateUpdates = catalog.updates
+            } else { return }
             await engine.start(onInbox: { item in Task { @MainActor in
                 guard let self else { return }
                 self.notifier.inbox(item, enabled: self.storedSettings.notificationsEnabled == true)
@@ -102,6 +111,14 @@ final class AppModel {
         if serverProblem != nil { return "MCP off · port \(port) busy" }
         if connected.isEmpty { return "MCP on · no agent connected yet" }
         return "MCP on · \(ListFormatter.localizedString(byJoining: connected)) connected"
+    }
+
+    func reloadTemplates() async {
+        let paths = engine.paths
+        let catalog = await Task.detached { TemplateStore(paths: paths).load() }.value
+        presets = Preset.all + catalog.presets
+        templateProblems = catalog.problems
+        templateUpdates = catalog.updates
     }
 
     var agentGuideFile: URL { engine.paths.guide }

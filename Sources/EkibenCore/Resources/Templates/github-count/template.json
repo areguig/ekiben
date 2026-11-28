@@ -1,0 +1,52 @@
+{
+  "v": 1,
+  "id": "github-count",
+  "revision": 1,
+  "title": "GitHub count",
+  "summary": "Issue or pull request counts through gh. Uses gh auth login, or an optional GH_TOKEN Keychain reference.",
+  "icon": "number.square",
+  "category": "Development",
+  "every": 300,
+  "timeout": 20,
+  "script": "run.js",
+  "params": [
+    {
+      "name": "title",
+      "summary": "card title",
+      "kind": "text",
+      "default": "GitHub count"
+    },
+    {
+      "name": "repo",
+      "summary": "owner/repository",
+      "kind": "text"
+    },
+    {
+      "name": "kind",
+      "summary": "what to count",
+      "kind": "choice",
+      "choices": [
+        "issues",
+        "prs"
+      ],
+      "default": "issues"
+    },
+    {
+      "name": "state",
+      "summary": "issue state",
+      "kind": "choice",
+      "choices": [
+        "open",
+        "closed"
+      ],
+      "default": "open"
+    },
+    {
+      "name": "token",
+      "summary": "optional GH_TOKEN reference; blank uses gh auth",
+      "kind": "credentialReference",
+      "environment": "GH_TOKEN",
+      "default": ""
+    }
+  ]
+}

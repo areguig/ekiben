@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "id": "youtube-channel",
+  "revision": 1,
+  "title": "YouTube channel",
+  "summary": "Public statistics from YouTube Data API v3. Requires a key reference; subscribers may be rounded or hidden.",
+  "icon": "play.rectangle",
+  "category": "Web",
+  "every": 900,
+  "timeout": 20,
+  "script": "run.js",
+  "params": [
+    {
+      "name": "title",
+      "summary": "card title",
+      "kind": "text",
+      "default": "YouTube channel"
+    },
+    {
+      "name": "channel",
+      "summary": "channel ID (UC…) or @handle",
+      "kind": "text"
+    },
+    {
+      "name": "metric",
+      "summary": "statistic",
+      "kind": "choice",
+      "choices": [
+        "subscribers",
+        "views",
+        "videos"
+      ],
+      "default": "subscribers"
+    },
+    {
+      "name": "key",
+      "summary": "YouTube API Keychain reference",
+      "kind": "credentialReference",
+      "environment": "YOUTUBE_API_KEY"
+    }
+  ]
+}

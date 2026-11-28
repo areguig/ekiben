@@ -20,6 +20,7 @@ public struct Preset: Sendable, Identifiable {
     public let icon: String
     public let category: String
     public let params: [Param]
+    public var templateFolder: URL? = nil
     let build: @Sendable (_ values: [String: String]) -> Widget
 
     /// Fills in defaults, checks required parameters, and returns the widget (not saved).
@@ -28,6 +29,7 @@ public struct Preset: Sendable, Identifiable {
         var problems: [String] = []
         for param in params {
             let given = values[param.name]?.trimmingCharacters(in: .whitespaces)
+            if let given, given.utf8.count > 4096 { problems.append("\(param.name): at most 4096 UTF-8 bytes") }
             if let given, !given.isEmpty { filled[param.name] = given } else if let fallback = param.fallback {
                 filled[param.name] = fallback
             } else {
@@ -56,6 +58,10 @@ public struct Preset: Sendable, Identifiable {
         return widget
     }
 
+    static var helper: String {
+        (Bundle.main.executableURL?.deletingLastPathComponent() ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath)).appending(path: "ekiben-cli").path
+    }
+
     /// "ollama serve --port 1" → ["ollama", "serve", "--port", "1"]. Presets take simple commands; widgets take argv.
     static func argv(_ command: String?) -> [String]? {
         guard let command, !command.isEmpty else { return nil }
@@ -71,7 +77,7 @@ public struct Preset: Sendable, Identifiable {
 }
 
 public extension Preset {
-    static let all: [Preset] = [system, stockQuote, githubCount, youtubeChannel, kubernetes, modelServer, agentJob, jsonURL, script, claudeUsage]
+    static let all: [Preset] = [system, modelServer, agentJob, jsonURL, script]
 
     static func named(_ id: String) -> Preset? { all.first { $0.id == id } }
 

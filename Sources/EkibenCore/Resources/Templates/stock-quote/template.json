@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "id": "stock-quote",
+  "revision": 1,
+  "title": "Stock quote",
+  "summary": "Alpha Vantage end-of-day quotes. Requires an API key reference; trading date is shown. Currency is a display label, not conversion.",
+  "icon": "chart.line.uptrend.xyaxis",
+  "category": "Finance",
+  "every": 14400,
+  "timeout": 20,
+  "script": "run.js",
+  "params": [
+    {
+      "name": "title",
+      "summary": "card title",
+      "kind": "text",
+      "default": "Stock quote"
+    },
+    {
+      "name": "symbol",
+      "summary": "provider ticker, e.g. IBM",
+      "kind": "text",
+      "default": "IBM"
+    },
+    {
+      "name": "currency",
+      "summary": "display currency for this symbol",
+      "kind": "text",
+      "default": "USD"
+    },
+    {
+      "name": "key",
+      "summary": "Alpha Vantage Keychain reference",
+      "kind": "credentialReference",
+      "environment": "ALPHAVANTAGE_API_KEY"
+    }
+  ]
+}

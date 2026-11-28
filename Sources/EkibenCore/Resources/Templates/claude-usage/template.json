@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "id": "claude-usage",
+  "revision": 1,
+  "title": "Claude usage",
+  "summary": "Read a captured Claude Code status-line JSON file. Missing windows stay unavailable; no cookies or account scanning.",
+  "icon": "chart.bar",
+  "category": "Local AI",
+  "every": 30,
+  "timeout": 20,
+  "script": "run.js",
+  "params": [
+    {
+      "name": "title",
+      "summary": "card title",
+      "kind": "text",
+      "default": "Claude usage"
+    },
+    {
+      "name": "file",
+      "summary": "captured status-line JSON file",
+      "kind": "text",
+      "default": "~/.config/ekiben/claude-status.json"
+    },
+    {
+      "name": "window",
+      "summary": "usage window",
+      "kind": "choice",
+      "choices": [
+        "five_hour",
+        "seven_day"
+      ],
+      "default": "five_hour"
+    }
+  ]
+}
