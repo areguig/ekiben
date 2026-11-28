@@ -34,6 +34,21 @@ approval. Ekiben is not an agent tool: agents are one way to build cards, not wh
 **Done when:** no window opens out of reach and windows take keyboard focus; stale and failing cards look different from healthy ones; wake
 recovery and cancellation work; resource use stays flat over a night. Numbers come from measuring this build first.
 
+## Redesign: your own bento, made trustworthy
+
+Chosen 2026-11-28 from two design reviews (`docs/design/`: review, proposal, options per screen as HTML mockups).
+It keeps what Ekiben is: your own compartments in your order and groups, with your icons, colours and rich content.
+It adds a summary line that names what needs you, honest counts, and a packed layout.
+
+| | What you get | Effort |
+|---|---|---|
+| R0 | **Quick wins.** Status words readable (colour on the dot), status overrides a card's colour only when it needs you, pins show the card's symbol and value, the Ask box leaves the panel, plain empty states. The stale, failure, gauge and keyboard fixes are already *built*. | 2–3 days |
+| R1 | **The glance.** Summary line in the panel and the window (counts by state, hidden groups, jump links); bento layout: single values two to a row, rich cards full width, positions stable. | 4–6 days |
+| R2 | **A form, not a file.** Template cards remember their template and values and edit as a form; icon picker; plainer library; Add and Allow for unmodified bundled templates. | 6–9 days |
+| R3 | **The rest of the window.** Inbox list and detail, Agents as a list with a connection test, Keys show which cards use them, first-run panel. | 5–7 days |
+
+R0 and R1 come before the first release: they change what every screenshot shows. R2 and R3 follow.
+
 ## Next: less attention, less setup
 
 In this order unless real use says otherwise.
@@ -74,4 +89,4 @@ In this order unless real use says otherwise.
 
 ## Open questions
 
-1. Keep the ask box in the panel once agents connect through the guide and MCP?
+None right now. (The panel ask box: removed in R0; "Describe a card…" stays in Add Widget.)
