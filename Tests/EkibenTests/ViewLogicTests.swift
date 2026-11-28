@@ -29,3 +29,21 @@ struct ViewLogicTests {
         #expect(RefreshPicker.text(3600) == "1 h")
     }
 }
+
+@Suite struct GroupTests {
+    private func widget(_ id: String, _ group: String?) -> Widget {
+        Widget(id: id, title: id, source: .push, group: group)
+    }
+
+    @Test func ungroupedFirstThenGroupsInCardOrder() {
+        let sections = WidgetSection.make([widget("a", "Work"), widget("b", nil), widget("c", "Home"), widget("d", "Work"), widget("e", " ")])
+        #expect(sections.map(\.name) == [nil, "Work", "Home"])
+        #expect(sections[0].widgets.map(\.id) == ["b", "e"])
+        #expect(sections[1].widgets.map(\.id) == ["a", "d"])
+    }
+
+    @Test func hiddenGroupsAreLeftOutButUngroupedStay() {
+        let sections = WidgetSection.make([widget("a", "Work"), widget("b", nil), widget("c", "Home")], hiding: ["Work"])
+        #expect(sections.map(\.name) == [nil, "Home"])
+    }
+}

@@ -66,7 +66,7 @@ ok "MCP session with 13 tools"
 [[ $(call add_from_preset '{"preset":"system"}' | is_error) == false ]] || fail "add system overview"
 [[ $(call add_from_preset "{\"preset\":\"model-server\",\"params\":{\"title\":\"Model\",\"url\":\"http://127.0.0.1:$fake\"}}" | is_error) == false ]] \
   || fail "add model-server preset"
-[[ $(call add_widget '{"widget":{"id":"job","title":"Job","source":{"type":"push"}}}' | is_error) == false ]] || fail "add push widget"
+[[ $(call add_widget '{"widget":{"id":"job","title":"Job","group":"Work","source":{"type":"push"}}}' | is_error) == false ]] || fail "add push widget"
 print '#!/bin/sh\necho "{\\"v\\":1,\\"value\\":42}"' > "$home/script.sh"; chmod +x "$home/script.sh"
 [[ $(call add_widget "{\"widget\":{\"id\":\"script\",\"title\":\"Script\",\"source\":{\"type\":\"command\",\"command\":[\"$home/script.sh\"]}}}" | is_error) == false ]] \
   || fail "add command widget"

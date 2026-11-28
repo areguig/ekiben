@@ -64,6 +64,21 @@ struct WidgetsPage: View {
     let model: AppModel
     @Bindable var nav: Navigation
 
+    @Bindable private var groups = GroupPrefs.shared
+
+    private func tile(_ widget: Widget) -> some View {
+        WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id), highlighted: widget.id == nav.selectedWidget)
+            .overlay(alignment: .topTrailing) {
+                if nav.drafts[widget.id] != nil {
+                    Text("Edited").font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(.orange.opacity(0.2), in: Capsule()).padding(8)
+                        .help("Unsaved changes")
+                }
+            }
+            .onTapGesture { nav.selectedWidget = widget.id }
+            .accessibilityAction(named: "Select") { nav.selectedWidget = widget.id }
+    }
+
     private var selected: Widget? { model.widgets.first { $0.id == nav.selectedWidget } }
 
     var body: some View {
@@ -78,20 +93,19 @@ struct WidgetsPage: View {
                 }
             } else {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 300, maximum: 440), spacing: 14, alignment: .top)],
-                              alignment: .leading, spacing: 14) {
-                        ForEach(model.widgets) { widget in
-                            WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id),
-                                       highlighted: widget.id == nav.selectedWidget)
-                                .overlay(alignment: .topTrailing) {
-                                    if nav.drafts[widget.id] != nil {
-                                        Text("Edited").font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
-                                            .background(.orange.opacity(0.2), in: Capsule()).padding(8)
-                                            .help("Unsaved changes")
-                                    }
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        ForEach(WidgetSection.make(model.widgets)) { section in
+                            if let name = section.name {
+                                GroupHeader(model: model, section: section, collapsed: groups.collapsed.contains(name)) {
+                                    withAnimation(.snappy(duration: 0.2)) { groups.toggle(name) }
                                 }
-                                .onTapGesture { nav.selectedWidget = widget.id }
-                                .accessibilityAction(named: "Select") { nav.selectedWidget = widget.id }
+                            }
+                            if section.name.map({ !groups.collapsed.contains($0) }) ?? true {
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300, maximum: 440), spacing: 14, alignment: .top)],
+                                          alignment: .leading, spacing: 14) {
+                                    ForEach(section.widgets) { widget in tile(widget) }
+                                }
+                            }
                         }
                     }
                     .padding(20)

@@ -13,6 +13,7 @@ struct PanelView: View {
     @State private var totalHeight: CGFloat = 0
     @State private var cardsHeight: CGFloat = 0
     @State private var dropTarget: String?
+    @Bindable private var groups = GroupPrefs.shared
     /// The undo banner shows for a few seconds after each change; ⌘Z keeps working after it hides.
     @State private var bannerShown: String?
 
@@ -72,6 +73,7 @@ struct PanelView: View {
             IconButton(title: "Add a widget (⌘N)", symbol: "plus") { Windows.shared.show(.library(nil)) }
             Menu {
                 Toggle("Compact Cards", isOn: $compact)
+                GroupFilterMenu(model: model)
                 Button("Refresh All") { model.widgets.forEach(model.refresh) }
                 Divider()
                 Button("Open Widgets Folder") { model.openFolder() }
@@ -114,22 +116,37 @@ struct PanelView: View {
         return true
     }
 
+    private func card(_ widget: Widget) -> some View {
+        WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id), compact: compact,
+                   highlighted: model.asker.touched.contains(widget.id) || dropTarget == widget.id)
+            .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            .draggable(widget.id) {
+                Label(widget.title, systemImage: widget.symbol).padding(8)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .dropDestination(for: String.self) { ids, _ in
+                drop(ids.first, on: widget)
+            } isTargeted: { over in
+                if over { dropTarget = widget.id } else if dropTarget == widget.id { dropTarget = nil }
+            }
+    }
+
     private var cards: some View {
         ScrollView {
             VStack(spacing: compact ? 6 : 10) {
-                ForEach(model.widgets) { widget in
-                    WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id), compact: compact,
-                               highlighted: model.asker.touched.contains(widget.id) || dropTarget == widget.id)
-                        .transition(.opacity.combined(with: .scale(scale: 0.97)))
-                        .draggable(widget.id) {
-                            Label(widget.title, systemImage: widget.symbol).padding(8)
-                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                ForEach(WidgetSection.make(model.widgets, hiding: groups.hidden)) { section in
+                    if let name = section.name {
+                        GroupHeader(model: model, section: section, collapsed: groups.collapsed.contains(name)) {
+                            withAnimation(.snappy(duration: 0.2)) { groups.toggle(name) }
                         }
-                        .dropDestination(for: String.self) { ids, _ in
-                            drop(ids.first, on: widget)
-                        } isTargeted: { over in
-                            if over { dropTarget = widget.id } else if dropTarget == widget.id { dropTarget = nil }
-                        }
+                    }
+                    if section.name.map({ !groups.collapsed.contains($0) }) ?? true {
+                        ForEach(section.widgets) { widget in card(widget) }
+                    }
+                }
+                if !groups.hidden.isEmpty {
+                    Button("\(groups.hidden.count) group\(groups.hidden.count == 1 ? "" : "s") hidden · Show All") { groups.hidden = [] }
+                        .buttonStyle(.link).font(.caption)
                 }
                 ForEach(model.state.broken, id: \.file) { broken in
                     VStack(alignment: .leading, spacing: 8) {
