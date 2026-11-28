@@ -15,6 +15,9 @@ struct InboxView: View {
     @State private var loading = false
     @State private var missing: UUID?
     @State private var failure: String?
+    @State private var loader: Task<Void, Never>?
+    @State private var wanted = 0
+    @State private var stale = false
 
     private var items: [InboxItem] {
         var seen = Set<UUID>()
@@ -78,25 +81,49 @@ struct InboxView: View {
         } catch {
             failure = error.localizedDescription
         }
-        if olderPages > 0 { await loadOlder(pages: olderPages) }
+        await refreshOlder()
     }
 
-    /// Loads the pages after the newest one, from the start, so changes and removals show.
+    /// Loads the pages after the newest one, from the start, so changes and removals show. A request made while a
+    /// load runs waits for it, then loads again with the larger page count, so no change is ever skipped.
     private func loadOlder(pages: Int) async {
-        guard !loading else { return }
-        loading = true
-        defer { loading = false }
-        var cursor = await model.loadInboxPage(cursor: nil)?.nextCursor
-        var loaded: [InboxItem] = []
-        var count = 0
-        while count < pages, let start = cursor, let page = await model.loadInboxPage(cursor: start) {
-            loaded += page.items
-            cursor = page.nextCursor
-            count += 1
+        wanted = max(wanted, pages)
+        if let running = loader {
+            // The running load rereads `wanted` and `stale` before it ends, so it usually covers this request too;
+            // if it had already finished its last check, load again.
+            await running.value
+            if loader == running { loader = nil; loading = false }
+            if stale || (more && olderPages < wanted) { await loadOlder(pages: wanted) }
+            return
         }
-        older = loaded
-        olderPages = count
-        more = cursor != nil
+        let task = Task { @MainActor in
+            repeat {
+                stale = false
+                let target = wanted
+                var cursor = await model.loadInboxPage(cursor: nil)?.nextCursor
+                var loaded: [InboxItem] = []
+                var count = 0
+                while count < target, let start = cursor, let page = await model.loadInboxPage(cursor: start) {
+                    loaded += page.items
+                    cursor = page.nextCursor
+                    count += 1
+                }
+                older = loaded
+                olderPages = count
+                more = cursor != nil
+            } while stale || (more && olderPages < wanted)
+        }
+        loader = task
+        loading = true
+        await task.value
+        if loader == task { loader = nil; loading = false }
+    }
+
+    /// Asks for a fresh load even if one is running: its result may predate the change.
+    private func refreshOlder() async {
+        guard olderPages > 0 || loader != nil else { return }
+        stale = true
+        await loadOlder(pages: max(olderPages, wanted))
     }
 
     /// A notification can point at a report older than the newest page: load pages until it shows, or say it's gone.
