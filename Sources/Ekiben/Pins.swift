@@ -101,41 +101,59 @@ final class Pins: NSObject {
         model.togglePin(widget)
     }
 
-    /// What a pinned widget shows: a symbol only when there is something worth seeing, and its short text.
-    /// `stale` is `Engine.State.isStale` now, so a pin turns stale as time passes.
+    /// What a pinned widget shows: the card's own symbol, then its value (pin text, else the compact value, else its
+    /// state), never its title; a mark before the value only when there is something to see. `stale` is
+    /// `Engine.State.isStale` now, so a pin dims as time passes.
     nonisolated static func look(_ widget: Widget, _ sample: Sample?, stale: Bool = false) -> PinLook {
+        let symbol = sample?.output?.icon ?? widget.symbol
+        let label = shortLabel(widget.title)
         switch sample {
         case let .output(out)?:
-            let text = out.pinText ?? widget.title
-            if stale { return PinLook(symbol: "clock.badge.exclamationmark", text: text, said: "Stale", dimmed: true) }
-            guard let status = out.status else { return PinLook(symbol: nil, text: text, said: nil) }
-            return PinLook(symbol: status.symbol, color: status == .warn || status == .error ? status.color : nil, text: text, said: status.name)
+            let text = out.compactText ?? label
+            if stale { return PinLook(symbol: symbol, text: text, said: "Stale", dimmed: true) }
+            switch out.status {
+            case .warn?, .error?:
+                let status = out.status!
+                return PinLook(symbol: symbol, mark: status.symbol, markColor: status.color, text: text, said: status.name)
+            case .busy?:
+                return PinLook(symbol: symbol, mark: Status.busy.symbol, text: text, said: Status.busy.name)
+            case .ok?, .muted?, nil:
+                return PinLook(symbol: symbol, text: text, said: out.status?.name)
+            }
         case .needsApproval?:
-            return PinLook(symbol: "lock.shield", color: Status.warn.color, text: widget.title, said: "Needs approval")
+            return PinLook(symbol: symbol, mark: "lock.shield", markColor: Status.warn.color, text: "Needs OK", said: "Needs your approval")
         case .failed?, .schemaError?:
-            return PinLook(symbol: Status.error.symbol, color: Status.error.color, text: widget.title, said: Status.error.name)
+            return PinLook(symbol: symbol, mark: Status.error.symbol, markColor: Status.error.color, text: "Failed", said: "Failed")
         case .waiting?, nil:
-            return PinLook(symbol: Status.muted.symbol, text: widget.title, said: "Waiting for its first update")
+            return PinLook(symbol: symbol, text: label, said: "Waiting for its first update", dimmed: true)
         }
     }
 
-    /// "⚠ 28 tok/s": a symbol, coloured only when it needs you, and the text in the menu bar's own colour (dimmed when stale).
+    /// A pin holds about 10 characters: a longer title becomes "Kubernete…".
+    nonisolated static func shortLabel(_ title: String) -> String {
+        title.count <= 10 ? title : "\(title.prefix(9).trimmingCharacters(in: .whitespaces))…"
+    }
+
+    /// "􀫥 ⚠ 28 tok/s": the card's symbol as a template image, a status mark coloured only when it needs you, and the text
+    /// in the menu bar's own colour (dimmed when stale or waiting).
     static func title(_ look: PinLook) -> NSAttributedString {
         let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         let title = NSMutableAttributedString()
-        let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
-        if let name = look.symbol,
-           let symbol = NSImage(systemSymbolName: name, accessibilityDescription: look.said)?.withSymbolConfiguration(config) {
+        let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
+        func append(_ name: String, color: Color?) {
+            guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return }
             let attachment = NSTextAttachment()
-            if let color = look.color {
-                attachment.image = symbol.withSymbolConfiguration(.init(paletteColors: [NSColor(color)]))
+            if let color {
+                attachment.image = image.withSymbolConfiguration(.init(paletteColors: [NSColor(color)]))
             } else {
-                symbol.isTemplate = true
-                attachment.image = symbol
+                image.isTemplate = true
+                attachment.image = image
             }
             title.append(NSAttributedString(attachment: attachment))
             title.append(NSAttributedString(string: " "))
         }
+        append(look.symbol, color: nil)
+        if let mark = look.mark { append(mark, color: look.markColor) }
         var attributes: [NSAttributedString.Key: Any] = [.font: font, .baselineOffset: 0]
         if look.dimmed { attributes[.foregroundColor] = NSColor.secondaryLabelColor }
         title.append(NSAttributedString(string: look.text, attributes: attributes))
@@ -143,10 +161,12 @@ final class Pins: NSObject {
     }
 }
 
-/// A pin's symbol (nil: text only), its colour (nil: the menu bar's own), its text, and what the symbol means in words.
+/// A pin: the card's symbol, a status mark (nil: none) and its colour (nil: the menu bar's own), the text, and what the
+/// mark means in words.
 struct PinLook: Equatable {
-    var symbol: String?
-    var color: Color?
+    var symbol: String
+    var mark: String?
+    var markColor: Color?
     var text: String
     var said: String?
     var dimmed = false

@@ -309,6 +309,16 @@ struct Freshness: View {
     }
 }
 
+extension Output {
+    /// The one-line form of an output, for compact cards and pins: its pin text, value, state or progress.
+    nonisolated var compactText: String? {
+        if let pin = pinText { return pin }
+        if let state { return state }
+        if let progress { return "\(Int((progress * 100).rounded()))%" }
+        return nil
+    }
+}
+
 /// The one-line summary of an output in compact mode: its pin text, state or value.
 struct CompactValue: View {
     let output: Output
@@ -322,13 +332,7 @@ struct CompactValue: View {
         }
     }
 
-    private var text: String {
-        if let pin = output.pinText { return pin }
-        if let value = output.value { return [value, output.unit].compactMap { $0 }.joined(separator: " ") }
-        if let state = output.state { return state }
-        if let progress = output.progress { return "\(Int((progress * 100).rounded()))%" }
-        return ""
-    }
+    private var text: String { output.compactText ?? "" }
 }
 
 /// The parts of an output, each shown only when present.

@@ -63,19 +63,27 @@ struct ViewLogicTests {
         #expect(GaugeRing.spoken(Gauge(label: "Disk", value: 0.4)) == "40 percent")
     }
 
-    @Test func pinsShowASymbolOnlyWhenThereIsSomethingToSee() {
-        let widget = Widget(id: "stock", title: "Stock", source: .push)
+    @Test func pinsShowTheCardsSymbolAndValueNeverAnOKMark() {
+        let widget = Widget(id: "stock", title: "Stock quote", icon: "chart.line.uptrend.xyaxis", source: .push)
         var out = Output()
-        out.pin = "AAPL 231"
-        #expect(Pins.look(widget, .output(out)) == PinLook(symbol: nil, text: "AAPL 231", said: nil))
+        out.value = "231.40"
+        #expect(Pins.look(widget, .output(out)) == PinLook(symbol: "chart.line.uptrend.xyaxis", text: "231.40", said: nil))
+        out.status = .ok
+        #expect(Pins.look(widget, .output(out)).mark == nil)
         out.status = .warn
-        #expect(Pins.look(widget, .output(out)).symbol == Status.warn.symbol)
+        #expect(Pins.look(widget, .output(out)).mark == Status.warn.symbol)
+        #expect(Pins.look(widget, .output(out)).markColor == Status.warn.color)
+        out.status = .busy
+        #expect(Pins.look(widget, .output(out)).mark == Status.busy.symbol && Pins.look(widget, .output(out)).markColor == nil)
         let stale = Pins.look(widget, .output(out), stale: true)
-        #expect(stale.symbol == "clock.badge.exclamationmark" && stale.dimmed && stale.text == "AAPL 231")
-        #expect(Pins.look(widget, .schemaError(["v: required"])).color == Status.error.color)
-        #expect(Pins.look(widget, .failed("exit 1")).color == Status.error.color)
-        #expect(Pins.look(widget, .needsApproval(command: ["x"], changed: false)) ==
-                PinLook(symbol: "lock.shield", color: Status.warn.color, text: "Stock", said: "Needs approval"))
+        #expect(stale.dimmed && stale.mark == nil && stale.text == "231.40")
+        #expect(Pins.look(widget, .failed("exit 1")).text == "Failed")
+        #expect(Pins.look(widget, .schemaError(["v"])).markColor == Status.error.color)
+        #expect(Pins.look(widget, .needsApproval(command: ["x"], changed: false)).mark == "lock.shield")
+        // Nothing to show yet: a short label, never the full title.
+        #expect(Pins.look(widget, nil).text == "Stock quo…")
+        #expect(Pins.look(widget, .output(Output())).text == "Stock quo…")
+        #expect(Pins.shortLabel("CPU") == "CPU")
     }
 
     @Test func arrowsMoveThroughTheDashboardGrid() {

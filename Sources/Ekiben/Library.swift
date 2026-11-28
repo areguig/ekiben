@@ -290,11 +290,12 @@ struct PinPreview: View {
     var body: some View {
         let look = Pins.look(widget, sample)
         HStack(spacing: 4) {
-            if let symbol = look.symbol {
-                Image(systemName: symbol).foregroundStyle(look.color.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary)).imageScale(.small)
+            Image(systemName: look.symbol).imageScale(.small).accessibilityHidden(true)
+            if let mark = look.mark {
+                Image(systemName: mark).foregroundStyle(look.markColor.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary)).imageScale(.small)
                     .accessibilityLabel(look.said ?? "")
             }
-            Text(look.text).monospacedDigit()
+            Text(look.text).monospacedDigit().foregroundStyle(look.dimmed ? .secondary : .primary)
         }
         .font(.callout)
         .padding(.horizontal, 8).padding(.vertical, 3)
