@@ -8,19 +8,21 @@ struct StatusDot: View {
 
     var body: some View {
         Circle().fill(status.color).frame(width: size, height: size)
-            .accessibilityLabel(Text(status.rawValue))
+            .accessibilityLabel(Text(status.name))
     }
 }
 
-/// Recent values as a line with a faint fill under it.
+/// Recent values as a line with a faint fill under it. Hovering shows the value under the pointer.
 struct Sparkline: View {
     let values: [Double]
     let color: Color
+    var unit: String?
+    @State private var hover: Int?
 
     var body: some View {
         GeometryReader { geometry in
             let points = Self.points(values, in: geometry.size)
-            ZStack {
+            ZStack(alignment: .topLeading) {
                 Path { path in
                     guard let first = points.first, let last = points.last else { return }
                     path.move(to: CGPoint(x: first.x, y: geometry.size.height))
@@ -28,16 +30,40 @@ struct Sparkline: View {
                     path.addLine(to: CGPoint(x: last.x, y: geometry.size.height))
                     path.closeSubpath()
                 }
-                .fill(color.opacity(0.12))
+                .fill(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                 Path { path in
                     guard let first = points.first else { return }
                     path.move(to: first)
                     points.dropFirst().forEach { path.addLine(to: $0) }
                 }
                 .stroke(color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                if let hover, points.indices.contains(hover) {
+                    let point = points[hover]
+                    Path { $0.move(to: CGPoint(x: point.x, y: 0)); $0.addLine(to: CGPoint(x: point.x, y: geometry.size.height)) }
+                        .stroke(.secondary.opacity(0.5), lineWidth: 1)
+                    Circle().fill(color).frame(width: 6, height: 6).position(point)
+                    Text(Self.format(values[hover], unit: unit))
+                        .font(.caption2.weight(.semibold)).monospacedDigit()
+                        .padding(.horizontal, 5).padding(.vertical, 2)
+                        .background(.regularMaterial, in: Capsule())
+                        .fixedSize()
+                        .position(x: min(max(point.x, 24), geometry.size.width - 24), y: -8)
+                }
+            }
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case let .active(location):
+                    let step = geometry.size.width / CGFloat(max(values.count - 1, 1))
+                    hover = min(max(Int((location.x / step).rounded()), 0), values.count - 1)
+                case .ended:
+                    hover = nil
+                }
             }
         }
-        .accessibilityHidden(true)
+        .accessibilityElement()
+        .accessibilityLabel("Trend")
+        .accessibilityValue(Text(Self.summary(values, unit: unit)))
     }
 
     static func points(_ values: [Double], in size: CGSize) -> [CGPoint] {
@@ -47,6 +73,17 @@ struct Sparkline: View {
         return values.enumerated().map { i, value in
             CGPoint(x: CGFloat(i) * step, y: 2 + (size.height - 4) * (1 - CGFloat((value - low) / span)))
         }
+    }
+
+    static func format(_ value: Double, unit: String?) -> String {
+        let text = value.formatted(.number.precision(.fractionLength(0...1)))
+        return unit.map { "\(text) \($0)" } ?? text
+    }
+
+    /// "from 38 to 42, low 38, high 44".
+    static func summary(_ values: [Double], unit: String?) -> String {
+        guard let first = values.first, let last = values.last, let low = values.min(), let high = values.max() else { return "" }
+        return "from \(format(first, unit: unit)) to \(format(last, unit: unit)), low \(format(low, unit: unit)), high \(format(high, unit: unit))"
     }
 }
 
@@ -63,7 +100,7 @@ struct ProgressBar: View {
             }
         }
         .frame(height: 5)
-        .accessibilityValue(Text("\(Int(value * 100)) percent"))
+        .accessibilityElement().accessibilityLabel("Progress").accessibilityValue(Text("\(Int(value * 100)) percent"))
     }
 }
 

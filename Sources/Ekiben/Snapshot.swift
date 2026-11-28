@@ -12,10 +12,16 @@ enum Snapshot {
         }
         try? await Task.sleep(for: .seconds(1))
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            await save(PanelView(model: model).background(.background), name: "panel-\(name)", appearance: appearance, to: folder)
-            for (page, section) in [("add", WindowSection.presets(nil)), ("agents", .agents), ("general", .general)] {
-                model.section = section
-                await save(MainWindow(model: model), name: "\(page)-\(name)", appearance: appearance, to: folder)
+            let nav = Windows.shared.nav
+            await save(PanelView(model: model).background(VisualEffect(material: .popover)), name: "panel-\(name)", appearance: appearance, to: folder)
+            await save(LibraryView(model: model, nav: nav).frame(width: 940, height: 620), name: "add-\(name)", appearance: appearance, to: folder)
+            for tab in SettingsTab.allCases {
+                nav.settingsTab = tab
+                await save(SettingsView(model: model, nav: nav), name: "\(tab.rawValue)-\(name)", appearance: appearance, to: folder)
+            }
+            if let widget = model.widgets.first {
+                nav.editing = widget.id
+                await save(EditView(model: model, nav: nav).frame(width: 520, height: 760), name: "edit-\(name)", appearance: appearance, to: folder)
             }
         }
         exit(0)

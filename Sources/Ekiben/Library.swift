@@ -9,6 +9,8 @@ struct LibraryView: View {
     @State private var search = ""
     @State private var selected: String?
 
+    private static let all = "\u{0}all"
+
     static var categories: [String] {
         Preset.all.map(\.category).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
@@ -24,11 +26,11 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $nav.libraryCategory) {
-                Label("All Widgets", systemImage: "square.grid.2x2").tag(String?.none)
+            List(selection: Binding(get: { nav.libraryCategory ?? Self.all }, set: { nav.libraryCategory = $0 == Self.all ? nil : $0 })) {
+                Label("All Widgets", systemImage: "square.grid.2x2").tag(Self.all)
                 Section("Categories") {
                     ForEach(Self.categories, id: \.self) { category in
-                        Label(category, systemImage: Self.icon(category)).tag(String?.some(category))
+                        Label(category, systemImage: Self.icon(category)).tag(category)
                     }
                 }
             }

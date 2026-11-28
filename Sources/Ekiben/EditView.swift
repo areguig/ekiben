@@ -109,7 +109,7 @@ struct WidgetEditor: View {
             .formStyle(.grouped)
             Divider()
             HStack {
-                Button("Remove Widget…", role: .destructive) {
+                Button("Remove Widget", role: .destructive) {
                     model.remove(original)
                     Windows.shared.close("edit")
                 }

@@ -53,7 +53,7 @@ struct GeneralPage: View {
             } header: {
                 Text("Keyboard")
             } footer: {
-                Text("Works from any app. In the panel, ↑ and ↓ move between cards, Return opens one, ⌘, opens Settings.").settingsFooter()
+                Text("Works from any app. In the panel: ⌘N adds a widget, ⌘R refreshes all, ⌘Z undoes, ⌘, opens Settings, Esc closes.").settingsFooter()
             }
 
             Section {

@@ -1,31 +1,60 @@
 import EkibenCore
 import SwiftUI
 
+extension Widget {
+    /// Its own icon, or one that says what kind of source it is.
+    var symbol: String {
+        if let icon, !icon.isEmpty { return icon }
+        return switch source {
+        case .command: "chevron.left.forwardslash.chevron.right"
+        case .http: "network"
+        case .push: "arrow.down.circle"
+        case .system: "gauge.with.dots.needle.50percent"
+        case .openai: "brain.head.profile"
+        }
+    }
+
+    var isPaused: Bool { paused == true }
+    var isPinned: Bool { pinned == true }
+}
+
 /// One widget: its header, then whatever its sample is (output, approval, errors), then its buttons.
+/// `interactive` is false in previews: no menus, no buttons.
 struct WidgetCard: View {
     let model: AppModel
     let widget: Widget
     let sample: Sample?
+    var interactive = true
+    var compact = false
+    var highlighted = false
+    @State private var hovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: compact ? 6 : 12) {
             header
-            content
+            if !compact || needsUser { content }
             if let note = model.notes[widget.id] {
                 Text(note).font(.caption).foregroundStyle(.secondary)
             }
-            footer
+            if interactive { footer }
         }
-        .card()
-        .contextMenu {
-            Button(widget.pinned == true ? "Unpin from Menu Bar" : "Pin to Menu Bar") { model.togglePin(widget) }
-            Button("Show Widget File") { model.reveal(widget) }
-            Divider()
-            Button("Remove Widget", role: .destructive) { model.remove(widget) }
-        }
+        .card(highlighted: highlighted)
+        .opacity(widget.isPaused ? 0.65 : 1)
+        .onHover { hovering = $0 }
+        .contextMenu { if interactive { CardMenu(model: model, widget: widget) } }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(widget.title)
     }
 
     private var output: Output? { sample?.output }
+
+    /// Approval and errors show even in compact mode: they need the user.
+    private var needsUser: Bool {
+        switch sample {
+        case .needsApproval?, .schemaError?, .failed?: true
+        default: false
+        }
+    }
 
     private var actions: [Action] {
         let status = output?.status
@@ -37,34 +66,52 @@ struct WidgetCard: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Image(systemName: output?.icon ?? widget.icon ?? "square.grid.2x2")
+            Image(systemName: output?.icon ?? widget.symbol)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(widget.tint)
                 .frame(width: 18)
+                .accessibilityHidden(true)
             Text(output?.title ?? widget.title).font(.headline).lineLimit(1)
             if output?.state == nil, let status = output?.status, status != .ok { StatusDot(status: status) }
             Spacer(minLength: 4)
-            if case .push = widget.source, let updated = model.state.updated[widget.id] {
-                Text("pushed \(updated, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))")
-                    .font(.caption).foregroundStyle(.secondary)
+            if compact, let output, !needsUser { CompactValue(output: output) }
+            Freshness(model: model, widget: widget)
+            if interactive {
+                if model.state.refreshing.contains(widget.id) {
+                    ProgressView().controlSize(.mini).frame(width: 26, height: 26)
+                } else if hovering {
+                    IconButton(title: widget.isPinned ? "Unpin from the menu bar" : "Pin to the menu bar",
+                               symbol: widget.isPinned ? "pin.fill" : "pin") { model.togglePin(widget) }
+                    Menu { CardMenu(model: model, widget: widget) } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                            .frame(width: 26, height: 26).contentShape(Rectangle())
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("More")
+                    .accessibilityLabel("More for \(widget.title)")
+                } else if widget.isPinned {
+                    Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(widget.tint)
+                        .frame(width: 26, height: 26).help("Pinned to the menu bar").accessibilityLabel("Pinned")
+                }
             }
-            Button { model.togglePin(widget) } label: {
-                Image(systemName: widget.pinned == true ? "pin.fill" : "pin")
-                    .foregroundStyle(widget.pinned == true ? AnyShapeStyle(widget.tint) : AnyShapeStyle(.tertiary))
-            }
-            .buttonStyle(IconButtonStyle())
-            .help(widget.pinned == true ? "Unpin from the menu bar" : "Pin to the menu bar")
         }
     }
 
     @ViewBuilder private var content: some View {
         switch sample {
         case nil:
-            Text("Loading…").font(.callout).foregroundStyle(.secondary)
+            Text(widget.isPaused ? "Paused" : "Loading…").font(.callout).foregroundStyle(.secondary)
         case let .output(out):
             OutputView(output: out, tint: widget.tint)
         case let .needsApproval(command, changed):
-            ApprovalView(widget: widget, command: command, changed: changed, model: model)
+            if interactive {
+                ApprovalView(widget: widget, command: command, changed: changed, model: model)
+            } else {
+                Label("Needs your approval to run", systemImage: "lock.shield").font(.callout).foregroundStyle(.orange)
+            }
         case let .schemaError(problems):
             ProblemView(title: "The output doesn't match schema v1", lines: problems, symbol: "exclamationmark.triangle.fill", color: .red)
         case let .failed(problem):
@@ -80,17 +127,112 @@ struct WidgetCard: View {
                           allow: { model.allowAndRun(confirming.action, on: widget) },
                           cancel: { model.confirming = nil })
         } else if case let .schemaError(problems)? = sample {
-            Button("Ask Agent to Fix") {
-                model.ask("The Ekiben widget \"\(widget.id)\" prints invalid output: \(problems.joined(separator: "; ")). Fix it.")
+            HStack {
+                Button("Edit…") { Windows.shared.show(.edit(widget.id)) }
+                Button("Ask Agent to Fix") {
+                    model.ask("The Ekiben widget \"\(widget.id)\" prints invalid output: \(problems.joined(separator: "; ")). Fix it.")
+                }
+                .systemButton()
             }
-            .buttonStyle(QuietButtonStyle(fill: true))
-        } else if !actions.isEmpty {
+            .controlSize(.small)
+        } else if case .failed? = sample {
+            HStack {
+                Button("Try Again") { model.refresh(widget) }
+                Button("Edit…") { Windows.shared.show(.edit(widget.id)) }
+            }
+            .controlSize(.small)
+        } else if !actions.isEmpty, !compact {
             HStack(spacing: 8) {
                 ForEach(actions) { action in
-                    Button(action.label) { model.tap(action, on: widget) }.buttonStyle(QuietButtonStyle(fill: true))
+                    Button(action.label) { model.tap(action, on: widget) }.frame(maxWidth: .infinity)
                 }
             }
+            .controlSize(.small)
         }
+    }
+}
+
+/// Everything you can do with a card: the same list in its "…" menu and its context menu.
+struct CardMenu: View {
+    let model: AppModel
+    let widget: Widget
+
+    var body: some View {
+        Button("Refresh Now", systemImage: "arrow.clockwise") { model.refresh(widget) }
+        if case .push = widget.source {} else {
+            Button(widget.isPaused ? "Resume Updates" : "Pause Updates", systemImage: widget.isPaused ? "play" : "pause") {
+                model.togglePause(widget)
+            }
+        }
+        Button(widget.isPinned ? "Unpin from Menu Bar" : "Pin to Menu Bar", systemImage: widget.isPinned ? "pin.slash" : "pin") {
+            model.togglePin(widget)
+        }
+        Divider()
+        Button("Edit…", systemImage: "pencil") { Windows.shared.show(.edit(widget.id)) }
+        Button("Duplicate", systemImage: "plus.square.on.square") { _ = model.duplicate(widget) }
+        Button("Move Up", systemImage: "arrow.up") { model.move(widget, by: -1) }
+            .disabled(model.widgets.first?.id == widget.id)
+        Button("Move Down", systemImage: "arrow.down") { model.move(widget, by: 1) }
+            .disabled(model.widgets.last?.id == widget.id)
+        Button("Show File in Finder", systemImage: "folder") { model.reveal(widget) }
+        Divider()
+        Button("Remove", systemImage: "trash", role: .destructive) { model.remove(widget) }
+    }
+}
+
+/// How old the card's data is, when that matters: paused, pushed, or stale.
+struct Freshness: View {
+    let model: AppModel
+    let widget: Widget
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 5)) { context in
+            let last = model.state.lastSuccess[widget.id]
+            if widget.isPaused {
+                badge("Paused", symbol: "pause.fill", style: AnyShapeStyle(.secondary))
+            } else if model.state.isStale(widget.id, at: context.date), let last {
+                badge(Self.age(last, now: context.date), symbol: "clock.badge.exclamationmark", style: AnyShapeStyle(Color.orange))
+                    .help("No fresh data since \(last.formatted(date: .omitted, time: .shortened))")
+            } else if case .push = widget.source, let last {
+                Text(Self.age(last, now: context.date)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    .help("Last pushed at \(last.formatted(date: .omitted, time: .standard))")
+            }
+        }
+    }
+
+    private func badge(_ text: String, symbol: String, style: AnyShapeStyle) -> some View {
+        Label(text, systemImage: symbol).labelStyle(.titleAndIcon).font(.caption).foregroundStyle(style).monospacedDigit()
+    }
+
+    /// "now", "40 s ago", "3 min ago", "2 h ago".
+    static func age(_ date: Date, now: Date) -> String {
+        let seconds = max(0, now.timeIntervalSince(date))
+        if seconds < 5 { return "now" }
+        if seconds < 60 { return "\(Int(seconds)) s ago" }
+        if seconds < 3600 { return "\(Int(seconds / 60)) min ago" }
+        if seconds < 86400 { return "\(Int(seconds / 3600)) h ago" }
+        return "\(Int(seconds / 86400)) d ago"
+    }
+}
+
+/// The one-line summary of an output in compact mode: its pin text, state or value.
+struct CompactValue: View {
+    let output: Output
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if let status = output.status, output.state != nil { StatusDot(status: status, size: 6) }
+            Text(text).font(.callout.weight(.medium)).monospacedDigit().lineLimit(1)
+                .foregroundStyle(OutputView.style(output.status, neutral: .primary))
+        }
+    }
+
+    private var text: String {
+        if let pin = output.pinText { return pin }
+        if let value = output.value { return [value, output.unit].compactMap { $0 }.joined(separator: " ") }
+        if let state = output.state { return state }
+        if let progress = output.progress { return "\(Int((progress * 100).rounded()))%" }
+        return ""
     }
 }
 
@@ -112,15 +254,17 @@ struct OutputView: View {
                         }
                         if let value = output.value {
                             HStack(alignment: .lastTextBaseline, spacing: 4) {
-                                Text(value).font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
+                                Text(value).font(.system(.title, design: .rounded, weight: .bold)).monospacedDigit()
+                                    .contentTransition(.numericText())
                                 if let unit = output.unit { Text(unit).font(.callout.weight(.medium)).foregroundStyle(.secondary) }
                             }
+                            .accessibilityElement(children: .combine)
                         }
                     }
                     if let spark = output.spark, spark.count > 1 {
                         Spacer(minLength: 0)
-                        Sparkline(values: spark, color: tint)
-                            .frame(maxWidth: output.value == nil && output.state == nil ? .infinity : 150)
+                        Sparkline(values: spark, color: tint, unit: output.unit)
+                            .frame(maxWidth: output.value == nil && output.state == nil ? .infinity : 160)
                             .frame(height: 40)
                     }
                 }
@@ -138,6 +282,7 @@ struct OutputView: View {
                     .font(.caption)
                     ProgressBar(value: progress, color: tint)
                 }
+                .accessibilityElement(children: .combine)
             }
             if let tiles = output.tiles, !tiles.isEmpty {
                 HStack(spacing: 8) {
@@ -152,11 +297,16 @@ struct OutputView: View {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         GridRow {
                             Text(row.label).foregroundStyle(.secondary)
-                            Text(row.value)
-                                .foregroundStyle(row.status.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.primary))
-                                .monospacedDigit()
-                                .frame(maxWidth: .infinity, alignment: .trailing)
+                            HStack(spacing: 4) {
+                                if let status = row.status, status == .warn || status == .error {
+                                    Image(systemName: status.symbol).imageScale(.small).accessibilityLabel(status.name)
+                                }
+                                Text(row.value).monospacedDigit()
+                            }
+                            .foregroundStyle(row.status.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.primary))
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                         }
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 .font(.caption)
@@ -165,8 +315,8 @@ struct OutputView: View {
     }
 
     /// Neutral and muted states read as secondary text; the others take their status colour.
-    static func style(_ status: Status?) -> AnyShapeStyle {
-        guard let status, status != .muted else { return AnyShapeStyle(.secondary) }
+    static func style(_ status: Status?, neutral: some ShapeStyle = .secondary) -> AnyShapeStyle {
+        guard let status, status != .muted else { return AnyShapeStyle(neutral) }
         return AnyShapeStyle(status.color)
     }
 }
@@ -185,6 +335,7 @@ struct Tile: View {
         .padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -202,10 +353,11 @@ struct ApprovalView: View {
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(.orange)
                     .frame(width: 30, height: 30)
                     .background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(changed ? "This script changed since you approved it" : "This widget runs a script")
                         .font(.callout.weight(.semibold))
-                    Text("Every \(Output.format(widget.interval)) s, as you. Approve once; any change asks again.")
+                    Text("Every \(RefreshPicker.text(widget.interval)), as you. Approve once; any change asks again.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -217,11 +369,12 @@ struct ApprovalView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             HStack(spacing: 8) {
-                Button("View Script") { model.reveal(command: command) }.buttonStyle(QuietButtonStyle())
+                Button("View Script") { model.reveal(command: command) }
                 Spacer()
-                Button("Remove") { model.remove(widget) }.buttonStyle(QuietButtonStyle())
-                Button("Approve") { model.approve(widget) }.buttonStyle(QuietButtonStyle(prominent: true))
+                Button("Remove", role: .destructive) { model.remove(widget) }
+                Button("Approve") { model.approve(widget) }.systemButton(prominent: true)
             }
+            .controlSize(.small)
         }
     }
 }
@@ -239,9 +392,10 @@ struct ActionConfirm: View {
                 .textSelection(.enabled)
             HStack(spacing: 8) {
                 Spacer()
-                Button("Cancel", action: cancel).buttonStyle(QuietButtonStyle())
-                Button("Allow and Run", action: allow).buttonStyle(QuietButtonStyle(prominent: true))
+                Button("Cancel", action: cancel)
+                Button("Allow and Run", action: allow).systemButton(prominent: true)
             }
+            .controlSize(.small)
         }
     }
 }

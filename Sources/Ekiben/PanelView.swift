@@ -2,158 +2,335 @@ import AppKit
 import EkibenCore
 import SwiftUI
 
-/// What the menu bar icon opens: every widget's card, and two ways to change them (presets, or ask an agent).
+/// What the menu bar item opens: every widget's card, then the ask box.
 struct PanelView: View {
     let model: AppModel
-    @Environment(\.openWindow) private var openWindow
+    @AppStorage("compactCards") private var compact = false
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
-            if model.widgets.isEmpty && model.state.broken.isEmpty {
-                EmptyPanel { show(.presets(nil)) }
-            } else {
-                ScrollView {
-                    VStack(spacing: 10) {
-                        ForEach(model.widgets) { widget in
-                            WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id))
-                        }
-                        ForEach(model.state.broken, id: \.file) { broken in
-                            ProblemView(title: "\(broken.file) can't be read", lines: [broken.problem],
-                                        symbol: "doc.badge.ellipsis", color: .red).card()
-                        }
-                    }
-                }
-                .scrollIndicators(.never)
-                .frame(maxHeight: 600)
-                .fixedSize(horizontal: false, vertical: true)
+            if let label = model.undoLabel { UndoBanner(label: label) { model.undo() } }
+            if let problem = model.problem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
             }
-            AskBox(model: model)
+            if model.widgets.isEmpty && model.state.broken.isEmpty {
+                EmptyPanel(model: model)
+            } else {
+                cards
+            }
+            AskBox(model: model, prompt: "Ask \(model.settings.currentAgent.name) to add or change a widget", compact: true)
         }
         .padding(14)
         .frame(width: Metrics.panelWidth)
+        .animation(.snappy(duration: 0.25), value: model.widgets.map(\.id))
+        .background {
+            // Keyboard shortcuts while the panel is key.
+            Group {
+                Button("Settings") { Windows.shared.show(.settings(nil)) }.keyboardShortcut(",")
+                Button("Add Widget") { Windows.shared.show(.library(nil)) }.keyboardShortcut("n")
+                Button("Refresh All") { model.widgets.forEach(model.refresh) }.keyboardShortcut("r")
+                Button("Undo") { model.undo() }.keyboardShortcut("z").disabled(model.undoLabel == nil)
+                Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")
+            }
+            .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Text("Ekiben").font(.system(size: 15, weight: .bold))
             if !model.widgets.isEmpty {
-                Text("\(model.widgets.count) widget\(model.widgets.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+                Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Button { show(.presets(nil)) } label: { Image(systemName: "plus") }
-                .buttonStyle(IconButtonStyle(filled: true)).help("Add a widget")
-            Button { show(.agents) } label: { Image(systemName: "gearshape") }
-                .buttonStyle(IconButtonStyle(filled: true)).help("Settings")
+            IconButton(title: "Add a widget (⌘N)", symbol: "plus") { Windows.shared.show(.library(nil)) }
+            Menu {
+                Toggle("Compact Cards", isOn: $compact)
+                Button("Refresh All") { model.widgets.forEach(model.refresh) }
+                Divider()
+                Button("Open Widgets Folder") { model.openFolder() }
+                Button("Settings…") { Windows.shared.show(.settings(nil)) }
+                Divider()
+                Button("Quit Ekiben") { NSApp.terminate(nil) }
+            } label: {
+                Image(systemName: "ellipsis.circle").font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26).contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More")
+            .accessibilityLabel("More")
         }
     }
 
-    private func show(_ section: WindowSection) {
-        model.section = section
-        openWindow(id: "main")
-        WindowFront.bring("main")
+    /// "4 widgets · 1 needs you".
+    private var summary: String {
+        let count = model.widgets.count
+        let attention = model.widgets.filter { widget in
+            switch model.state.sample(widget.id) {
+            case .needsApproval?, .schemaError?, .failed?: true
+            case let .output(out)?: out.status == .error
+            default: false
+            }
+        }.count
+        let base = "\(count) widget\(count == 1 ? "" : "s")"
+        return attention > 0 ? "\(base) · \(attention) need\(attention == 1 ? "s" : "") you" : base
+    }
+
+    private var cards: some View {
+        ScrollView {
+            VStack(spacing: compact ? 6 : 10) {
+                ForEach(model.widgets) { widget in
+                    WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id), compact: compact,
+                               highlighted: model.asker.touched.contains(widget.id))
+                        .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                }
+                ForEach(model.state.broken, id: \.file) { broken in
+                    VStack(alignment: .leading, spacing: 8) {
+                        ProblemView(title: "\(broken.file) can't be read", lines: [broken.problem],
+                                    symbol: "doc.badge.ellipsis", color: .red)
+                        Button("Ask Agent to Fix") {
+                            model.ask("The Ekiben widget file \(broken.file) can't be read: \(broken.problem). Fix it.")
+                        }
+                        .controlSize(.small)
+                    }
+                    .card()
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        }
+        .scrollIndicators(.automatic)
+        .frame(height: min(contentHeight, Metrics.panelMaxHeight))
+        .mask {
+            // Fades the bottom edge when there is more to scroll, so the overflow is visible.
+            VStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .black.opacity(contentHeight > Metrics.panelMaxHeight ? 0 : 1)],
+                               startPoint: .top, endPoint: .bottom).frame(height: 24)
+            }
+        }
     }
 }
 
-/// "Change this panel": one line to an agent, its answer, and whether agents are connected.
-struct AskBox: View {
-    let model: AppModel
-    @State private var request = ""
+/// "Removed CPU · Undo", for a few seconds after a change you might regret.
+struct UndoBanner: View {
+    let label: String
+    let undo: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Change this panel").font(.caption).foregroundStyle(.secondary).padding(.leading, 2)
-            HStack(spacing: 8) {
-                TextField("Add my GitLab MRs with CI status", text: $request)
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.uturn.backward.circle.fill").foregroundStyle(.secondary)
+            Text(label).font(.callout).lineLimit(1)
+            Spacer()
+            Button("Undo", action: undo).controlSize(.small).systemButton()
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
+/// "Ask": one request to the agent, its progress, its full answer, what it changed and a way back.
+struct AskBox: View {
+    let model: AppModel
+    let prompt: String
+    /// The panel's version: smaller, with the connection line under it.
+    let compact: Bool
+    @State private var request = ""
+    @State private var recall: Int?
+    @FocusState private var focused: Bool
+
+    private var asker: Asker { model.asker }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField(prompt, text: $request, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .padding(.horizontal, 10)
-                    .frame(height: 32)
-                    .background(.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.separator))
+                    .lineLimit(1...4)
+                    .focused($focused)
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .background(.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(focused ? AnyShapeStyle(Color.accentColor.opacity(0.7)) : AnyShapeStyle(.separator)))
                     .onSubmit(send)
-                    .disabled(model.asker.busy)
-                Button(action: send) {
-                    Image(systemName: model.asker.busy ? "ellipsis" : "arrow.up")
-                        .font(.system(size: 13, weight: .bold))
-                        .frame(width: 32, height: 32)
-                        .foregroundStyle(.white)
-                        .background(Color.accentColor.opacity(request.isEmpty || model.asker.busy ? 0.4 : 1),
-                                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .onKeyPress(.upArrow) { step(1) }
+                    .onKeyPress(.downArrow) { step(-1) }
+                    .disabled(asker.busy)
+                    .accessibilityLabel("Ask \(model.settings.currentAgent.name)")
+                if asker.busy {
+                    Button(action: asker.cancel) {
+                        Image(systemName: "stop.fill").font(.system(size: 11, weight: .bold)).frame(width: 34, height: 34)
+                    }
+                    .buttonStyle(.plain)
+                    .background(.fill.secondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .help("Stop")
+                    .accessibilityLabel("Stop the agent")
+                } else {
+                    Button(action: send) {
+                        Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(Color.accentColor.opacity(canSend ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canSend)
+                    .help("Send to \(model.settings.currentAgent.name) (Return)")
+                    .accessibilityLabel("Send")
                 }
-                .buttonStyle(.plain)
-                .disabled(request.isEmpty || model.asker.busy)
-                .help("Send to \(model.settings.currentAgent.name)")
             }
             answer
-            HStack(spacing: 6) {
-                StatusDot(status: model.serverProblem != nil ? .error : (model.connected.isEmpty ? .muted : .ok), size: 6)
-                Text(model.mcpStatus).font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(.leading, 2)
+            if compact { ConnectionLine(model: model) }
         }
-        .padding(.top, 2)
     }
 
+    private var canSend: Bool { !request.trimmingCharacters(in: .whitespaces).isEmpty && model.agentAvailable != false }
+
     @ViewBuilder private var answer: some View {
-        switch model.asker.phase {
+        switch asker.phase {
         case .idle:
             EmptyView()
         case let .asking(agent):
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text("\(agent) is on it…").font(.caption).foregroundStyle(.secondary)
+                Text("\(agent) is working on it… You can close the panel.").font(.caption).foregroundStyle(.secondary)
             }
-        case let .answered(text), let .failed(text):
-            HStack(alignment: .top, spacing: 6) {
-                Text(text).font(.caption)
-                    .foregroundStyle(model.asker.phase == .answered(text) ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.orange))
-                    .textSelection(.enabled)
-                Spacer(minLength: 0)
-                Button { model.asker.dismiss() } label: { Image(systemName: "xmark") }
-                    .buttonStyle(IconButtonStyle()).controlSize(.small).help("Dismiss")
-            }
-            .padding(8)
-            .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        case let .answered(text):
+            AnswerView(model: model, text: text, symbol: "checkmark.circle.fill", color: .green)
+        case let .failed(text):
+            AnswerView(model: model, text: text, symbol: "exclamationmark.triangle.fill", color: .orange)
+        case .cancelled:
+            AnswerView(model: model, text: "Stopped.", symbol: "stop.circle.fill", color: .secondary)
         }
     }
 
     private func send() {
+        guard canSend else { return }
         model.ask(request)
         request = ""
+        recall = nil
+    }
+
+    /// ↑ and ↓ walk back through earlier requests.
+    private func step(_ by: Int) -> KeyPress.Result {
+        let history = asker.history
+        guard !history.isEmpty, by > 0 || recall != nil else { return .ignored }
+        let next = (recall ?? -1) + by
+        if next < 0 { recall = nil; request = ""; return .handled }
+        guard next < history.count else { return .handled }
+        recall = next
+        request = history[next].request
+        return .handled
     }
 }
 
-/// First run: what Ekiben is, in two lines, and where to start.
-struct EmptyPanel: View {
-    let add: () -> Void
+/// The agent's answer, in full and selectable, with what changed and Undo.
+struct AnswerView: View {
+    let model: AppModel
+    let text: String
+    let symbol: String
+    let color: Color
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "takeoutbag.and.cup.and.straw")
-                .font(.system(size: 30, weight: .light))
-                .foregroundStyle(.secondary)
-            VStack(spacing: 4) {
-                Text("Your menu bar, packed your way").font(.headline)
-                Text("Add a ready-made widget, or describe one below and your agent builds it.")
-                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: symbol).foregroundStyle(color).font(.caption).padding(.top, 1)
+                ScrollView {
+                    Text(text).font(.caption).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 120)
+                .fixedSize(horizontal: false, vertical: true)
+                IconButton(title: "Dismiss", symbol: "xmark") { model.asker.dismiss() }
             }
-            Button("Add a Widget", action: add).buttonStyle(QuietButtonStyle(prominent: true))
+            if let summary = model.asker.changeSummary {
+                HStack(spacing: 8) {
+                    Image(systemName: "square.and.pencil").font(.caption).foregroundStyle(.secondary)
+                    Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Spacer(minLength: 0)
+                    if model.asker.canUndo {
+                        Button("Undo Changes") { model.asker.undoChanges() }.controlSize(.small)
+                    }
+                }
+            }
+            if let problem = model.asker.undoProblem {
+                Text(problem).font(.caption).foregroundStyle(.orange)
+            }
         }
-        .padding(.vertical, 18)
-        .frame(maxWidth: .infinity)
-        .card()
+        .padding(8)
+        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 }
 
-/// Ekiben has no Dock icon, so macOS opens its windows behind the active app: activate and raise them.
-@MainActor
-enum WindowFront {
-    static func bring(_ id: String) {
-        NSApp.activate(ignoringOtherApps: true)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            for window in NSApp.windows where window.identifier?.rawValue.hasPrefix(id) == true {
-                window.makeKeyAndOrderFront(nil)
-                window.orderFrontRegardless()
+/// One plain line under the ask box: who will answer, who is connected, and a fix when something is off.
+struct ConnectionLine: View {
+    let model: AppModel
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).foregroundStyle(color).font(.caption2)
+            Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: 0)
+            if needsSetup {
+                Button("Set Up…") { Windows.shared.show(.settings(.agents)) }
+                    .buttonStyle(.link).font(.caption)
+            }
+        }
+        .padding(.leading, 2)
+        .task { if model.agentAvailable == nil { await model.checkAgent() } }
+    }
+
+    private var agent: String { model.settings.currentAgent.name }
+    private var needsSetup: Bool { model.serverProblem != nil || model.agentAvailable == false }
+
+    private var symbol: String { needsSetup ? "exclamationmark.triangle.fill" : "checkmark.circle.fill" }
+    private var color: Color { needsSetup ? .orange : .green }
+
+    private var text: String {
+        if model.serverProblem != nil { return "Agents can't reach Ekiben: port \(model.port) is busy" }
+        if model.agentAvailable == false { return "\(agent) isn't installed" }
+        if model.connected.isEmpty { return "\(agent) answers here" }
+        return "\(agent) answers here · \(ListFormatter.localizedString(byJoining: model.connected)) connected"
+    }
+}
+
+/// First run: what Ekiben is and the two ways to fill it.
+struct EmptyPanel: View {
+    let model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Image(systemName: "takeoutbag.and.cup.and.straw")
+                    .font(.system(size: 26, weight: .light))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Your menu bar, packed your way").font(.headline)
+                    Text("Cards for your jobs, models and machines.").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            step(1, "Add a ready-made widget", detail: "CPU, a local model, a JSON URL, a script…") {
+                Button("Add a Widget") { Windows.shared.show(.library(nil)) }.systemButton(prominent: true)
+            }
+            step(2, "Or let your agent build one", detail: "Describe it below, or connect Claude Code, Codex or any MCP client.") {
+                Button("Connect an Agent…") { Windows.shared.show(.settings(.agents)) }.systemButton()
+            }
+        }
+        .padding(.vertical, 6)
+        .card()
+    }
+
+    private func step(_ number: Int, _ title: String, detail: String, @ViewBuilder action: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text("\(number)").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                .frame(width: 20, height: 20).background(.fill.tertiary, in: Circle())
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.callout.weight(.semibold))
+                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                action().controlSize(.small)
             }
         }
     }

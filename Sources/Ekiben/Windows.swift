@@ -64,7 +64,8 @@ final class Windows: NSObject, NSWindowDelegate {
         let controller = NSHostingController(rootView: view)
         let window = NSWindow(contentViewController: controller)
         window.title = title
-        window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView] + (resizable ? [.resizable] : [])
+        window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+        if resizable { window.styleMask.insert(.resizable) }
         window.setContentSize(size)
         if resizable { window.contentMinSize = NSSize(width: size.width * 0.8, height: size.height * 0.8) }
         window.isReleasedWhenClosed = false
