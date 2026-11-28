@@ -65,6 +65,9 @@ struct WidgetsPage: View {
     @Bindable var nav: Navigation
 
     @Bindable private var groups = GroupPrefs.shared
+    /// The card with keyboard focus: Tab reaches the cards, arrows move between them, Return or Space selects.
+    @FocusState private var focusedCard: String?
+    @State private var gridWidth: CGFloat = 0
 
     private func tile(_ widget: Widget) -> some View {
         WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id), highlighted: widget.id == nav.selectedWidget)
@@ -75,9 +78,35 @@ struct WidgetsPage: View {
                         .help("Unsaved changes")
                 }
             }
-            .onTapGesture { nav.selectedWidget = widget.id }
+            .focusable()
+            .focused($focusedCard, equals: widget.id)
+            .onKeyPress(keys: [.return, .space]) { _ in
+                nav.selectedWidget = widget.id
+                return .handled
+            }
+            .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+                guard let step = CardGrid.Step(press.key) else { return .ignored }
+                guard let next = CardGrid.move(from: widget.id, step, in: visibleSections, columns: columns) else { return .ignored }
+                focusedCard = next
+                return .handled
+            }
+            .onTapGesture {
+                nav.selectedWidget = widget.id
+                focusedCard = widget.id
+            }
+            .accessibilityAddTraits(widget.id == nav.selectedWidget ? .isSelected : [])
             .accessibilityAction(named: "Select") { nav.selectedWidget = widget.id }
     }
+
+    /// The ids of the cards on screen, by group, in the order they are drawn.
+    private var visibleSections: [[String]] {
+        WidgetSection.make(model.widgets)
+            .filter { section in section.name.map { !groups.collapsed.contains($0) } ?? true }
+            .map { $0.widgets.map(\.id) }
+    }
+
+    /// Columns of the adaptive grid below at its current width.
+    private var columns: Int { CardGrid.columns(width: gridWidth) }
 
     private var selected: Widget? { model.widgets.first { $0.id == nav.selectedWidget } }
 
@@ -101,7 +130,7 @@ struct WidgetsPage: View {
                                 }
                             }
                             if section.name.map({ !groups.collapsed.contains($0) }) ?? true {
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300, maximum: 440), spacing: 14, alignment: .top)],
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: CardGrid.minimum, maximum: 440), spacing: CardGrid.spacing, alignment: .top)],
                                           alignment: .leading, spacing: 14) {
                                     ForEach(section.widgets) { widget in tile(widget) }
                                 }
@@ -109,6 +138,7 @@ struct WidgetsPage: View {
                         }
                     }
                     .padding(20)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width - 40 } action: { gridWidth = $0 }
                 }
             }
         }
@@ -134,6 +164,56 @@ struct WidgetsPage: View {
                 }
                 .inspectorColumnWidth(min: 400, ideal: 460, max: 600)
             }
+        }
+    }
+}
+
+/// Arrow-key movement over the dashboard's grids: one grid per group, filled row by row.
+enum CardGrid {
+    static let minimum: CGFloat = 300
+    static let spacing: CGFloat = 14
+
+    enum Step {
+        case left, right, up, down
+
+        init?(_ key: KeyEquivalent) {
+            switch key {
+            case .leftArrow: self = .left
+            case .rightArrow: self = .right
+            case .upArrow: self = .up
+            case .downArrow: self = .down
+            default: return nil
+            }
+        }
+    }
+
+    /// How many columns `GridItem.adaptive(minimum:)` fits in `width`.
+    static func columns(width: CGFloat) -> Int { max(1, Int((width + spacing) / (minimum + spacing))) }
+
+    /// The card an arrow leads to, or nil at the edge. Left and right run through every card in order; up and down
+    /// keep the column within a group and step to the nearest card of the group above or below.
+    static func move(from id: String, _ step: Step, in sections: [[String]], columns: Int) -> String? {
+        guard let s = sections.firstIndex(where: { $0.contains(id) }), let i = sections[s].firstIndex(of: id) else { return nil }
+        let all = sections.flatMap { $0 }
+        let columns = max(1, columns)
+        switch step {
+        case .left, .right:
+            guard let at = all.firstIndex(of: id) else { return nil }
+            let to = at + (step == .left ? -1 : 1)
+            return all.indices.contains(to) ? all[to] : nil
+        case .up:
+            if i >= columns { return sections[s][i - columns] }
+            guard s > 0 else { return nil }
+            let above = sections[s - 1]
+            let lastRow = (above.count - 1) / columns * columns
+            return above[min(lastRow + i % columns, above.count - 1)]
+        case .down:
+            if i + columns < sections[s].count { return sections[s][i + columns] }
+            // A shorter last row: drop to its last card rather than skip the group's tail.
+            if i / columns < (sections[s].count - 1) / columns { return sections[s].last }
+            guard s + 1 < sections.count else { return nil }
+            let below = sections[s + 1]
+            return below[min(i % columns, below.count - 1)]
         }
     }
 }
