@@ -13,8 +13,6 @@ final class AppModel {
     /// A short note per card after an action ("Stop failed …").
     private(set) var notes: [String: String] = [:]
     private(set) var serverProblem: String?
-    /// Where the Ekiben window opens.
-    var section: WindowSection = .presets(nil)
     /// Agents that used MCP in the last few minutes.
     private(set) var connected: [String] = []
 

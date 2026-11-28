@@ -193,8 +193,6 @@ struct AskBox: View {
         switch asker.phase {
         case .idle:
             EmptyView()
-        case .cancelled:
-            Text("Cancelled").font(.caption).foregroundStyle(.secondary)
         case let .asking(agent):
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
