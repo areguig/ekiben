@@ -8,11 +8,13 @@ struct PanelView: View {
     @AppStorage("compactCards") private var compact = false
     @State private var contentHeight: CGFloat = 0
     @State private var dropTarget: String?
+    /// The undo banner shows for a few seconds after each change; ⌘Z keeps working after it hides.
+    @State private var bannerShown: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
-            if let label = model.undoLabel { UndoBanner(label: label) { model.undo() } }
+            if let label = model.undoLabel, bannerShown == label { UndoBanner(label: label) { model.undo() } }
             if let problem = model.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
             }
@@ -26,6 +28,12 @@ struct PanelView: View {
         .padding(14)
         .frame(width: Metrics.panelWidth)
         .animation(.snappy(duration: 0.25), value: model.widgets.map(\.id))
+        .animation(.snappy(duration: 0.25), value: bannerShown)
+        .task(id: model.undoLabel) {
+            bannerShown = model.undoLabel
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { bannerShown = nil }
+        }
         .background {
             // Keyboard shortcuts while the panel is key.
             Group {
