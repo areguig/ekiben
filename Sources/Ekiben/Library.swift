@@ -10,7 +10,8 @@ struct LibraryView: View {
     @State private var selected: String?
 
     static func categories(_ presets: [Preset]) -> [String] {
-        presets.map(\.category).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        // Alphabetical, so categories from new templates land where you'd look for them.
+        Set(presets.map(\.category)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
     private var presets: [Preset] {
@@ -42,6 +43,7 @@ struct LibraryView: View {
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.background)
+        .navigationTitle(nav.libraryCategory ?? "Add Widget")
         .searchable(text: $search, placement: .toolbar, prompt: "Search widgets")
         .inspector(isPresented: .constant(current != nil)) {
             if let preset = current {
