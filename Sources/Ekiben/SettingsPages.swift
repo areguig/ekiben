@@ -67,11 +67,10 @@ struct GeneralPage: View {
 
             Section {
                 LabeledContent("Folder") {
-                    Text(model.engine.paths.root.path(percentEncoded: false)).monospaced().textSelection(.enabled).lineLimit(1).truncationMode(.middle)
-                }
-                HStack {
-                    Spacer()
-                    Button("Open in Finder") { model.openFolder() }
+                    HStack {
+                        Text(model.engine.paths.root.path(percentEncoded: false)).monospaced().textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                        Button("Open in Finder") { model.openFolder() }
+                    }
                 }
             } header: {
                 Text("Files")
