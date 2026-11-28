@@ -16,6 +16,8 @@ fail() { print -u2 "✘ $*"; exit 1; }
 ok() { print "✔ $*"; }
 
 swift build --package-path "$repo" --product Ekiben >/dev/null
+swift build --package-path "$repo" --product ekiben-cli >/dev/null
+cli=$(swift build --package-path "$repo" --show-bin-path)/ekiben-cli
 app=$(swift build --package-path "$repo" --show-bin-path)/Ekiben
 
 # A fake OpenAI-compatible model server.
@@ -51,9 +53,9 @@ session=$(grep -i '^mcp-session-id:' "$home/headers" | tr -d '\r' | awk '{print 
 [[ -n $session ]] || fail "no MCP session: $init"
 rpc '{"jsonrpc":"2.0","method":"notifications/initialized"}' >/dev/null
 tools=$(rpc '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | jq -r '[.result.tools[].name] | join(",")')
-[[ $tools == guide,list_presets,add_from_preset,list_widgets,get_widget,add_widget,update_widget,remove_widget,validate_output,set_state,run_action ]] \
+[[ $tools == report,list_inbox,guide,list_presets,add_from_preset,list_widgets,get_widget,add_widget,update_widget,remove_widget,validate_output,set_state,run_action ]] \
   || fail "tools: $tools"
-ok "MCP session with 11 tools"
+ok "MCP session with 13 tools"
 
 [[ $(call add_from_preset '{"preset":"system","params":{"metric":"cpu"}}' | is_error) == false ]] || fail "add system preset"
 [[ $(call add_from_preset '{"preset":"system"}' | is_error) == false ]] || fail "add system overview"
@@ -73,6 +75,19 @@ reply=$(curl -s -H "Authorization: Bearer $token" --data '{"v":1,"status":"busy"
 [[ $(curl -s -o /dev/null -w '%{http_code}' --data '{"v":1}' $base/state/job) == 401 ]] || fail "POST /state without a token must be refused"
 ok "state pushed over MCP and HTTP"
 
+[[ $(curl -s -o /dev/null -w '%{http_code}' --data '{"title":"Unauthorized"}' $base/inbox) == 401 ]] || fail "Inbox without a token must be refused"
+receipt=$(call report '{"title":"Build complete","severity":"success","source":"e2e","dedupKey":"build-1"}' | text)
+[[ $(print -r -- "$receipt" | jq -r .created) == true ]] || fail "MCP report: $receipt"
+item_id=$(print -r -- "$receipt" | jq -r .item.id)
+repeat_receipt=$(curl -sf -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data '{"title":"Build complete","source":"e2e","dedupKey":"build-1"}' $base/inbox)
+[[ $(print -r -- "$repeat_receipt" | jq -r .created) == false && $(print -r -- "$repeat_receipt" | jq -r .item.id) == $item_id ]] || fail "HTTP dedup must share MCP store"
+cli_receipt=$(print -r -- '{"title":"Script complete","source":"cli","dedupKey":"script-1"}' | env EKIBEN_HOME="$home/data" EKIBEN_PORT=$port "$cli" report --json -)
+[[ $(print -r -- "$cli_receipt" | jq -r .created) == true ]] || fail "CLI report: $cli_receipt"
+[[ $(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" --data '{"title":"Invalid","link":"file:///tmp/test"}' $base/inbox) == 400 ]] || fail "Invalid inbox link must fail"
+[[ $(call list_inbox '{}' | text | jq '.items | length') == 2 ]] || fail "Inbox should contain exactly two reports"
+ok "inbox reports share MCP, authenticated HTTP and CLI storage; retries deduplicate"
+
+
 for i in {1..30}; do
   list=$(call list_widgets '{}' | text)
   [[ $list == *'cpu (CPU): system'*'"unit":"%"'* && $list == *'"state":"Ready"'* && $list == *'"progress":0.75'* ]] && break
@@ -90,6 +105,12 @@ ok "cards show system, model server, pushed state, and the script waits for appr
 ok "actions are checked; widgets can be removed"
 
 kill ${pids[-1]}; pids[-1]=()
+# Wait until the terminated app has released its listener before checking the stopped-app path.
+for i in {1..30}; do curl -sf $base/health >/dev/null || break; sleep 0.1; done
+if print -r -- '{"title":"Stopped"}' | env EKIBEN_HOME="$home/data" EKIBEN_PORT=$port "$cli" report --json - >"$home/stopped.log" 2>&1; then
+  fail "CLI must fail when the app is stopped"
+fi
+ok "CLI reports fail clearly when Ekiben is stopped"
 rm -rf "$shots"
 "$app" --home "$home/data" --port $((port + 2)) --snapshot "$shots" >/dev/null 2>&1 || true
 for name in panel-light panel-dark add-light add-dark agents-light general-dark edit-light edit-dark; do

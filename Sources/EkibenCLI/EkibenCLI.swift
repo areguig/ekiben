@@ -7,7 +7,18 @@ struct EkibenCLI {
     static func main() async {
         do {
             let args = Array(CommandLine.arguments.dropFirst())
-            guard args.count >= 2, args[0] == "source" else { throw RecipeAdapters.Problem("Usage: ekiben-cli source <recipe> --name value") }
+            if args == ["report", "--json", "-"] {
+                var input = Data()
+                while let chunk = try FileHandle.standardInput.read(upToCount: 8192), !chunk.isEmpty {
+                    input.append(chunk)
+                    guard input.count <= 1 << 20 else { throw RecipeAdapters.Problem("Report is too large") }
+                }
+                let port = Int(ProcessInfo.processInfo.environment["EKIBEN_PORT"] ?? "7650") ?? 0
+                let result = try await InboxClient.report(input, port: port)
+                FileHandle.standardOutput.write(result)
+                return
+            }
+            guard args.count >= 2, args[0] == "source" else { throw RecipeAdapters.Problem("Usage: ekiben-cli report --json - OR ekiben-cli source <recipe> --name value") }
             var options: [String: String] = [:]
             var index = 2
             while index < args.count {

@@ -30,12 +30,26 @@ public actor EkibenServer {
         router.post("state/:id") { request, context in
             try await self.push(request, id: context.parameters.get("id") ?? "")
         }
+        router.post("inbox") { request, _ in try await self.report(request) }
         router.get("health") { _, _ in "ok" }
         let app = Application(router: router, configuration: .init(address: .hostname("127.0.0.1", port: port)))
         try await app.runService(gracefulShutdownSignals: [])
     }
 
     func authorized(_ value: String?) -> Bool { value == "Bearer \(token)" }
+
+    private func report(_ request: Request) async throws -> Response {
+        guard authorized(request.headers[.authorization]) else { return Response(status: .unauthorized) }
+        let body = try await request.body.collect(upTo: 1 << 20)
+        guard let arguments = try? JSONDecoder().decode([String: Value].self, from: Data(buffer: body)) else {
+            return Response(status: .badRequest, body: .init(byteBuffer: ByteBuffer(string: "Expected an InboxReport JSON object\n")))
+        }
+        let result = await tools.call("report", arguments)
+        var headers = HTTPFields()
+        headers[.contentType] = result.isError ? "text/plain; charset=utf-8" : "application/json"
+        return Response(status: result.isError ? .badRequest : .ok, headers: headers,
+                        body: .init(byteBuffer: ByteBuffer(string: result.text + "\n")))
+    }
 
     private func push(_ request: Request, id: String) async throws -> Response {
         guard authorized(request.headers[.authorization]) else { return Response(status: .unauthorized) }

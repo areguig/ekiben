@@ -86,3 +86,35 @@ import Testing
         #expect(try Data(contentsOf: file) == bad)
     }
 }
+
+private final class InboxArrivals: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [UUID] = []
+    func add(_ item: InboxItem) { lock.lock(); defer { lock.unlock() }; values.append(item.id) }
+    var ids: [UUID] { lock.lock(); defer { lock.unlock() }; return values }
+}
+
+@Suite struct InboxEngineTests {
+    @Test func launchDoesNotReplayNotificationsAndDuplicateReportsDoNotNotify() async throws {
+        let paths = Paths(root: FileManager.default.temporaryDirectory.appending(path: "ekiben-inbox-events-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        let store = InboxStore(paths: paths)
+        _ = try await store.report(InboxReport(title: "Old report"))
+        let engine = Engine(paths: paths)
+        let arrivals = InboxArrivals()
+        await engine.start(path: "/usr/bin:/bin", onInbox: { arrivals.add($0) }, publish: { _ in })
+        #expect(arrivals.ids.isEmpty)
+        #expect(await engine.current().unreadCount == 1)
+        let report = InboxReport(title: "New report", source: "test", dedupKey: "one")
+        let first = try await engine.report(report)
+        _ = try await engine.report(report)
+        #expect(arrivals.ids == [first.item.id])
+        try await engine.markRead(first.item.id)
+        #expect(await engine.current().unreadCount == 1)
+        try await engine.markAllRead()
+        #expect(await engine.current().unreadCount == 0)
+        try await engine.removeInboxItem(first.item.id)
+        #expect(await engine.current().inbox.count == 1)
+        await engine.stop()
+    }
+}

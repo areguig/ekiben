@@ -8,6 +8,8 @@ import Testing
 actor FakeControl: EkibenControl {
     private(set) var reloads = 0
 
+    func report(_ report: InboxReport) async throws -> (item: InboxItem, created: Bool) { throw StoreError.invalid(["Not used by widget tests"]) }
+    func inboxPage(limit: Int, cursor: String?) async throws -> InboxPage { throw StoreError.invalid(["Not used by widget tests"]) }
     func card(_ id: String) async -> Sample? { nil }
     func reload() async { reloads += 1 }
     func run(widget: String, action: String) async -> (text: String, isError: Bool) { ("ran \(action)", false) }
@@ -28,7 +30,7 @@ actor FakeControl: EkibenControl {
 
     @Test func everyToolIsListedWithASchema() {
         let names = Tools.list.map(\.name)
-        #expect(names == ["guide", "list_presets", "add_from_preset", "list_widgets", "get_widget", "add_widget", "update_widget",
+        #expect(names == ["report", "list_inbox", "guide", "list_presets", "add_from_preset", "list_widgets", "get_widget", "add_widget", "update_widget",
                           "remove_widget", "validate_output", "set_state", "run_action"])
         #expect(!names.contains { $0.contains("approve") }, "agents must not approve commands")
     }
@@ -95,5 +97,29 @@ actor FakeControl: EkibenControl {
 
     @Test func unknownToolIsAnError() async {
         #expect(await tools.call("approve", [:]).isError)
+    }
+}
+
+@Suite struct InboxToolTests {
+    @Test func reportsAndPagesShareTheRunningEngineWithoutWidgets() async throws {
+        let paths = Paths(root: FileManager.default.temporaryDirectory.appending(path: "ekiben-inbox-tools-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        let engine = Engine(paths: paths)
+        let tools = Tools(paths: paths, control: engine)
+        let first = await tools.call("report", ["title": "Done", "source": "tests", "dedupKey": "one"])
+        #expect(!first.isError)
+        let duplicate = await tools.call("report", ["title": "Done again", "source": "tests", "dedupKey": "one"])
+        #expect(!duplicate.isError)
+        let object = try #require(JSONSerialization.jsonObject(with: Data(duplicate.text.utf8)) as? [String: Any])
+        #expect(object["created"] as? Bool == false)
+        let page = await tools.call("list_inbox", [:])
+        let decoded = try JSONDecoder().decode(InboxPage.self, from: Data(page.text.utf8))
+        #expect(decoded.items.map(\.report.title) == ["Done"])
+        #expect(await engine.current().unreadCount == 1)
+        #expect(await engine.current().widgets.isEmpty == true)
+        #expect(await tools.call("report", ["title": "No", "link": "file:///tmp/test"]).isError)
+        #expect(await tools.call("report", ["title": "No", "typo": "field"]).isError)
+        #expect(await tools.call("list_inbox", ["limit": .int(51)]).isError)
+        #expect(await tools.call("list_inbox", ["limit": .string("1")]).isError)
     }
 }
