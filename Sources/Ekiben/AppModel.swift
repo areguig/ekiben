@@ -18,6 +18,19 @@ final class AppModel {
     /// Agents that used MCP in the last few minutes.
     private(set) var connected: [String] = []
 
+    private(set) var problem: String?
+    private(set) var undoLabel: String?
+    private(set) var agentAvailable: Bool?
+    private(set) var notificationProblem: String?
+    private(set) var hotkeyProblem: String?
+    var openPanel: (() -> Void)?
+    private var undoChanges: FileChanges?
+    private var storedSettings: Settings
+    private let hotkey = Hotkey()
+    private let notifier = Notifier()
+    private var notificationRequest = 0
+    private let integrationsEnabled: Bool
+
     let engine: Engine
     let asker: Asker
     let port: Int
@@ -25,15 +38,26 @@ final class AppModel {
     private var server: EkibenServer?
 
     init(paths: Paths = .standard, port: Int = AppModel.defaultPort, serve: Bool = true) {
+        integrationsEnabled = serve
+        storedSettings = Settings.load(paths)
         engine = Engine(paths: paths)
         asker = Asker(paths: paths, port: port)
         self.port = port
         token = (try? paths.readToken()) ?? ""
         let engine = engine
         Task { [weak self] in
-            await engine.start { state in Task { @MainActor in self?.state = state } }
+            await engine.start { state in Task { @MainActor in
+                guard let self else { return }
+                self.state = state
+                self.notifier.observe(state, enabled: self.storedSettings.notificationsEnabled == true)
+            } }
         }
-        if serve { startServer(paths: paths) }
+        notifier.reportProblem = { [weak self] in self?.notificationProblem = $0 }
+        if serve {
+            startServer(paths: paths)
+            configureHotkey()
+        }
+        Task { [weak self] in await self?.checkAgent() }
     }
 
     nonisolated static var defaultPort: Int { Int(ProcessInfo.processInfo.environment["EKIBEN_PORT"] ?? "") ?? 7650 }
@@ -119,9 +143,73 @@ final class AppModel {
     }
 
     func remove(_ widget: Widget) {
-        try? WidgetStore(folder: engine.paths.widgets).delete(widget.id)
-        Approvals(file: engine.paths.approvals).revoke(widget: widget.id)
+        _ = perform("Remove \(widget.title)") {
+            try WidgetStore(folder: engine.paths.widgets).delete(widget.id)
+            Approvals(file: engine.paths.approvals).revoke(widget: widget.id)
+        }
+    }
+
+    func update(_ widget: Widget) -> String? {
+        perform("Edit \(widget.title)") {
+            let store = WidgetStore(folder: engine.paths.widgets)
+            guard store.get(widget.id) != nil else { throw StoreError.notFound(widget.id) }
+            try store.save(widget)
+        }
+    }
+
+    func duplicate(_ widget: Widget) -> String? {
+        var copy = widget
+        copy.pinned = nil
+        copy.title = String((widget.title + " Copy").prefix(40))
+        return add(copy)
+    }
+
+    func refresh(_ widget: Widget) { Task { await engine.refresh(widget.id) } }
+
+    func togglePause(_ widget: Widget) {
+        var copy = widget
+        copy.paused = widget.paused == true ? nil : true
+        _ = update(copy)
+    }
+
+    func move(_ widget: Widget, by offset: Int) {
+        guard offset != 0 else { return }
+        _ = perform("Move \(widget.title)") {
+            let store = WidgetStore(folder: engine.paths.widgets)
+            var ordered = store.load().widgets
+            guard let index = ordered.firstIndex(where: { $0.id == widget.id }) else { throw StoreError.notFound(widget.id) }
+            let destination = min(max(0, index + offset), ordered.count - 1)
+            guard destination != index else { return }
+            ordered.insert(ordered.remove(at: index), at: destination)
+            for (index, var item) in ordered.enumerated() { item.order = index; try store.save(item) }
+        }
+    }
+
+    func undo() {
+        guard let undoChanges else { return }
+        let problems = undoChanges.undo()
+        self.undoChanges = nil; undoLabel = nil
+        problem = problems.isEmpty ? nil : problems.joined(separator: "\n")
         Task { await engine.reload() }
+    }
+
+    /// Every local config edit shares the same conflict-aware undo mechanism as agent changes.
+    @discardableResult
+    private func perform(_ label: String, _ body: () throws -> Void) -> String? {
+        do {
+            try engine.paths.create()
+            let before = try FileSnapshot.capture(engine.paths)
+            var failure: String?
+            do { try body() } catch { failure = error.localizedDescription }
+            let changes = FileChanges(before: before, after: try FileSnapshot.capture(engine.paths))
+            if !changes.isEmpty { undoChanges = changes; undoLabel = label }
+            problem = failure
+            Task { await engine.reload() }
+            return failure
+        } catch {
+            problem = error.localizedDescription
+            return problem
+        }
     }
 
     /// The widget a preset makes with these values and options, or why it can't.
@@ -135,25 +223,22 @@ final class AppModel {
 
     /// Adds a widget; the error text when it can't.
     func add(_ draft: Widget) -> String? {
-        do {
+        perform("Add \(draft.title)") {
             var widget = draft
             let store = WidgetStore(folder: engine.paths.widgets)
             var id = widget.id, n = 2
-            while store.get(id) != nil { id = "\(widget.id)-\(n)"; n += 1 }
+            while store.get(id) != nil {
+                let suffix = "-\(n)"
+                id = String(widget.id.prefix(40 - suffix.count)) + suffix
+                n += 1
+            }
             widget.id = id
-            widget.order = (widgets.compactMap(\.order).max() ?? widgets.count) + 1
+            widget.order = (store.load().widgets.compactMap(\.order).max() ?? widgets.count) + 1
             try store.save(widget)
-            Task { await engine.reload() }
-            return nil
-        } catch {
-            return error.localizedDescription
         }
     }
 
-    private func save(_ widget: Widget) {
-        try? WidgetStore(folder: engine.paths.widgets).save(widget)
-        Task { await engine.reload() }
-    }
+    private func save(_ widget: Widget) { _ = update(widget) }
 
     func openFolder() { NSWorkspace.shared.open(engine.paths.root) }
 
@@ -168,8 +253,69 @@ final class AppModel {
     }
 
     var settings: Settings {
-        get { Settings.load(engine.paths) }
-        set { try? newValue.save(engine.paths) }
+        get { storedSettings }
+        set {
+            do {
+                try newValue.save(engine.paths)
+                storedSettings = newValue
+                configureHotkey()
+                Task { [weak self] in await self?.checkAgent() }
+            } catch { problem = error.localizedDescription }
+        }
+    }
+
+    func checkAgent() async {
+        let agent = storedSettings.currentAgent
+        agentAvailable = nil
+        let path = await Runner.loginPath()
+        guard agent == storedSettings.currentAgent else { return }
+        agentAvailable = agent.command.first.map { Runner.resolve($0, path: path) != nil } ?? false
+    }
+
+    func setNotificationsEnabled(_ enabled: Bool) async {
+        notificationRequest += 1
+        let request = notificationRequest
+        notificationProblem = nil
+        if enabled {
+            do {
+                let allowed = try await notifier.requestPermission()
+                guard request == notificationRequest else { return }
+                var changed = settings
+                changed.notificationsEnabled = allowed
+                settings = changed
+                if !allowed { notificationProblem = "Notifications are disabled in macOS Settings. Enable them there to receive alerts." }
+            } catch {
+                guard request == notificationRequest else { return }
+                notificationProblem = error.localizedDescription
+                var changed = settings; changed.notificationsEnabled = false; settings = changed
+            }
+        } else {
+            var changed = settings; changed.notificationsEnabled = false; settings = changed
+        }
+    }
+
+    private func configureHotkey() {
+        guard integrationsEnabled else { return }
+        do {
+            try hotkey.configure(storedSettings.hotkey ?? HotkeySettings()) { [weak self] in self?.openPanel?() }
+            hotkeyProblem = nil
+        } catch { hotkeyProblem = error.localizedDescription }
+    }
+
+    /// Only navigation and sampling are exposed to other apps; links cannot execute actions.
+    @discardableResult
+    func handleURL(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "ekiben", url.user == nil, url.password == nil,
+              url.port == nil, url.query == nil, url.fragment == nil else { return false }
+        switch url.host?.lowercased() {
+        case "open" where url.path.isEmpty || url.path == "/":
+            openPanel?(); return true
+        case "refresh":
+            let components = url.pathComponents.filter { $0 != "/" }
+            guard components.count == 1, let widget = widgets.first(where: { $0.id == components[0] }) else { return false }
+            refresh(widget); return true
+        default: return false
+        }
     }
 
     // MARK: MCP setup
