@@ -51,6 +51,7 @@ final class AppModel {
             } }
         }
         notifier.reportProblem = { [weak self] in self?.notificationProblem = $0 }
+        notifier.onOpen = { [weak self] _ in self?.openPanel?() }
         if serve {
             startServer(paths: paths)
             configureHotkey()
@@ -137,18 +138,20 @@ final class AppModel {
     func togglePin(_ widget: Widget) {
         var changed = widget
         changed.pinned = widget.pinned == true ? nil : true
-        save(changed)
+        _ = perform("\(changed.pinned == true ? "Pinned" : "Unpinned") \(widget.title)") {
+            try WidgetStore(folder: engine.paths.widgets).save(changed)
+        }
     }
 
     func remove(_ widget: Widget) {
-        _ = perform("Remove \(widget.title)") {
+        _ = perform("Removed \(widget.title)") {
             try WidgetStore(folder: engine.paths.widgets).delete(widget.id)
             Approvals(file: engine.paths.approvals).revoke(widget: widget.id)
         }
     }
 
     func update(_ widget: Widget) -> String? {
-        perform("Edit \(widget.title)") {
+        perform("Edited \(widget.title)") {
             let store = WidgetStore(folder: engine.paths.widgets)
             guard store.get(widget.id) != nil else { throw StoreError.notFound(widget.id) }
             try store.save(widget)
@@ -159,7 +162,9 @@ final class AppModel {
         var copy = widget
         copy.pinned = nil
         copy.title = String((widget.title + " Copy").prefix(40))
-        return add(copy)
+        let result = add(copy)
+        if result == nil { undoLabel = "Duplicated \(widget.title)" }
+        return result
     }
 
     func refresh(_ widget: Widget) { Task { await engine.refresh(widget.id) } }
@@ -167,12 +172,14 @@ final class AppModel {
     func togglePause(_ widget: Widget) {
         var copy = widget
         copy.paused = widget.paused == true ? nil : true
-        _ = update(copy)
+        _ = perform("\(copy.paused == true ? "Paused" : "Resumed") \(widget.title)") {
+            try WidgetStore(folder: engine.paths.widgets).save(copy)
+        }
     }
 
     func move(_ widget: Widget, by offset: Int) {
         guard offset != 0 else { return }
-        _ = perform("Move \(widget.title)") {
+        _ = perform("Moved \(widget.title)") {
             let store = WidgetStore(folder: engine.paths.widgets)
             var ordered = store.load().widgets
             guard let index = ordered.firstIndex(where: { $0.id == widget.id }) else { throw StoreError.notFound(widget.id) }
@@ -221,7 +228,7 @@ final class AppModel {
 
     /// Adds a widget; the error text when it can't.
     func add(_ draft: Widget) -> String? {
-        perform("Add \(draft.title)") {
+        perform("Added \(draft.title)") {
             var widget = draft
             let store = WidgetStore(folder: engine.paths.widgets)
             var id = widget.id, n = 2
@@ -235,8 +242,6 @@ final class AppModel {
             try store.save(widget)
         }
     }
-
-    private func save(_ widget: Widget) { _ = update(widget) }
 
     func openFolder() { NSWorkspace.shared.open(engine.paths.root) }
 

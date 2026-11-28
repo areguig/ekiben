@@ -8,6 +8,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private var edges = NotificationEdges()
     private let center: UNUserNotificationCenter?
     var reportProblem: ((String) -> Void)?
+    var onOpen: ((String?) -> Void)?
 
     override init() {
         center = Bundle.main.bundleURL.pathExtension == "app" ? UNUserNotificationCenter.current() : nil
@@ -39,6 +40,13 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
         willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner])
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        let widget = response.notification.request.content.userInfo["widget"] as? String
+        Task { @MainActor [weak self] in self?.onOpen?(widget) }
+        completionHandler()
     }
 
     enum NotificationError: Error, LocalizedError {
