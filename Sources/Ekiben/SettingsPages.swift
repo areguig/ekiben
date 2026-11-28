@@ -303,13 +303,16 @@ struct ConnectSection: View {
     @State private var plan: AgentConnectionPlan?
     @State private var working = false
     @State private var done: String?
+    /// Bumped by every picker change and cancel, so a late preview for another agent is dropped.
+    @State private var generation = 0
 
     var body: some View {
         Section {
             Picker("Agent", selection: $harness) {
                 ForEach(AgentHarness.allCases) { Text($0.title).tag($0) }
             }
-            .onChange(of: harness) { plan = nil; done = nil }
+            .onChange(of: harness) { plan = nil; done = nil; generation += 1 }
+            .disabled(working)
             if let plan {
                 LabeledContent("Changes") { Text(plan.file.path(percentEncoded: false)).monospaced().textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
                 Text(plan.summary).font(.callout).fixedSize(horizontal: false, vertical: true)
@@ -324,7 +327,7 @@ struct ConnectSection: View {
                         Label("Already set up", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     }
                     Spacer()
-                    Button("Cancel") { self.plan = nil }
+                    Button("Cancel") { self.plan = nil; generation += 1 }
                     Button(plan.replacesExisting ? "Replace Ekiben Entry" : "Connect") { Task { await apply(plan) } }
                         .systemButton(prominent: true)
                         .disabled(working || plan.alreadyConfigured)
@@ -346,11 +349,15 @@ struct ConnectSection: View {
 
     private func preview() async {
         working = true; done = nil
-        plan = await model.planAgentConnection(harness)
+        let requested = harness, ticket = generation
+        let result = await model.planAgentConnection(requested)
         working = false
+        guard ticket == generation, requested == harness, result?.harness == requested else { return }
+        plan = result
     }
 
     private func apply(_ plan: AgentConnectionPlan) async {
+        guard plan.harness == harness else { self.plan = nil; return }
         working = true
         if await model.applyAgentConnection(plan) == nil {
             done = "\(plan.harness.title) is set up. Start a new session to load Ekiben."
