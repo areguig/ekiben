@@ -246,6 +246,13 @@ final class AppModel {
         }
     }
 
+    func report(for widget: Widget) -> RunReport? { state.reports[widget.id] }
+
+    func copyReport(for widget: Widget) {
+        guard let report = report(for: widget) else { return }
+        copy(report.copyText())
+    }
+
     func openFolder() { NSWorkspace.shared.open(engine.paths.root) }
 
     func reveal(_ widget: Widget) {

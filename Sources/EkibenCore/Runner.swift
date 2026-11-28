@@ -74,7 +74,7 @@ public enum Runner {
         var cancelled = false
         while true {
             output.drain(descriptors[0]); errors.drain(descriptors[1])
-            if done.wait(timeout: .now()) == .success { break }
+            if done.wait(timeout: .now()) == .success || !process.isRunning { break }
             cancelled = cancellation.value
             timedOut = Date() >= deadline
             if cancelled || timedOut {

@@ -17,6 +17,7 @@ public actor Engine {
         public var lastGood: [String: Output] = [:]
         public var failures: [String: Int] = [:]
         public var nextRefresh: [String: Date] = [:]
+        public var reports: [String: RunReport] = [:]
 
         public func isStale(_ id: String, at date: Date = Date()) -> Bool {
             guard let widget = widgets.first(where: { $0.id == id }), widget.paused != true,
@@ -42,7 +43,7 @@ public actor Engine {
     private var pollers: [String: Task<Void, Never>] = [:]
     private var watcher: Task<Void, Never>?
     private var requests: [String: UUID] = [:]
-    private var requestTasks: [String: Task<Sample, Never>] = [:]
+    private var requestTasks: [String: Task<SamplingRun, Never>] = [:]
     private var suspended = false
     private var fingerprint = ""
     private var publish: @Sendable (State) -> Void = { _ in }
@@ -145,6 +146,7 @@ public actor Engine {
         }
         state.lastSuccess = state.lastSuccess.filter { unchangedSources.contains($0.key) }
         state.lastGood = state.lastGood.filter { unchangedSources.contains($0.key) }
+        state.reports = state.reports.filter { unchangedSources.contains($0.key) }
         state.failures = state.failures.filter { unchangedSources.contains($0.key) }
         state.samples = state.samples.filter { unchangedSources.contains($0.key) }
         state.updated = state.updated.filter { unchangedSources.contains($0.key) }
@@ -208,9 +210,10 @@ public actor Engine {
         state.refreshing.insert(widget.id)
         publish(state)
         let sampler = sampler
-        let sampling = Task { await sampler.sample(widget) }
+        let sampling = Task { await sampler.run(widget) }
         requestTasks[widget.id] = sampling
-        let sample = await withTaskCancellationHandler { await sampling.value } onCancel: { sampling.cancel() }
+        let run = await withTaskCancellationHandler { await sampling.value } onCancel: { sampling.cancel() }
+        let sample = run.sample
         // A reload, pause, or deletion invalidates the old request, including manual requests.
         guard requests[widget.id] == request else { return }
         requests[widget.id] = nil
@@ -220,6 +223,7 @@ public actor Engine {
             publish(state)
             return
         }
+        state.reports[widget.id] = run.report
         if case let .output(output) = sample {
             state.lastGood[widget.id] = output
             state.failures[widget.id] = nil

@@ -30,34 +30,53 @@ public struct Sampler: Sendable {
         (self.approvals, self.states, self.system, self.path, self.fetch) = (approvals, states, system, path, fetch)
     }
 
-    public func sample(_ widget: Widget) async -> Sample {
+    public func sample(_ widget: Widget) async -> Sample { await run(widget).sample }
+
+    /// Source sampling and its bounded diagnostics are produced together; preview callers may discard the report.
+    public func run(_ widget: Widget) async -> SamplingRun {
+        let started = Date()
+        var approval = RunReport.Approval.notRequired
+        var executable: String?
+        var result: Runner.Result?
+        var captured: Data?
+        let sample: Sample
         switch widget.source {
         case let .command(argv, timeout):
+            executable = argv.first.flatMap { Runner.resolve($0, path: path) }
             switch approvals.verdict(Approvals.key(widget.id), command: argv, path: path) {
-            case .approved: break
-            case let .needed(changed): return .needsApproval(command: argv, changed: changed)
-            case let .missing(problem): return .failed(problem)
+            case .approved: approval = .approved
+            case let .needed(changed):
+                let sample = Sample.needsApproval(command: argv, changed: changed)
+                return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: started, sample: sample,
+                    approval: changed ? .changed : .required, executable: executable))
+            case let .missing(problem):
+                let sample = Sample.failed(problem)
+                return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: started, sample: sample,
+                    approval: .executableMissing, executable: executable))
             }
-            let result = await Runner.run(argv, timeout: timeout ?? 10, path: path)
-            if result.cancelled { return .failed("cancelled") }
-            if result.stdoutTruncated { return .failed("source output exceeds \(Runner.stdoutLimit) bytes") }
-            if result.timedOut { return .failed("timed out after \(Output.format(timeout ?? 10)) s") }
-            guard result.status == 0 else {
-                return .failed("exit \(result.status)" + (result.stderr.isEmpty ? "" : ": \(result.stderr.prefix(200))"))
-            }
-            return Self.parsed(Output.parse(result.stdout))
+            let run = await Runner.run(argv, timeout: timeout ?? 10, path: path)
+            result = run
+            if run.cancelled { sample = .failed("cancelled") }
+            else if run.stdoutTruncated { sample = .failed("source output exceeds \(Runner.stdoutLimit) bytes") }
+            else if run.timedOut { sample = .failed("timed out after \(Output.format(timeout ?? 10)) s") }
+            else if run.status != 0 {
+                sample = .failed("exit \(run.status)" + (run.stderr.isEmpty ? "" : ": \(run.stderr.prefix(200))"))
+            } else { sample = Self.parsed(Output.parse(run.stdout)) }
         case let .http(url, map):
-            guard let url = URL(string: url), let data = await fetch.data(url) else { return .failed("no answer from \(url)") }
-            guard let map else { return Self.parsed(Output.parse(data)) }
-            guard let document = try? JSONSerialization.jsonObject(with: data) else { return .schemaError(["$: the URL didn't return JSON"]) }
-            return Self.parsed(Self.mapped(map, document))
+            if let url = URL(string: url), let data = await fetch.data(url) {
+                captured = data
+                if let map {
+                    if let document = try? JSONSerialization.jsonObject(with: data) { sample = Self.parsed(Self.mapped(map, document)) }
+                    else { sample = .schemaError(["$: the URL didn't return JSON"]) }
+                } else { sample = Self.parsed(Output.parse(data)) }
+            } else { sample = .failed("no answer from \(url)") }
         case .push:
-            return states.load(widget.id).map(Sample.output) ?? .waiting
-        case let .system(metric):
-            return .output(await system.output(metric))
-        case let .openai(url):
-            return .output(await ModelServer(url: url, fetch: fetch).output())
+            sample = states.load(widget.id).map(Sample.output) ?? .waiting
+        case let .system(metric): sample = .output(await system.output(metric))
+        case let .openai(url): sample = .output(await ModelServer(url: url, fetch: fetch).output())
         }
+        return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: started, sample: sample,
+            approval: approval, executable: executable, result: result, output: captured))
     }
 
     /// Builds schema-v1 output from `field → expression` over any JSON document.

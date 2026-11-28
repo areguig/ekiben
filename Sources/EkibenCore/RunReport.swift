@@ -1,0 +1,106 @@
+import Foundation
+
+/// One source attempt. Captured text is bounded and scrubbed for known credential patterns.
+/// Arbitrary script output may still contain private data; copying excludes it by default.
+public struct RunReport: Sendable, Equatable, Identifiable {
+    public enum Outcome: String, Codable, Sendable {
+        case success, failed, timedOut, cancelled, invalidOutput, needsApproval, waiting
+    }
+    public enum Approval: String, Codable, Sendable {
+        case notRequired, approved, required, changed, executableMissing
+    }
+    public let id: UUID
+    public let widgetID: String
+    public let sourceType: String
+    public let startedAt: Date
+    public let finishedAt: Date
+    public var duration: TimeInterval { max(0, finishedAt.timeIntervalSince(startedAt)) }
+    public let outcome: Outcome
+    public let approval: Approval
+    public let command: [String]?
+    public let executable: String?
+    public let endpoint: String?
+    public let exitCode: Int32?
+    public let message: String?
+    public let stdout: String
+    public let stderr: String
+    public let truncated: Bool
+
+    init(widget: Widget, startedAt: Date, sample: Sample, approval: Approval,
+         executable: String? = nil, result: Runner.Result? = nil, output: Data? = nil) {
+        id = UUID(); widgetID = widget.id; sourceType = widget.source.type
+        self.startedAt = startedAt; finishedAt = Date(); self.approval = approval
+        if case let .command(argv, _) = widget.source { command = DiagnosticText.command(argv) } else { command = nil }
+        self.executable = executable.map(DiagnosticText.scrub)
+        switch widget.source {
+        case let .http(url, _), let .openai(url): endpoint = DiagnosticText.scrub(url)
+        default: endpoint = nil
+        }
+        exitCode = result?.status
+        let rawOut = String(decoding: result?.stdout ?? output ?? Data(), as: UTF8.self)
+        let rawErr = result?.stderr ?? ""
+        stdout = DiagnosticText.scrub(String(rawOut.prefix(8192)))
+        stderr = DiagnosticText.scrub(String(rawErr.prefix(8192)))
+        truncated = result?.truncated == true || rawOut.count > 8192 || rawErr.count > 8192
+        let reason: String?
+        switch sample {
+        case .output: outcome = .success; reason = nil
+        case let .failed(text):
+            outcome = result?.cancelled == true ? .cancelled : result?.timedOut == true ? .timedOut : .failed
+            reason = text
+        case let .schemaError(problems): outcome = .invalidOutput; reason = problems.joined(separator: "\n")
+        case .needsApproval: outcome = .needsApproval; reason = "Needs your approval before execution"
+        case .waiting: outcome = .waiting; reason = "Waiting for its first pushed update"
+        }
+        message = reason.map { DiagnosticText.scrub(String($0.prefix(1024))) }
+    }
+
+    public func copyText(includeOutput: Bool = false) -> String {
+        var lines = ["Widget: \(widgetID)", "Source: \(sourceType)", "Outcome: \(outcome.rawValue)",
+                     "Approval: \(approval.rawValue)", "Started: \(startedAt.formatted(.iso8601))",
+                     "Duration: \(String(format: "%.3f", duration)) s"]
+        if let command { lines.append("Command (display argv): \(command)") }
+        if let executable { lines.append("Executable: \(executable)") }
+        if let endpoint { lines.append("Endpoint: \(endpoint)") }
+        if let exitCode { lines.append("Exit: \(exitCode)") }
+        if let message { lines.append("Reason: \(message)") }
+        if truncated { lines.append("Captured output was truncated") }
+        if includeOutput {
+            if !stdout.isEmpty { lines.append("stdout:\n" + stdout) }
+            if !stderr.isEmpty { lines.append("stderr:\n" + stderr) }
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+
+public struct SamplingRun: Sendable {
+    public let sample: Sample
+    public let report: RunReport
+}
+
+/// Conservative display redaction, not an execution sandbox or a universal secret detector.
+enum DiagnosticText {
+    private static let sensitive = ["token", "access-token", "refresh-token", "password", "secret", "api-key", "apikey", "authorization", "cookie"]
+    private static let patterns: [(NSRegularExpression, String)] = [
+        (try! NSRegularExpression(pattern: #"(?im)\b(authorization|cookie)\s*:\s*[^\r\n]+"#), "$1: <redacted>"),
+        (try! NSRegularExpression(pattern: #"(?i)\b(?:Bearer|Basic)[ \t]+[^\s\"'<>]+"#), "<redacted>"),
+        (try! NSRegularExpression(pattern: #"(?i)([\"']?(?:[a-z0-9_-]*(?:token|secret|password)|api[_-]?key|authorization|cookie)[\"']?\s*[:=]\s*)(?:\"[^\"]*\"|'[^']*'|[^\s,;&]+)"#), "$1<redacted>"),
+        (try! NSRegularExpression(pattern: #"(?i)(https?://)[^/\s@]+@"#), "$1<redacted>@"),
+    ]
+
+    static func scrub(_ text: String) -> String {
+        patterns.reduce(text) { text, rule in
+            rule.0.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: rule.1)
+        }
+    }
+
+    static func command(_ argv: [String]) -> [String] {
+        var hideNext = false
+        return argv.map { argument in
+            if hideNext { hideNext = false; return "<redacted>" }
+            let key = argument.trimmingCharacters(in: CharacterSet(charactersIn: "-")).lowercased().replacingOccurrences(of: "_", with: "-")
+            if sensitive.contains(key) { hideNext = true }
+            return scrub(argument)
+        }
+    }
+}
