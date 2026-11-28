@@ -59,6 +59,19 @@ struct WidgetEditor: View {
                         }
                     }
                     AccentPicker(accent: $widget.accent)
+                    LabeledContent("Group") {
+                        HStack {
+                            TextField("Group", text: groupBinding, prompt: Text("None")).labelsHidden()
+                            if !groupNames.isEmpty {
+                                Menu {
+                                    ForEach(groupNames, id: \.self) { name in
+                                        Button(name) { widget.group = name }
+                                    }
+                                } label: { Image(systemName: "chevron.down") }
+                                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                            }
+                        }
+                    }
                 } header: {
                     Text("Card")
                 }
@@ -90,6 +103,14 @@ struct WidgetEditor: View {
                     }
                 } header: {
                     Text("Attention")
+                }
+
+                Section {
+                    Toggle("Readable by agents", isOn: agentsBinding)
+                } header: {
+                    Text("Agents")
+                } footer: {
+                    Text("Agents connected to Ekiben can read what this card shows. Its text is passed as untrusted data. Only you can change this.").settingsFooter()
                 }
 
                 Section {
@@ -174,6 +195,23 @@ struct WidgetEditor: View {
 
     private var iconBinding: Binding<String> {
         Binding(get: { widget.icon ?? "" }, set: { widget.icon = $0.isEmpty ? nil : $0 })
+    }
+
+    private var groupNames: [String] { Array(Set(model.widgets.compactMap(\.group))).sorted() }
+
+    private var groupBinding: Binding<String> {
+        Binding(get: { widget.group ?? "" }, set: { text in
+            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            widget.group = trimmed.isEmpty ? nil : String(trimmed.prefix(30))
+        })
+    }
+
+    private var agentsBinding: Binding<Bool> {
+        Binding(get: { widget.sharedWithAgents }, set: { on in
+            var isSystem = false
+            if case .system = widget.source { isSystem = true }
+            widget.agents = on == isSystem ? nil : on
+        })
     }
 
     private func flag(_ key: WritableKeyPath<Widget, Bool?>, default value: Bool) -> Binding<Bool> {

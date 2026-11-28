@@ -219,6 +219,7 @@ struct AgentsPage: View {
                         Text(model.serverProblem ?? "Listening on \(model.mcpURL)").textSelection(.enabled)
                     }
                 }
+                Toggle("Agents can read the inbox", isOn: inboxForAgents)
                 LabeledContent("Agents seen") {
                     Text(model.connected.isEmpty ? "None in the last few minutes" : ListFormatter.localizedString(byJoining: model.connected))
                         .foregroundStyle(model.connected.isEmpty ? .secondary : .primary)
@@ -226,7 +227,7 @@ struct AgentsPage: View {
             } header: {
                 Text("Status")
             } footer: {
-                Text("Agents can read and change widgets and report to the inbox; only you can approve scripts.").settingsFooter()
+                Text("Agents can read cards you mark as readable (this Mac's system cards are by default) and, if on, the inbox. They can add and change widgets; only you can approve scripts and choose what they can read.").settingsFooter()
             }
 
             Section {
@@ -284,6 +285,14 @@ struct AgentsPage: View {
 
     private var argvProblem: String? {
         do { _ = try Argv.split(custom); return nil } catch { return error.localizedDescription }
+    }
+
+    private var inboxForAgents: Binding<Bool> {
+        Binding(get: { model.settings.inboxForAgents ?? false }, set: { on in
+            var settings = model.settings
+            settings.inboxForAgents = on ? true : nil
+            model.settings = settings
+        })
     }
 
     private func save() {
