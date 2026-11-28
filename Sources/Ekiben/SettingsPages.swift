@@ -74,11 +74,10 @@ struct GeneralPage: View {
             }
 
             Section {
+                // Quit lives in the app menu (⌘Q) and the panel's More menu.
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")
-                HStack {
-                    Spacer()
-                    Button("Quit Ekiben") { NSApp.terminate(nil) }
-                }
+            } header: {
+                Text("About")
             }
         }
         .formStyle(.grouped)
