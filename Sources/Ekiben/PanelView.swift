@@ -332,7 +332,7 @@ struct AnswerView: View {
     }
 }
 
-/// First run: what Ekiben is and the two ways to fill it.
+/// First run: what Ekiben is for, in the user's own examples, and one way to start. Agents are a quiet second path.
 struct EmptyPanel: View {
     let model: AppModel
 
@@ -345,30 +345,18 @@ struct EmptyPanel: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Your menu bar, packed your way").font(.headline)
-                    Text("Cards for your jobs, models and machines.").font(.callout).foregroundStyle(.secondary)
+                    Text("A stock price, a YouTube channel, your GitHub issues, this Mac: each thing you care about becomes a card here.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            step(1, "Add a ready-made widget", detail: "CPU, a local model, a JSON URL, a script…") {
-                Button("Add a Widget") { Windows.shared.show(.library(nil)) }.systemButton(prominent: true)
-            }
-            step(2, "Or let your agent build one", detail: "Describe it below, or connect Claude Code, Codex or any MCP client.") {
-                Button("Connect an Agent…") { Windows.shared.show(.settings(.agents)) }.systemButton()
-            }
+            Button("Add Your First Card") { Windows.shared.show(.library(nil)) }
+                .systemButton(prominent: true)
+                .controlSize(.regular)
+            Button("Use an AI agent? Connect it to build cards for you…") { Windows.shared.show(.settings(.agents)) }
+                .buttonStyle(.link).font(.caption)
         }
         .padding(.vertical, 6)
         .card()
-    }
-
-    private func step(_ number: Int, _ title: String, detail: String, @ViewBuilder action: () -> some View) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text("\(number)").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                .frame(width: 20, height: 20).background(.fill.tertiary, in: Circle())
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.callout.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                action().controlSize(.small)
-            }
-        }
     }
 }
 
