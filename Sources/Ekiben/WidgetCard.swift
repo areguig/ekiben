@@ -357,7 +357,7 @@ struct OutputView: View {
                 }
             }
             if let gauges = output.gauges, !gauges.isEmpty {
-                HStack(spacing: 8) { ForEach(Array(gauges.enumerated()), id: \.offset) { GaugeRing(gauge: $0.element) } }
+                HStack(spacing: 8) { ForEach(Array(gauges.enumerated()), id: \.offset) { GaugeRing(gauge: $0.element, neutral: dataColor, dimmed: dimmed) } }
             }
             if let rows = output.rows, !rows.isEmpty {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {

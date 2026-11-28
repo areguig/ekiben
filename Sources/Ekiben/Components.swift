@@ -105,15 +105,23 @@ struct ProgressBar: View {
 }
 
 /// A ring with its percentage inside and the label below.
+/// A gauge without a status is plain data: drawn in `neutral`, never as if the source had said OK.
 struct GaugeRing: View {
     let gauge: EkibenCore.Gauge
+    var neutral: Color = .accentColor
+    var dimmed = false
+
+    private var color: Color {
+        guard let status = gauge.status, OutputView.keepsColour(status, dimmed: dimmed) else { return neutral }
+        return status.color
+    }
 
     var body: some View {
         VStack(spacing: 5) {
             ZStack {
                 Circle().stroke(.fill.tertiary, lineWidth: 5)
                 Circle().trim(from: 0, to: gauge.value)
-                    .stroke((gauge.status ?? .ok).color, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text("\(Int((gauge.value * 100).rounded()))%")
                     .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
