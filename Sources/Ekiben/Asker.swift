@@ -66,7 +66,8 @@ final class Asker {
             if result.cancelled || Task.isCancelled {
                 finish(request, answer: "Cancelled. Any changes already made are listed below.", failed: false, cancelled: true)
             } else if result.status == 0 {
-                finish(request, answer: answer.isEmpty ? "Done." : answer, failed: false)
+                let shown = answer.isEmpty ? "Done." : answer
+                finish(request, answer: result.stdoutTruncated ? shown + "\n(Output truncated.)" : shown, failed: false)
             } else {
                 finish(request, answer: result.timedOut ? "\(agent.name) took too long" : "\(agent.name) failed: \(result.stderr)", failed: true)
             }
