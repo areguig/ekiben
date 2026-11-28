@@ -51,7 +51,8 @@ final class GroupPrefs {
     }
 }
 
-/// A group's title row: collapses it on click, and shows a dot when a hidden card needs the user.
+/// A group's title row: collapses it on click and, while collapsed, shows a dot in the worst status of the cards that
+/// need the user.
 struct GroupHeader: View {
     let model: AppModel
     let section: WidgetSection
@@ -67,8 +68,8 @@ struct GroupHeader: View {
                     .foregroundStyle(.secondary)
                 Text(section.name ?? "").font(.subheadline.weight(.semibold))
                 Text("\(section.widgets.count)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                if collapsed, section.widgets.contains(where: model.needsUser) {
-                    Circle().fill(.red).frame(width: 6, height: 6).accessibilityLabel("A card needs you")
+                if collapsed, let worst = Self.worst(section.widgets.compactMap(model.alert)) {
+                    StatusDot(status: worst, size: 6).accessibilityLabel(worst == .error ? "A card has a problem" : "A card needs you")
                 }
                 Spacer()
             }
@@ -80,6 +81,10 @@ struct GroupHeader: View {
         .accessibilityLabel("\(section.name ?? ""), \(section.widgets.count) widgets")
         .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
         .accessibilityHint(collapsed ? "Shows its widgets" : "Hides its widgets")
+    }
+
+    nonisolated static func worst(_ alerts: [CardAlert]) -> Status? {
+        alerts.contains { $0.status == .error } ? .error : alerts.first?.status
     }
 }
 

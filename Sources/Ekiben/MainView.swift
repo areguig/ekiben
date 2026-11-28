@@ -219,12 +219,8 @@ enum CardGrid {
 }
 
 extension AppModel {
-    /// A card that needs a look: approval, broken output, a failed run, or an error status.
-    func needsUser(_ widget: Widget) -> Bool {
-        switch state.sample(widget.id) {
-        case .needsApproval?, .schemaError?, .failed?: true
-        case let .output(out)?: out.status == .error
-        default: false
-        }
-    }
+    /// A card that needs you: the same set the cards' status edges and the summary line mark (`CardAlert`).
+    func needsUser(_ widget: Widget) -> Bool { alert(widget) != nil }
+
+    func alert(_ widget: Widget) -> CardAlert? { CardAlert(state.sample(widget.id)) }
 }

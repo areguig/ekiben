@@ -61,6 +61,14 @@ struct ViewLogicTests {
         #expect(CardAlert(.waiting) == nil && CardAlert(nil) == nil)
     }
 
+    @Test func aCollapsedGroupsDotTakesTheWorstStatus() {
+        let warn = CardAlert(.needsApproval(command: ["x"], changed: false))!
+        let error = CardAlert(.failed("x"))!
+        #expect(GroupHeader.worst([warn, error]) == .error)
+        #expect(GroupHeader.worst([warn]) == .warn)
+        #expect(GroupHeader.worst([]) == nil)
+    }
+
     @Test func gaugesSpeakTheirStatus() {
         #expect(GaugeRing.spoken(Gauge(label: "Memory", value: 0.62, status: .warn)) == "62 percent, Warning")
         #expect(GaugeRing.spoken(Gauge(label: "Disk", value: 0.4)) == "40 percent")
