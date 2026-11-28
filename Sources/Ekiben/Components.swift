@@ -130,6 +130,14 @@ struct GaugeRing: View {
             Text(gauge.label).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(gauge.label))
+        .accessibilityValue(Text(Self.spoken(gauge)))
+    }
+
+    /// "62 percent, Warning": the ring's colour said in words; nothing added when the source gave no status.
+    nonisolated static func spoken(_ gauge: EkibenCore.Gauge) -> String {
+        let percent = "\(Int((gauge.value * 100).rounded())) percent"
+        return gauge.status.map { "\(percent), \($0.name)" } ?? percent
     }
 }
