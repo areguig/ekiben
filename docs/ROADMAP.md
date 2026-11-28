@@ -52,7 +52,7 @@ In this order unless real use says otherwise.
 - **Always-visible cards:** first a detachable panel window, then desktop widgets (WidgetKit needs an Xcode target
   and can't poll live). [Stats desktop request, 16](https://github.com/exelban/stats/issues/1626). 3–5 days, then 1–2 weeks.
 - **Run some xbar/SwiftBar plugins** through a limited adapter, keeping approval. 1–2 weeks; full compatibility is open-ended.
-- **A reviewed recipe catalog**, after X5. Reviewed entries, not a free-for-all marketplace.
+- **A reviewed recipe catalog**, after X4. Reviewed entries, not a free-for-all marketplace.
 - **More hardware sensors.** Fan control and privileged helpers stay out.
 - **Translations** of the interface.
 - **An agent sessions card** (Working, Needs permission, Done) as a recipe on top of the inbox and pushed state,
