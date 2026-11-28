@@ -20,6 +20,7 @@ let package = Package(
         ]),
         .executableTarget(name: "Ekiben", dependencies: ["EkibenCore", "EkibenMCP"]),
         .testTarget(name: "EkibenCoreTests", dependencies: ["EkibenCore"]),
+        .testTarget(name: "EkibenTests", dependencies: ["Ekiben", "EkibenCore"]),
         .testTarget(name: "EkibenMCPTests", dependencies: ["EkibenMCP", "EkibenCore", .product(name: "MCP", package: "swift-sdk")]),
     ]
 )
