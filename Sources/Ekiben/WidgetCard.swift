@@ -147,7 +147,7 @@ struct WidgetCard: View {
             Text(widget.isPaused ? "Paused" : "Loading…").font(.callout).foregroundStyle(.secondary)
         case let .output(out):
             // Stale data stays readable but steps back, so it's never taken for live.
-            OutputView(output: out, tint: tint, dimmed: tick.stale)
+            OutputView(output: out, tint: tint, dimmed: tick.stale, stateInHeader: alert != nil)
                 .equatable()
         case let .needsApproval(command, changed):
             if interactive {
@@ -224,8 +224,9 @@ struct CardAlert: Equatable {
         case .needsApproval?: (status, word) = (.warn, "Needs your OK")
         case .failed?: (status, word) = (.error, "Failed")
         case .schemaError?: (status, word) = (.error, "Unreadable output")
-        case let .output(out)? where out.status == .error: (status, word) = (.error, Status.error.name)
-        case let .output(out)? where out.status == .warn: (status, word) = (.warn, Status.warn.name)
+        // The source's own words when it gave some ("Almost full"); they then leave the state line, so one dot says it.
+        case let .output(out)? where out.status == .error: (status, word) = (.error, out.state ?? Status.error.name)
+        case let .output(out)? where out.status == .warn: (status, word) = (.warn, out.state ?? Status.warn.name)
         default: return nil
         }
     }
@@ -343,16 +344,19 @@ struct OutputView: View, Equatable {
     let output: Output
     let tint: Color
     var dimmed = false
+    /// The state is already the header's status word (a card that needs you), so it isn't repeated here.
+    var stateInHeader = false
 
     private var dataColor: Color { dimmed ? .secondary : tint }
+    private var shownState: String? { stateInHeader ? nil : output.state }
     private var valueStyle: AnyShapeStyle { dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if output.state != nil || output.value != nil || output.spark != nil {
+            if shownState != nil || output.value != nil || output.spark != nil {
                 HStack(alignment: .bottom, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        if let state = output.state {
+                        if let state = shownState {
                             HStack(spacing: 6) {
                                 if let status = output.status { StatusDot(status: status, size: 8, dimmed: dimmed) }
                                 Text(state).font(.callout.weight(.medium))
@@ -372,7 +376,7 @@ struct OutputView: View, Equatable {
                     if let spark = output.spark, spark.count > 1 {
                         Spacer(minLength: 0)
                         Sparkline(values: spark, color: dataColor, unit: output.unit)
-                            .frame(maxWidth: output.value == nil && output.state == nil ? .infinity : 160)
+                            .frame(maxWidth: output.value == nil && shownState == nil ? .infinity : 160)
                             .frame(height: 40)
                     }
                 }
