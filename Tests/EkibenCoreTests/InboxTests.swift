@@ -76,6 +76,8 @@ import Testing
         #expect(!InboxReport(title: "Hello", link: "ekiben://refresh/all").problems().isEmpty)
         #expect(!InboxReport(title: "Hello", link: "https://user:pass@example.com").problems().isEmpty)
         #expect(!InboxReport(title: "Hello", body: String(repeating: "x", count: 4001)).problems().isEmpty)
+        let combining = String(repeating: "\u{0301}", count: 9000)
+        #expect(!InboxReport(title: "Hello", link: "https://example.com/?q=x" + combining).problems().isEmpty)
         let paths = paths(); defer { try? FileManager.default.removeItem(at: paths.root) }
         try paths.create()
         let file = paths.root.appending(path: "inbox.json")

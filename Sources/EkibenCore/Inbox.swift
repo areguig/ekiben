@@ -38,7 +38,7 @@ public struct InboxReport: Codable, Sendable, Equatable {
         }
         if let dedupKey, dedupKey.isEmpty { errors.append("dedupKey: must not be empty") }
         if let link {
-            guard link.count <= 2048, let url = URLComponents(string: link),
+            guard link.count <= 2048, link.utf8.count <= 8192, let url = URLComponents(string: link),
                   ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
                   let host = url.host, !host.isEmpty, url.user == nil, url.password == nil else {
                 return errors + ["link: an http(s) URL without embedded credentials, at most 2048 characters"]
