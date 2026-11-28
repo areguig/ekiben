@@ -131,10 +131,7 @@ struct PresetEditor: View {
             Form {
                 Section {
                     ForEach(preset.params, id: \.name) { param in
-                        TextField(text: binding(param), prompt: Text(prompt(param))) {
-                            Text(param.name == "url" ? "URL" : param.name.capitalized)
-                        }
-                        .help(param.summary)
+                        field(param).help(param.summary)
                     }
                 } header: {
                     Label(preset.title, systemImage: preset.icon)
@@ -196,6 +193,25 @@ struct PresetEditor: View {
         case let .failure(error):
             problem = WidgetStore.describe(error)
         }
+    }
+
+    @ViewBuilder private func field(_ param: Preset.Param) -> some View {
+        switch param.kind {
+        case .text:
+            TextField(text: binding(param), prompt: Text(prompt(param))) { Text(label(param)) }
+        case let .choice(options):
+            Picker(label(param), selection: binding(param)) {
+                if param.fallback == nil { Text("Choose…").tag("") }
+                ForEach(options, id: \.self) { Text($0).tag($0) }
+            }
+            .onAppear { if values[param.name] == nil, let first = param.fallback, !first.isEmpty { values[param.name] = first } }
+        case .credentialReference:
+            CredentialPicker(model: model, title: label(param), suggested: preset.id, reference: binding(param))
+        }
+    }
+
+    private func label(_ param: Preset.Param) -> String {
+        param.name == "url" ? "URL" : param.name.replacingOccurrences(of: "_", with: " ").capitalized
     }
 
     private func prompt(_ param: Preset.Param) -> String {
