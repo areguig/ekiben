@@ -10,7 +10,10 @@ actor FakeControl: EkibenControl {
 
     func report(_ report: InboxReport) async throws -> (item: InboxItem, created: Bool) { throw StoreError.invalid(["Not used by widget tests"]) }
     func inboxPage(limit: Int, cursor: String?) async throws -> InboxPage { throw StoreError.invalid(["Not used by widget tests"]) }
-    func card(_ id: String) async -> Sample? { nil }
+    func card(_ id: String) async -> Sample? { id == "sys" ? .output(Output()) : nil }
+    func freshness(_ id: String) async -> (last: Date?, stale: Bool) {
+        id == "sys" ? (Date(timeIntervalSinceNow: -600), true) : (nil, false)
+    }
     func reload() async { reloads += 1 }
     func run(widget: String, action: String) async -> (text: String, isError: Bool) { ("ran \(action)", false) }
 }
@@ -107,7 +110,9 @@ actor FakeControl: EkibenControl {
         try WidgetStore(folder: home.widgets).save(shared)
         _ = await tools.call("update_widget", ["widget": try widget(#"{"id":"open","title":"Renamed","group":"Work","source":{"type":"push"}}"#)])
         #expect(await tools.call("get_widget", ["id": "job"]).text.contains("not shared with agents"))
-        #expect(await tools.call("get_widget", ["id": "sys"]).text.contains("untrusted data"))
+        let system = await tools.call("get_widget", ["id": "sys"]).text
+        #expect(system.contains("untrusted data"))
+        #expect(system.contains("data from 10 min ago") && system.contains("STALE"))
         #expect(await tools.call("get_widget", ["id": "open"]).text.contains("untrusted data"))
         let listing = await tools.call("list_widgets", [:]).text
         #expect(listing.contains("job (Job): push — card data not shared with agents"))

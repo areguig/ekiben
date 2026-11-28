@@ -8,6 +8,8 @@ public protocol EkibenControl: Sendable {
     func report(_ report: InboxReport) async throws -> (item: InboxItem, created: Bool)
     func inboxPage(limit: Int, cursor: String?) async throws -> InboxPage
     func card(_ id: String) async -> Sample?
+    /// When the card last got good data, and whether that is older than the card expects.
+    func freshness(_ id: String) async -> (last: Date?, stale: Bool)
     /// Widget files or pushed state changed: show it now instead of at the next poll.
     func reload() async
     /// Runs an approved action; the text says what happened.
@@ -15,6 +17,10 @@ public protocol EkibenControl: Sendable {
 }
 
 /// The MCP tools: everything an agent needs to add, check and change widgets. Approving commands is not one of them.
+public extension EkibenControl {
+    func freshness(_ id: String) async -> (last: Date?, stale: Bool) { (nil, false) }
+}
+
 public struct Tools: Sendable {
     let widgets: WidgetStore
     let states: StateStore
@@ -258,13 +264,24 @@ public struct Tools: Sendable {
         let (all, broken) = widgets.load()
         var lines: [String] = []
         for widget in all {
-            let data = widget.sharedWithAgents ? Self.describe(await control.card(widget.id)) : "card data not shared with agents"
+            let data = widget.sharedWithAgents ? await shown(widget.id) : "card data not shared with agents"
             lines.append("- \(widget.id) (\(widget.title)): \(widget.source.type)\(widget.group.map { ", group \($0)" } ?? "")"
                          + "\(widget.pinned == true ? ", pinned" : "") — " + data)
         }
         if all.contains(where: \.sharedWithAgents) { lines.insert(Self.untrusted, at: 0) }
         for file in broken { lines.append("- BROKEN \(file.file): \(file.problem)") }
         return lines.isEmpty ? "No widgets yet." : lines.joined(separator: "\n")
+    }
+
+    /// What the card shows and how old it is, so an agent never presents old data as current.
+    private func shown(_ id: String) async -> String {
+        let text = Self.describe(await control.card(id))
+        let (last, stale) = await control.freshness(id)
+        guard let last else { return text }
+        let seconds = Int(max(0, Date().timeIntervalSince(last)))
+        let age = seconds < 120 ? "\(seconds) s" : seconds < 7200 ? "\(seconds / 60) min" : "\(seconds / 3600) h"
+        let stamp = last.formatted(.iso8601)
+        return text + " (data from \(age) ago, \(stamp)\(stale ? "; STALE: older than this card expects" : ""))"
     }
 
     /// Built-in sources plus the installed templates: the same list Add Widget shows.
@@ -278,7 +295,7 @@ public struct Tools: Sendable {
         guard widget.sharedWithAgents else {
             return "Card: not shared with agents. The user can turn on \"Readable by agents\" in this widget's editor; you can still change its settings."
         }
-        return Self.untrusted + "\nCard: " + Self.describe(await control.card(widget.id))
+        return Self.untrusted + "\nCard: " + (await shown(widget.id))
     }
 
     static func output(_ value: Value?) -> Result<Output, SchemaErrors> {
