@@ -27,6 +27,7 @@ final class Presenter: NSObject, NSWindowDelegate {
         panel.delegate = self
         panel.onCancel = { [weak self] in self?.hide() }
         NotificationCenter.default.addObserver(self, selector: #selector(placePanel), name: NSWindow.didResizeNotification, object: panel)
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
     private func observe() {
@@ -90,8 +91,13 @@ final class Presenter: NSObject, NSWindowDelegate {
 
     func toggle() { panel.isVisible ? hide() : show() }
 
+    /// Where this presentation hangs from, fixed while it's shown so content changes never move it to another display.
+    private var current: (screen: NSScreen, midX: CGFloat?, top: CGFloat)?
+
     func show() {
+        current = nil
         let place = placement()
+        current = place
         layout.available = place.top - place.screen.visibleFrame.minY - 16
         placePanel()
         NSApp.activate()
@@ -99,7 +105,11 @@ final class Presenter: NSObject, NSWindowDelegate {
         item.button?.highlight(true)
     }
 
+    /// A display was added, removed or rearranged: place the open panel again, with the room its screen has.
+    @objc private func screensChanged() { if panel.isVisible { show() } }
+
     func hide() {
+        current = nil
         panel.orderOut(nil)
         item.button?.highlight(false)
     }
@@ -108,6 +118,7 @@ final class Presenter: NSObject, NSWindowDelegate {
     /// pushed out by other items, or removed) at the top right of the screen with the pointer, so the hotkey and
     /// links still work.
     private func placement() -> (screen: NSScreen, midX: CGFloat?, top: CGFloat) {
+        if let current, current.midX == nil, NSScreen.screens.contains(current.screen) { return current }
         if let button = item.button, let window = button.window, let screen = window.screen, item.isVisible,
            window.occlusionState.contains(.visible) {
             let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
