@@ -140,7 +140,8 @@ struct WidgetCard: View {
             if interactive {
                 ApprovalView(widget: widget, command: command, changed: changed, model: model)
             } else {
-                Label("Needs your approval to run", systemImage: "lock.shield").font(.callout).foregroundStyle(.orange)
+                Label { Text("Needs your approval to run") } icon: { Image(systemName: "lock.shield").foregroundStyle(.orange) }
+                    .font(.callout)
             }
         case let .schemaError(problems):
             ProblemView(title: "The output doesn't match schema v1", lines: problems, symbol: "exclamationmark.triangle.fill", color: .red)
@@ -242,8 +243,8 @@ struct Freshness: View {
         if widget.isPaused {
             badge("Paused", symbol: "pause.fill", style: AnyShapeStyle(.secondary))
         } else if tick.stale, let last {
-            badge(Self.staleStamp(last, now: tick.now), symbol: "clock.badge.exclamationmark", style: AnyShapeStyle(Color.orange))
-                .fontWeight(.semibold)
+            Label { Text(Self.staleStamp(last, now: tick.now)) } icon: { Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange) }
+                .labelStyle(.titleAndIcon).font(.caption.weight(.semibold)).monospacedDigit()
                 .help("No fresh data since \(last.formatted(date: .omitted, time: .shortened))")
         } else if case .push = widget.source, let last {
             Text(Self.age(last, now: tick.now)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
@@ -285,9 +286,9 @@ struct CompactValue: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if let status = output.status, output.state != nil { StatusDot(status: status, size: 6) }
+            if let status = output.status, output.state != nil { StatusDot(status: status, size: 6, dimmed: dimmed) }
             Text(text).font(.callout.weight(.medium)).monospacedDigit().lineLimit(1)
-                .foregroundStyle(dimmed ? AnyShapeStyle(.secondary) : OutputView.style(output.status, neutral: .primary))
+                .foregroundStyle(OutputView.textStyle(output.status, dimmed: dimmed))
         }
     }
 
@@ -319,9 +320,9 @@ struct OutputView: View, Equatable {
                     VStack(alignment: .leading, spacing: 4) {
                         if let state = output.state {
                             HStack(spacing: 6) {
-                                if let status = output.status { StatusDot(status: status, size: 8) }
+                                if let status = output.status { StatusDot(status: status, size: 8, dimmed: dimmed) }
                                 Text(state).font(.callout.weight(.medium))
-                                    .foregroundStyle(Self.stateStyle(output.status, dimmed: dimmed))
+                                    .foregroundStyle(Self.textStyle(output.status, dimmed: dimmed))
                             }
                         }
                         if let value = output.value {
@@ -371,12 +372,9 @@ struct OutputView: View, Equatable {
                         GridRow {
                             Text(row.label).foregroundStyle(.secondary)
                             HStack(spacing: 4) {
-                                if let status = row.status, status == .warn || status == .error {
-                                    Image(systemName: status.symbol).imageScale(.small).accessibilityLabel(status.name)
-                                }
-                                Text(row.value).monospacedDigit()
+                                if let status = row.status { StatusMark(status: status, dimmed: dimmed) }
+                                Text(row.value).monospacedDigit().foregroundStyle(Self.textStyle(row.status, dimmed: dimmed))
                             }
-                            .foregroundStyle(OutputView.rowStyle(row.status, dimmed: dimmed))
                             .frame(maxWidth: .infinity, alignment: .trailing)
                         }
                         .accessibilityElement(children: .combine)
@@ -387,28 +385,16 @@ struct OutputView: View, Equatable {
         }
     }
 
-    /// A row value: warnings and errors keep their colour; anything else follows the card (primary, or dimmed).
-    static func rowStyle(_ status: Status?, dimmed: Bool) -> AnyShapeStyle {
-        guard let status, keepsColour(status, dimmed: dimmed) else { return dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary) }
-        return AnyShapeStyle(status.color)
+    /// Status words and values are text, so they stay in `.primary` (status colours on a card fill fail contrast in light
+    /// mode); their colour goes on the dot or symbol beside them. Idle and data that isn't live read as secondary.
+    static func textStyle(_ status: Status?, dimmed: Bool) -> AnyShapeStyle {
+        textIsSecondary(status, dimmed: dimmed) ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)
     }
 
-    /// The state line ("Running tests"): its status colour, or secondary once the data isn't live (warnings and errors
-    /// keep their colour).
-    static func stateStyle(_ status: Status?, dimmed: Bool) -> AnyShapeStyle {
-        guard dimmed else { return style(status) }
-        if let status, keepsColour(status, dimmed: true) { return style(status) }
-        return AnyShapeStyle(.secondary)
-    }
+    nonisolated static func textIsSecondary(_ status: Status?, dimmed: Bool) -> Bool { dimmed || status == .muted }
 
     /// On data that isn't live only warnings and errors keep their colour.
-    static func keepsColour(_ status: Status, dimmed: Bool) -> Bool { !dimmed || status == .warn || status == .error }
-
-    /// Neutral and muted states read as secondary text; the others take their status colour.
-    static func style(_ status: Status?, neutral: some ShapeStyle = .secondary) -> AnyShapeStyle {
-        guard let status, status != .muted else { return AnyShapeStyle(neutral) }
-        return AnyShapeStyle(status.color)
-    }
+    nonisolated static func keepsColour(_ status: Status, dimmed: Bool) -> Bool { !dimmed || status == .warn || status == .error }
 }
 
 /// A small labelled value on its own background.
@@ -419,8 +405,11 @@ struct Tile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(row.label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-            Text(row.value).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1)
-                .foregroundStyle(OutputView.rowStyle(row.status, dimmed: dimmed))
+            HStack(spacing: 4) {
+                if let status = row.status { StatusMark(status: status, dimmed: dimmed) }
+                Text(row.value).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1)
+                    .foregroundStyle(OutputView.textStyle(row.status, dimmed: dimmed))
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -499,7 +488,7 @@ struct ProblemView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(title, systemImage: symbol).font(.callout.weight(.medium)).foregroundStyle(color)
+            Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(color) }.font(.callout.weight(.medium))
             ForEach(lines.prefix(4), id: \.self) { line in
                 Text(line).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
             }

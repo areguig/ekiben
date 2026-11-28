@@ -39,6 +39,12 @@ struct ViewLogicTests {
         #expect(OutputView.keepsColour(.busy, dimmed: false))
     }
 
+    @Test func statusWordsStayPrimaryUnlessIdleOrNotLive() {
+        for status in [Status.ok, .warn, .error, .busy, nil] { #expect(!OutputView.textIsSecondary(status, dimmed: false)) }
+        #expect(OutputView.textIsSecondary(.muted, dimmed: false))
+        #expect(OutputView.textIsSecondary(.error, dimmed: true))
+    }
+
     @Test func gaugesSpeakTheirStatus() {
         #expect(GaugeRing.spoken(Gauge(label: "Memory", value: 0.62, status: .warn)) == "62 percent, Warning")
         #expect(GaugeRing.spoken(Gauge(label: "Disk", value: 0.4)) == "40 percent")

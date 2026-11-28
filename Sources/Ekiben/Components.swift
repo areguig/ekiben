@@ -2,13 +2,32 @@ import EkibenCore
 import SwiftUI
 
 /// The coloured dot of a status.
+/// `dimmed`: on data that isn't live, only warnings and errors keep their colour.
 struct StatusDot: View {
     let status: Status
     var size: CGFloat = 7
+    var dimmed = false
 
     var body: some View {
-        Circle().fill(status.color).frame(width: size, height: size)
+        Circle().fill(OutputView.keepsColour(status, dimmed: dimmed) ? status.color : Color.secondary).frame(width: size, height: size)
             .accessibilityLabel(Text(status.name))
+    }
+}
+
+/// The mark before a row's value: a symbol for warnings and errors, a dot while busy, nothing when fine or idle.
+struct StatusMark: View {
+    let status: Status
+    var dimmed = false
+
+    var body: some View {
+        switch status {
+        case .warn, .error:
+            Image(systemName: status.symbol).imageScale(.small).foregroundStyle(status.color).accessibilityLabel(status.name)
+        case .busy:
+            StatusDot(status: status, size: 6, dimmed: dimmed)
+        case .ok, .muted:
+            EmptyView()
+        }
     }
 }
 
