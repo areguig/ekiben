@@ -2,13 +2,14 @@ import AppKit
 import EkibenCore
 import SwiftUI
 
-/// What the menu bar item opens: every widget's card, then the ask box.
+/// What the menu bar item opens: every widget's card. An agent's answer shows under them while there is one (after
+/// "Ask Agent to Fix", say); asking an agent to build a card lives in Add Widget.
 struct PanelView: View {
     let model: AppModel
     var layout = PanelLayout()
     @AppStorage("compactCards") private var compact = false
     @State private var contentHeight: CGFloat = 0
-    /// Everything but the cards: header, banners, ask box and its answer.
+    /// Everything but the cards: header, banners and an agent's answer.
     @State private var chromeHeight: CGFloat = 200
     @State private var totalHeight: CGFloat = 0
     @State private var cardsHeight: CGFloat = 0
@@ -29,7 +30,7 @@ struct PanelView: View {
             } else {
                 cards
             }
-            AskBox(model: model, prompt: "Ask \(model.settings.currentAgent.name) to add or change a widget", compact: true)
+            if model.asker.phase != .idle { AskAnswer(model: model) }
         }
         .padding(14)
         .frame(width: Metrics.panelWidth)
@@ -198,8 +199,6 @@ struct UndoBanner: View {
 struct AskBox: View {
     let model: AppModel
     let prompt: String
-    /// The panel's version: smaller, with the connection line under it.
-    let compact: Bool
     @State private var request = ""
     @State private var recall: Int?
     @State private var draft = ""
@@ -243,30 +242,11 @@ struct AskBox: View {
                     .accessibilityLabel("Send")
                 }
             }
-            answer
-            if compact { ConnectionLine(model: model) }
+            AskAnswer(model: model)
         }
     }
 
     private var canSend: Bool { !request.trimmingCharacters(in: .whitespaces).isEmpty && model.agentAvailable != false }
-
-    @ViewBuilder private var answer: some View {
-        switch asker.phase {
-        case .idle:
-            EmptyView()
-        case let .asking(agent):
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text("\(agent) is working on it… You can close the panel.").font(.caption).foregroundStyle(.secondary)
-            }
-        case let .answered(text):
-            AnswerView(model: model, text: text, symbol: "checkmark.circle.fill", color: .green)
-        case let .failed(text):
-            AnswerView(model: model, text: text, symbol: "exclamationmark.triangle.fill", color: .orange)
-        case .cancelled:
-            AnswerView(model: model, text: "Stopped.", symbol: "stop.circle.fill", color: .secondary)
-        }
-    }
 
     private func send() {
         guard canSend else { return }
@@ -292,6 +272,29 @@ struct AskBox: View {
         recall = next
         request = history[next].request
         return .handled
+    }
+}
+
+/// Where a request to the agent stands: working, its answer, a failure, or stopped.
+struct AskAnswer: View {
+    let model: AppModel
+
+    var body: some View {
+        switch model.asker.phase {
+        case .idle:
+            EmptyView()
+        case let .asking(agent):
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("\(agent) is working on it… You can close the panel.").font(.caption).foregroundStyle(.secondary)
+            }
+        case let .answered(text):
+            AnswerView(model: model, text: text, symbol: "checkmark.circle.fill", color: .green)
+        case let .failed(text):
+            AnswerView(model: model, text: text, symbol: "exclamationmark.triangle.fill", color: .orange)
+        case .cancelled:
+            AnswerView(model: model, text: "Stopped.", symbol: "stop.circle.fill", color: .secondary)
+        }
     }
 }
 
@@ -327,38 +330,6 @@ struct AnswerView: View {
         }
         .padding(8)
         .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-    }
-}
-
-/// One plain line under the ask box: who will answer, who is connected, and a fix when something is off.
-struct ConnectionLine: View {
-    let model: AppModel
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol).foregroundStyle(color).font(.caption2)
-            Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Spacer(minLength: 0)
-            if needsSetup {
-                Button("Set Up…") { Windows.shared.show(.settings(.agents)) }
-                    .buttonStyle(.link).font(.caption)
-            }
-        }
-        .padding(.leading, 2)
-        .task { if model.agentAvailable == nil { await model.checkAgent() } }
-    }
-
-    private var agent: String { model.settings.currentAgent.name }
-    private var needsSetup: Bool { model.serverProblem != nil || model.agentAvailable == false }
-
-    private var symbol: String { needsSetup ? "exclamationmark.triangle.fill" : "checkmark.circle.fill" }
-    private var color: Color { needsSetup ? .orange : .green }
-
-    private var text: String {
-        if model.serverProblem != nil { return "Agents can't reach Ekiben: port \(model.port) is busy" }
-        if model.agentAvailable == false { return "\(agent) isn't installed" }
-        if model.connected.isEmpty { return "\(agent) answers here" }
-        return "\(agent) answers here · \(ListFormatter.localizedString(byJoining: model.connected)) connected"
     }
 }
 

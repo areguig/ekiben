@@ -25,7 +25,10 @@ struct LibraryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            AskBox(model: model, prompt: "Or describe it: “my GitLab MRs with CI status”", compact: false)
+            // Only with an agent installed to answer.
+            if model.agentAvailable == true {
+                AskBox(model: model, prompt: "Describe a card: “my GitLab MRs with CI status”")
+            }
             TemplateNotes(model: model)
             if presets.isEmpty {
                 ContentUnavailableView.search(text: search)
