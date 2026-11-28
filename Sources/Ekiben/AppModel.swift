@@ -22,6 +22,9 @@ final class AppModel {
     private(set) var notificationProblem: String?
     private(set) var hotkeyProblem: String?
     var openPanel: (() -> Void)?
+    /// Windows a link can open: settings, the widget library, one widget's editor. Never runs anything.
+    enum LinkWindow: Equatable { case settings, add, edit(String) }
+    var showWindow: ((LinkWindow) -> Void)?
     private var undoChanges: FileChanges?
     private var storedSettings: Settings
     private let hotkey = Hotkey()
@@ -313,6 +316,14 @@ final class AppModel {
         switch url.host?.lowercased() {
         case "open" where url.path.isEmpty || url.path == "/":
             openPanel?(); return true
+        case "settings" where url.path.isEmpty || url.path == "/":
+            showWindow?(.settings); return true
+        case "add" where url.path.isEmpty || url.path == "/":
+            showWindow?(.add); return true
+        case "edit":
+            let components = url.pathComponents.filter { $0 != "/" }
+            guard components.count == 1, widgets.contains(where: { $0.id == components[0] }) else { return false }
+            showWindow?(.edit(components[0])); return true
         case "refresh":
             let components = url.pathComponents.filter { $0 != "/" }
             guard components.count == 1, let widget = widgets.first(where: { $0.id == components[0] }) else { return false }

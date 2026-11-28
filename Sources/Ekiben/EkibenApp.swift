@@ -32,6 +32,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         presenter = Presenter(model: model)
         pins = Pins(model: model)
         model.openPanel = { [weak self] in self?.presenter?.show() }
+        model.showWindow = { target in
+            switch target {
+            case .settings: Windows.shared.show(.settings(nil))
+            case .add: Windows.shared.show(.library(nil))
+            case let .edit(id): Windows.shared.show(.edit(id))
+            }
+        }
+        Windows.shared.willShow = { [weak self] in self?.presenter?.hide() }
         if let folder = Launch.snapshot { Task { await Snapshot.take(model: model, to: folder) } }
     }
 

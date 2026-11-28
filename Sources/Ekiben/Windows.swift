@@ -28,7 +28,7 @@ final class Windows: NSObject, NSWindowDelegate {
         case let .settings(tab):
             if let tab { nav.settingsTab = tab }
             key = "settings"
-            make = { Self.window(SettingsView(model: self.model, nav: self.nav), title: "Ekiben Settings", size: NSSize(width: 620, height: 500), resizable: false) }
+            make = { Self.window(SettingsView(model: self.model, nav: self.nav), title: "Ekiben Settings", size: NSSize(width: 620, height: 520), resizable: false, fullSize: false) }
         case let .library(category):
             nav.libraryCategory = category
             key = "library"
@@ -37,7 +37,7 @@ final class Windows: NSObject, NSWindowDelegate {
             // One window per widget, so opening another never drops unsaved edits.
             key = "edit-\(id)"
             let title = model.widgets.first { $0.id == id }?.title ?? id
-            make = { Self.window(EditView(model: self.model, id: id), title: "Edit “\(title)”", size: NSSize(width: 520, height: 620), resizable: true) }
+            make = { Self.window(EditView(model: self.model, id: id), title: "Edit “\(title)”", size: NSSize(width: 520, height: 620), resizable: true, fullSize: false) }
         }
         let window = open[key] ?? {
             let window = make()
@@ -48,9 +48,25 @@ final class Windows: NSObject, NSWindowDelegate {
             open[key] = window
             return window
         }()
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
+        willShow()
+        bringToFront(window)
+    }
+
+    /// Hides the panel, which floats above windows.
+    var willShow: () -> Void = {}
+
+    /// A menu bar app is not active and has no Dock icon, so macOS keeps its new windows behind the current app.
+    /// Becoming a regular app takes a turn of the run loop; only then does activation succeed.
+    private func bringToFront(_ window: NSWindow) {
+        let wasAccessory = NSApp.activationPolicy() != .regular
+        if wasAccessory { NSApp.setActivationPolicy(.regular) }
         window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + (wasAccessory ? 0.15 : 0)) {
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            window.orderFrontRegardless()
+        }
     }
 
     func close(_ key: String) { open[key]?.performClose(nil) }
@@ -61,11 +77,13 @@ final class Windows: NSObject, NSWindowDelegate {
         if open.isEmpty { NSApp.setActivationPolicy(.accessory) }
     }
 
-    private static func window(_ view: some View, title: String, size: NSSize, resizable: Bool) -> NSWindow {
+    /// `fullSize` lets content run under the title bar, for split views; forms keep the plain title bar.
+    private static func window(_ view: some View, title: String, size: NSSize, resizable: Bool, fullSize: Bool = true) -> NSWindow {
         let controller = NSHostingController(rootView: view)
         let window = NSWindow(contentViewController: controller)
         window.title = title
-        window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+        window.styleMask = [.titled, .closable, .miniaturizable]
+        if fullSize { window.styleMask.insert(.fullSizeContentView) }
         if resizable { window.styleMask.insert(.resizable) }
         window.setContentSize(size)
         if resizable { window.contentMinSize = NSSize(width: size.width * 0.8, height: size.height * 0.8) }
