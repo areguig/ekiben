@@ -53,7 +53,7 @@ struct GeneralPage: View {
             } header: {
                 Text("Keyboard")
             } footer: {
-                Text("Works from any app. In the panel: ⌘N adds a widget, ⌘R refreshes all, ⌘Z undoes, ⌘, opens Settings, Esc closes.").settingsFooter()
+                Text("Works from any app. In the panel: ⌘N adds a widget, ⌘R refreshes all, ⌘Z undoes, ⌘, opens Settings, Esc closes. If the menu bar icon is hidden, behind the notch for example, use the shortcut or open Ekiben again from Spotlight.").settingsFooter()
             }
 
             Section {
