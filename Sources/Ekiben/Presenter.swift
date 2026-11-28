@@ -91,10 +91,8 @@ final class Presenter: NSObject, NSWindowDelegate {
     func toggle() { panel.isVisible ? hide() : show() }
 
     func show() {
-        if let button = item.button, let window = button.window, let screen = window.screen ?? NSScreen.main {
-            let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
-            layout.available = anchor.minY - screen.visibleFrame.minY - 16
-        }
+        let place = placement()
+        layout.available = place.top - place.screen.visibleFrame.minY - 16
         placePanel()
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
@@ -106,17 +104,37 @@ final class Presenter: NSObject, NSWindowDelegate {
         item.button?.highlight(false)
     }
 
-    /// Under the menu bar item, its top edge fixed while the content grows or shrinks.
-    @objc private func placePanel() {
-        guard let button = item.button, let window = button.window else { return }
-        let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
-        let screen = window.screen ?? NSScreen.main
-        let size = panel.frame.size
-        var x = anchor.midX - size.width / 2
-        if let visible = screen?.visibleFrame {
-            x = min(max(x, visible.minX + 8), visible.maxX - size.width - 8)
+    /// Where the panel hangs from: under the menu bar item when it can be seen, otherwise (hidden behind the notch,
+    /// pushed out by other items, or removed) at the top right of the screen with the pointer, so the hotkey and
+    /// links still work.
+    private func placement() -> (screen: NSScreen, midX: CGFloat?, top: CGFloat) {
+        if let button = item.button, let window = button.window, let screen = window.screen, item.isVisible,
+           window.occlusionState.contains(.visible) {
+            let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+            if screen.frame.contains(NSPoint(x: anchor.midX, y: anchor.midY)), !Self.underNotch(anchor, on: screen) {
+                return (screen, anchor.midX, anchor.minY - 6)
+            }
         }
-        let origin = NSPoint(x: x.rounded(), y: (anchor.minY - 6 - size.height).rounded())
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens[0]
+        return (screen, nil, screen.visibleFrame.maxY - 6)
+    }
+
+    /// Items that don't fit beside the notch are drawn behind it.
+    private static func underNotch(_ rect: NSRect, on screen: NSScreen) -> Bool {
+        guard let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else { return false }
+        return rect.midX > left.maxX && rect.midX < right.minX
+    }
+
+    /// Its top edge stays put while the content grows or shrinks.
+    @objc private func placePanel() {
+        let place = placement()
+        let size = panel.frame.size
+        let visible = place.screen.visibleFrame
+        var x = (place.midX ?? visible.maxX) - size.width / 2
+        if place.midX == nil { x = visible.maxX - size.width - 8 }
+        x = min(max(x, visible.minX + 8), visible.maxX - size.width - 8)
+        let origin = NSPoint(x: x.rounded(), y: (place.top - size.height).rounded())
         if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
     }
 
