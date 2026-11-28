@@ -23,6 +23,21 @@ struct ViewLogicTests {
         #expect(Freshness.age(now.addingTimeInterval(-7200), now: now) == "2 h ago")
     }
 
+    @Test func staleStampNamesTheAge() {
+        let now = Date()
+        #expect(Freshness.staleStamp(now, now: now) == "Stale")
+        #expect(Freshness.staleStamp(now.addingTimeInterval(-720), now: now) == "Stale · 12 min")
+        #expect(Freshness.staleStamp(now.addingTimeInterval(-7200), now: now) == "Stale · 2 h")
+    }
+
+    @Test func dimmedDataKeepsOnlyWarningsAndErrorsInColour() {
+        #expect(!OutputView.keepsColour(.busy, dimmed: true))
+        #expect(!OutputView.keepsColour(.ok, dimmed: true))
+        #expect(OutputView.keepsColour(.warn, dimmed: true))
+        #expect(OutputView.keepsColour(.error, dimmed: true))
+        #expect(OutputView.keepsColour(.busy, dimmed: false))
+    }
+
     @Test func refreshIntervalsReadNaturally() {
         #expect(RefreshPicker.text(5) == "5 s")
         #expect(RefreshPicker.text(120) == "2 min")

@@ -82,7 +82,11 @@ struct WidgetCard: View {
                 StatusDot(status: status)
             }
             Spacer(minLength: 4)
-            if compact, let output, !needsUser { CompactValue(output: output) }
+            if compact, let output, !needsUser {
+                TimelineView(.periodic(from: .now, by: 5)) { context in
+                    CompactValue(output: output, dimmed: model.state.isStale(widget.id, at: context.date))
+                }
+            }
             Freshness(model: model, widget: widget)
             if interactive {
                 if model.state.refreshing.contains(widget.id) {
@@ -120,7 +124,10 @@ struct WidgetCard: View {
         case nil:
             Text(widget.isPaused ? "Paused" : "Loading…").font(.callout).foregroundStyle(.secondary)
         case let .output(out):
-            OutputView(output: out, tint: widget.tint)
+            // Stale data stays readable but steps back, so it's never taken for live.
+            TimelineView(.periodic(from: .now, by: 5)) { context in
+                OutputView(output: out, tint: widget.tint, dimmed: model.state.isStale(widget.id, at: context.date))
+            }
         case let .needsApproval(command, changed):
             if interactive {
                 ApprovalView(widget: widget, command: command, changed: changed, model: model)
@@ -148,7 +155,7 @@ struct WidgetCard: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                OutputView(output: out, tint: widget.tint).opacity(0.55)
+                OutputView(output: out, tint: widget.tint, dimmed: true)
             }
             .accessibilityElement(children: .combine)
         }
@@ -228,7 +235,8 @@ struct Freshness: View {
             if widget.isPaused {
                 badge("Paused", symbol: "pause.fill", style: AnyShapeStyle(.secondary))
             } else if model.state.isStale(widget.id, at: context.date), let last {
-                badge(Self.age(last, now: context.date), symbol: "clock.badge.exclamationmark", style: AnyShapeStyle(Color.orange))
+                badge(Self.staleStamp(last, now: context.date), symbol: "clock.badge.exclamationmark", style: AnyShapeStyle(Color.orange))
+                    .fontWeight(.semibold)
                     .help("No fresh data since \(last.formatted(date: .omitted, time: .shortened))")
             } else if case .push = widget.source, let last {
                 Text(Self.age(last, now: context.date)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
@@ -243,24 +251,37 @@ struct Freshness: View {
 
     /// "now", "40 s ago", "3 min ago", "2 h ago".
     static func age(_ date: Date, now: Date) -> String {
+        let span = span(date, now: now)
+        return span == "now" ? span : "\(span) ago"
+    }
+
+    /// "Stale · 12 min": the stamp on a card whose data is past its deadline.
+    static func staleStamp(_ date: Date, now: Date) -> String {
+        let span = span(date, now: now)
+        return span == "now" ? "Stale" : "Stale · \(span)"
+    }
+
+    /// "now", "40 s", "3 min", "2 h", "1 d".
+    static func span(_ date: Date, now: Date) -> String {
         let seconds = max(0, now.timeIntervalSince(date))
         if seconds < 5 { return "now" }
-        if seconds < 60 { return "\(Int(seconds)) s ago" }
-        if seconds < 3600 { return "\(Int(seconds / 60)) min ago" }
-        if seconds < 86400 { return "\(Int(seconds / 3600)) h ago" }
-        return "\(Int(seconds / 86400)) d ago"
+        if seconds < 60 { return "\(Int(seconds)) s" }
+        if seconds < 3600 { return "\(Int(seconds / 60)) min" }
+        if seconds < 86400 { return "\(Int(seconds / 3600)) h" }
+        return "\(Int(seconds / 86400)) d"
     }
 }
 
 /// The one-line summary of an output in compact mode: its pin text, state or value.
 struct CompactValue: View {
     let output: Output
+    var dimmed = false
 
     var body: some View {
         HStack(spacing: 5) {
             if let status = output.status, output.state != nil { StatusDot(status: status, size: 6) }
             Text(text).font(.callout.weight(.medium)).monospacedDigit().lineLimit(1)
-                .foregroundStyle(OutputView.style(output.status, neutral: .primary))
+                .foregroundStyle(dimmed ? AnyShapeStyle(.secondary) : OutputView.style(output.status, neutral: .primary))
         }
     }
 
@@ -274,9 +295,15 @@ struct CompactValue: View {
 }
 
 /// The parts of an output, each shown only when present.
+/// `dimmed` is for data that isn't live (stale, or the last good data after a failure): values and visuals step back to
+/// secondary, while warnings and errors keep their colour so they stay legible.
 struct OutputView: View {
     let output: Output
     let tint: Color
+    var dimmed = false
+
+    private var dataColor: Color { dimmed ? .secondary : tint }
+    private var valueStyle: AnyShapeStyle { dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -286,12 +313,15 @@ struct OutputView: View {
                         if let state = output.state {
                             HStack(spacing: 6) {
                                 if let status = output.status { StatusDot(status: status, size: 8) }
-                                Text(state).font(.callout.weight(.medium)).foregroundStyle(Self.style(output.status))
+                                Text(state).font(.callout.weight(.medium))
+                                    .foregroundStyle(output.status.map { Self.keepsColour($0, dimmed: dimmed) } ?? !dimmed
+                                                     ? Self.style(output.status) : AnyShapeStyle(.secondary))
                             }
                         }
                         if let value = output.value {
                             HStack(alignment: .lastTextBaseline, spacing: 4) {
                                 Text(value).font(.system(.title, design: .rounded, weight: .bold)).monospacedDigit()
+                                    .foregroundStyle(valueStyle)
                                     .contentTransition(.numericText())
                                 if let unit = output.unit { Text(unit).font(.callout.weight(.medium)).foregroundStyle(.secondary) }
                             }
@@ -300,7 +330,7 @@ struct OutputView: View {
                     }
                     if let spark = output.spark, spark.count > 1 {
                         Spacer(minLength: 0)
-                        Sparkline(values: spark, color: tint, unit: output.unit)
+                        Sparkline(values: spark, color: dataColor, unit: output.unit)
                             .frame(maxWidth: output.value == nil && output.state == nil ? .infinity : 160)
                             .frame(height: 40)
                     }
@@ -314,16 +344,16 @@ struct OutputView: View {
                     HStack {
                         Text(output.progressLabel ?? "Progress").foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(Int((progress * 100).rounded()))%").monospacedDigit()
+                        Text("\(Int((progress * 100).rounded()))%").monospacedDigit().foregroundStyle(valueStyle)
                     }
                     .font(.caption)
-                    ProgressBar(value: progress, color: tint)
+                    ProgressBar(value: progress, color: dataColor)
                 }
                 .accessibilityElement(children: .combine)
             }
             if let tiles = output.tiles, !tiles.isEmpty {
                 HStack(spacing: 8) {
-                    ForEach(Array(tiles.enumerated()), id: \.offset) { _, tile in Tile(row: tile) }
+                    ForEach(Array(tiles.enumerated()), id: \.offset) { _, tile in Tile(row: tile, dimmed: dimmed) }
                 }
             }
             if let gauges = output.gauges, !gauges.isEmpty {
@@ -340,7 +370,7 @@ struct OutputView: View {
                                 }
                                 Text(row.value).monospacedDigit()
                             }
-                            .foregroundStyle(row.status.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.primary))
+                            .foregroundStyle(OutputView.rowStyle(row.status, dimmed: dimmed))
                             .frame(maxWidth: .infinity, alignment: .trailing)
                         }
                         .accessibilityElement(children: .combine)
@@ -350,6 +380,15 @@ struct OutputView: View {
             }
         }
     }
+
+    /// A row value: warnings and errors keep their colour; anything else follows the card (primary, or dimmed).
+    static func rowStyle(_ status: Status?, dimmed: Bool) -> AnyShapeStyle {
+        guard let status, keepsColour(status, dimmed: dimmed) else { return dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary) }
+        return AnyShapeStyle(status.color)
+    }
+
+    /// On data that isn't live only warnings and errors keep their colour.
+    static func keepsColour(_ status: Status, dimmed: Bool) -> Bool { !dimmed || status == .warn || status == .error }
 
     /// Neutral and muted states read as secondary text; the others take their status colour.
     static func style(_ status: Status?, neutral: some ShapeStyle = .secondary) -> AnyShapeStyle {
@@ -361,12 +400,13 @@ struct OutputView: View {
 /// A small labelled value on its own background.
 struct Tile: View {
     let row: Row
+    var dimmed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(row.label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             Text(row.value).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1)
-                .foregroundStyle(row.status.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.primary))
+                .foregroundStyle(OutputView.rowStyle(row.status, dimmed: dimmed))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
