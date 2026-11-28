@@ -83,8 +83,8 @@ final class Pins: NSObject {
     static func content(_ widget: Widget, _ sample: Sample?) -> (Status, String) {
         switch sample {
         case let .output(out)?: (out.status ?? .ok, out.pinText ?? widget.title)
-        case .needsApproval?, .schemaError?: (.warn, widget.title)
-        case .failed?: (.error, widget.title)
+        case .needsApproval?: (.warn, widget.title)
+        case .failed?, .schemaError?: (.error, widget.title)
         case .waiting?, nil: (.muted, widget.title)
         }
     }

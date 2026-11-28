@@ -138,7 +138,7 @@ struct WidgetCard: View {
             ProblemView(title: "The output doesn't match schema v1", lines: problems, symbol: "exclamationmark.triangle.fill", color: .red)
             lastGood
         case let .failed(problem):
-            ProblemView(title: problem, lines: [], symbol: "exclamationmark.circle.fill", color: .orange)
+            ProblemView(title: problem, lines: [], symbol: "exclamationmark.circle.fill", color: .red)
             lastGood
         case .waiting:
             Text("Waiting for its first update").font(.callout).foregroundStyle(.secondary)
