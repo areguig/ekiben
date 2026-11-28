@@ -80,4 +80,16 @@ struct SummaryTests {
         #expect(Summary.groupToOpen(for: "c", in: sections, collapsed: []) == nil)
         #expect(Summary.groupToOpen(for: "a", in: sections, collapsed: ["Work"]) == nil)
     }
+
+    @Test func theMenuBarDotLightsForWarningsAndNamesWhatNeedsYou() {
+        let warning = Summary.make([.init(id: "disk", title: "Disk", sample: out(.warn, value: "91", unit: "%"))])
+        #expect(Summary.attention(warning, broken: 0, unread: 0) == "Disk 91 %")
+        let calm = Summary.make([.init(id: "cpu", title: "CPU", sample: out())])
+        #expect(Summary.attention(calm, broken: 0, unread: 0) == nil)
+        #expect(Summary.attention(calm, broken: 1, unread: 3) == "1 widget file can't be read · 3 new reports")
+        let hidden = Summary.make([.init(id: "g", title: "Garage", sample: .failed("x"), hidden: true)])
+        #expect(Summary.attention(hidden, broken: 0, unread: 0) == "1 in hidden groups needs you")
+        let many = Summary.make((1...3).map { .init(id: "\($0)", title: "C\($0)", sample: .failed("x")) })
+        #expect(Summary.attention(many, broken: 0, unread: 1) == "C1, C2 and 1 more need you · 1 new report")
+    }
 }

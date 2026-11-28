@@ -158,15 +158,10 @@ final class AppModel {
     var widgets: [Widget] { state.widgets }
     var pinned: [Widget] { state.widgets.filter { $0.pinned == true } }
 
-    /// The menu bar icon asks for a look when a card needs the user.
-    var needsAttention: Bool {
-        state.samples.values.contains { sample in
-            switch sample {
-            case .needsApproval, .schemaError, .failed: true
-            case let .output(out): out.status == .error
-            case .waiting: false
-            }
-        } || !state.broken.isEmpty || state.unreadCount > 0
+    /// The menu bar icon's dot: on when anything needs the user (the same cards the edges, the summary and the badges
+    /// count, warnings included), a broken widget file or unread reports. Its words name what.
+    var attention: String? {
+        Summary.attention(summary(), broken: state.broken.count, unread: state.unreadCount)
     }
 
     func approve(_ widget: Widget) {

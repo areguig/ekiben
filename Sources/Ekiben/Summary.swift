@@ -121,6 +121,24 @@ struct Summary: Equatable {
         return needing > 0 ? "\(needing) need\(needing == 1 ? "s" : "") you · \(fine) fine" : calm
     }
 
+    /// What the menu bar dot says: "Disk 91 % · Backup needs your OK · 3 new reports", nil when nothing needs you.
+    /// Every card counts here, hidden groups included: the dot is the one signal outside the panel.
+    nonisolated static func attention(_ summary: Summary, broken: Int, unread: Int) -> String? {
+        var parts: [String] = []
+        if summary.items.count > 2 {
+            let names = summary.items.prefix(2).map(\.name).joined(separator: ", ")
+            parts.append("\(names) and \(summary.items.count - 2) more need you")
+        } else {
+            parts += summary.items.map { "\($0.name) \($0.detail)" }
+        }
+        if summary.hiddenNeeding > 0 {
+            parts.append("\(summary.hiddenNeeding) in hidden groups need\(summary.hiddenNeeding == 1 ? "s" : "") you")
+        }
+        if broken > 0 { parts.append(broken == 1 ? "1 widget file can't be read" : "\(broken) widget files can't be read") }
+        if unread > 0 { parts.append(unread == 1 ? "1 new report" : "\(unread) new reports") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     /// Whether a group shown collapsed should open before jumping to the card.
     nonisolated static func groupToOpen(for id: String, in sections: [(name: String?, ids: [String])], collapsed: Set<String>) -> String? {
         guard let section = sections.first(where: { $0.ids.contains(id) }), let name = section.name, collapsed.contains(name) else { return nil }

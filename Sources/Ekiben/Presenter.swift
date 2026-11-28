@@ -10,7 +10,8 @@ final class Presenter: NSObject, NSWindowDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let layout = PanelLayout()
     private lazy var panel = PanelWindow(content: PanelView(model: model, layout: layout))
-    private var attention = false
+    /// What needs the user, in words; nil draws no dot.
+    private var attention: String?
 
     init(model: AppModel) {
         self.model = model
@@ -32,7 +33,7 @@ final class Presenter: NSObject, NSWindowDelegate {
 
     private func observe() {
         withObservationTracking {
-            attention = model.needsAttention
+            attention = model.attention
             drawIcon()
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
@@ -46,7 +47,7 @@ final class Presenter: NSObject, NSWindowDelegate {
         guard let symbol = NSImage(systemSymbolName: "takeoutbag.and.cup.and.straw", accessibilityDescription: "Ekiben")?
             .withSymbolConfiguration(config) else { return }
         let image: NSImage
-        if attention {
+        if attention != nil {
             let size = NSSize(width: symbol.size.width + 4, height: max(symbol.size.height, 16))
             image = NSImage(size: size, flipped: false) { rect in
                 symbol.draw(in: NSRect(x: 0, y: (rect.height - symbol.size.height) / 2, width: symbol.size.width, height: symbol.size.height))
@@ -62,9 +63,9 @@ final class Presenter: NSObject, NSWindowDelegate {
             image = symbol
         }
         image.isTemplate = true
-        image.accessibilityDescription = attention ? "Ekiben, a widget needs you" : "Ekiben"
+        image.accessibilityDescription = attention.map { "Ekiben, \($0)" } ?? "Ekiben"
         button.image = image
-        button.toolTip = attention ? "Ekiben: a widget needs you" : "Ekiben"
+        button.toolTip = attention.map { "Ekiben: \($0)" } ?? "Ekiben"
     }
 
     @objc private func clicked() {
