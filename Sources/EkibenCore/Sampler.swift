@@ -25,9 +25,12 @@ public struct Sampler: Sendable {
     let system: SystemStats
     let path: String
     let fetch: Fetch
+    private let credentials: @Sendable ([String: String]) throws -> [String: String]
 
-    public init(approvals: Approvals, states: StateStore, system: SystemStats = SystemStats(), path: String, fetch: Fetch = .live) {
+    public init(approvals: Approvals, states: StateStore, system: SystemStats = SystemStats(), path: String, fetch: Fetch = .live,
+                credentials: @escaping @Sendable ([String: String]) throws -> [String: String] = { try CredentialStore().resolve($0) }) {
         (self.approvals, self.states, self.system, self.path, self.fetch) = (approvals, states, system, path, fetch)
+        self.credentials = credentials
     }
 
     public func sample(_ widget: Widget) async -> Sample { await run(widget).sample }
@@ -39,11 +42,12 @@ public struct Sampler: Sendable {
         var executable: String?
         var result: Runner.Result?
         var captured: Data?
+        var environment: [String: String] = [:]
         let sample: Sample
         switch widget.source {
         case let .command(argv, timeout):
             executable = argv.first.flatMap { Runner.resolve($0, path: path) }
-            switch approvals.verdict(Approvals.key(widget.id), command: argv, path: path) {
+            switch approvals.verdict(Approvals.key(widget.id), command: argv, path: path, credentialReferences: widget.credentials ?? [:]) {
             case .approved: approval = .approved
             case let .needed(changed):
                 let sample = Sample.needsApproval(command: argv, changed: changed)
@@ -54,14 +58,25 @@ public struct Sampler: Sendable {
                 return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: started, sample: sample,
                     approval: .executableMissing, executable: executable))
             }
-            let run = await Runner.run(argv, timeout: timeout ?? 10, path: path)
+            do { environment = try credentials(widget.credentials ?? [:]) }
+            catch {
+                let sample = Sample.failed(error.localizedDescription)
+                return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: started, sample: sample,
+                    approval: approval, executable: executable))
+            }
+            let run = await Runner.run(argv, timeout: timeout ?? 10, path: path, environment: environment)
             result = run
+            let safeError = DiagnosticText.scrub(run.stderr, secrets: Array(environment.values))
             if run.cancelled { sample = .failed("cancelled") }
             else if run.stdoutTruncated { sample = .failed("source output exceeds \(Runner.stdoutLimit) bytes") }
             else if run.timedOut { sample = .failed("timed out after \(Output.format(timeout ?? 10)) s") }
             else if run.status != 0 {
-                sample = .failed("exit \(run.status)" + (run.stderr.isEmpty ? "" : ": \(run.stderr.prefix(200))"))
-            } else { sample = Self.parsed(Output.parse(run.stdout)) }
+                sample = .failed("exit \(run.status)" + (safeError.isEmpty ? "" : ": \(safeError.prefix(200))"))
+            } else {
+                if case let .schemaError(problems) = Self.parsed(Output.parse(run.stdout)) {
+                    sample = .schemaError(problems.map { DiagnosticText.scrub($0, secrets: Array(environment.values)) })
+                } else { sample = Self.parsed(Output.parse(run.stdout)) }
+            }
         case let .http(url, map):
             if let url = URL(string: url), let data = await fetch.data(url) {
                 captured = data
@@ -76,7 +91,7 @@ public struct Sampler: Sendable {
         case let .openai(url): sample = .output(await ModelServer(url: url, fetch: fetch).output())
         }
         return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: started, sample: sample,
-            approval: approval, executable: executable, result: result, output: captured))
+            approval: approval, executable: executable, result: result, output: captured, secrets: Array(environment.values)))
     }
 
     /// Builds schema-v1 output from `field → expression` over any JSON document.

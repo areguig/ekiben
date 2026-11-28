@@ -25,7 +25,7 @@ public enum Runner {
 
     public static func run(_ argv: [String], timeout: Double = 10, path: String,
                            stdoutLimit: Int = Runner.stdoutLimit, stderrLimit: Int = Runner.stderrLimit,
-                           limiter: ProcessLimiter = .shared) async -> Result {
+                           environment: [String: String] = [:], limiter: ProcessLimiter = .shared) async -> Result {
         guard let program = argv.first, let executable = resolve(program, path: path) else {
             return Result(stdout: Data(), stderr: "can't find \(argv.first ?? "") on PATH", status: 127, timedOut: false)
         }
@@ -39,7 +39,7 @@ public enum Runner {
                 DispatchQueue.global(qos: .utility).async {
                     continuation.resume(returning: runBlocking(executable, Array(argv.dropFirst()).map(expand),
                         timeout: timeout, path: path, cancellation: cancellation,
-                        stdoutLimit: max(0, stdoutLimit), stderrLimit: max(0, stderrLimit)))
+                        stdoutLimit: max(0, stdoutLimit), stderrLimit: max(0, stderrLimit), additionalEnvironment: environment))
                 }
             }
         } onCancel: { cancellation.cancel() }
@@ -47,12 +47,13 @@ public enum Runner {
         return result
     }
 
-    private static func runBlocking(_ executable: String, _ arguments: [String], timeout: Double, path: String, cancellation: Cancellation, stdoutLimit: Int, stderrLimit: Int) -> Result {
+    private static func runBlocking(_ executable: String, _ arguments: [String], timeout: Double, path: String, cancellation: Cancellation, stdoutLimit: Int, stderrLimit: Int, additionalEnvironment: [String: String]) -> Result {
         if cancellation.value { return Result(stdout: Data(), stderr: "Cancelled", status: -1, timedOut: false, cancelled: true) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         var environment = ProcessInfo.processInfo.environment
+        environment.merge(additionalEnvironment) { _, configured in configured }
         environment["PATH"] = path
         process.environment = environment
         process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser

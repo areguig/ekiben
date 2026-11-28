@@ -99,13 +99,15 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
     public var notify: Bool?
     /// Expected maximum sample age, in seconds. Push widgets have no default.
     public var staleAfter: Double?
+    /// Environment name → Ekiben Keychain reference. Never the credential value.
+    public var credentials: [String: String]?
 
     public init(id: String, title: String, icon: String? = nil, accent: Accent? = nil, every: Double? = nil, source: Source,
                 pinned: Bool? = nil, actions: [Action]? = nil, order: Int? = nil, preset: String? = nil,
-                paused: Bool? = nil, notify: Bool? = nil, staleAfter: Double? = nil) {
+                paused: Bool? = nil, notify: Bool? = nil, staleAfter: Double? = nil, credentials: [String: String]? = nil) {
         self.id = id; self.title = title; self.icon = icon; self.accent = accent; self.every = every
         self.source = source; self.pinned = pinned; self.actions = actions; self.order = order; self.preset = preset
-        self.paused = paused; self.notify = notify; self.staleAfter = staleAfter
+        self.paused = paused; self.notify = notify; self.staleAfter = staleAfter; self.credentials = credentials
     }
 
     public var interval: Double { min(max(every ?? 10, 2), 86400) }
@@ -133,6 +135,11 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
             if !SystemMetric.all.contains(metric) { out.append("source.metric: one of \(SystemMetric.all.joined(separator: ", "))") }
         case let .openai(url):
             out += Self.urlProblems(url, at: "source.url")
+        }
+        for (name, reference) in credentials ?? [:] {
+            if name.range(of: #"^[A-Z_][A-Z0-9_]{0,79}$"#, options: .regularExpression) == nil || !CredentialStore.validReference(reference) {
+                out.append("credentials: environment names map to valid Keychain reference names, never credential values")
+            }
         }
         var seen: Set<String> = []
         for (i, action) in (actions ?? []).enumerated() {

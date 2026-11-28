@@ -21,6 +21,7 @@ final class AppModel {
     private(set) var agentAvailable: Bool?
     private(set) var notificationProblem: String?
     private(set) var hotkeyProblem: String?
+    private(set) var credentialReferences: [String] = []
     var openPanel: (() -> Void)?
     /// Windows a link can open: settings, the widget library, one widget's editor. Never runs anything.
     enum LinkWindow: Equatable { case settings, add, edit(String) }
@@ -43,6 +44,7 @@ final class AppModel {
         storedSettings = Settings.load(paths)
         engine = Engine(paths: paths)
         asker = Asker(paths: paths, port: port)
+        credentialReferences = (try? CredentialStore().references()) ?? []
         self.port = port
         token = (try? paths.readToken()) ?? ""
         let engine = engine
@@ -244,6 +246,22 @@ final class AppModel {
             widget.order = (store.load().widgets.compactMap(\.order).max() ?? widgets.count) + 1
             try store.save(widget)
         }
+    }
+
+    func saveCredential(reference: String, value: String) -> String? {
+        do {
+            try CredentialStore().save(value, as: reference)
+            credentialReferences = try CredentialStore().references()
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
+    func removeCredential(reference: String) -> String? {
+        do {
+            try CredentialStore().remove(reference)
+            credentialReferences = try CredentialStore().references()
+            return nil
+        } catch { return error.localizedDescription }
     }
 
     func report(for widget: Widget) -> RunReport? { state.reports[widget.id] }

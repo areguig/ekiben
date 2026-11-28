@@ -27,11 +27,11 @@ public struct RunReport: Sendable, Equatable, Identifiable {
     public let truncated: Bool
 
     init(widget: Widget, startedAt: Date, sample: Sample, approval: Approval,
-         executable: String? = nil, result: Runner.Result? = nil, output: Data? = nil) {
+         executable: String? = nil, result: Runner.Result? = nil, output: Data? = nil, secrets: [String] = []) {
         id = UUID(); widgetID = widget.id; sourceType = widget.source.type
         self.startedAt = startedAt; finishedAt = Date(); self.approval = approval
         if case let .command(argv, _) = widget.source { command = DiagnosticText.command(argv) } else { command = nil }
-        self.executable = executable.map(DiagnosticText.scrub)
+        self.executable = executable.map { DiagnosticText.scrub($0) }
         switch widget.source {
         case let .http(url, _), let .openai(url): endpoint = DiagnosticText.scrub(url)
         default: endpoint = nil
@@ -39,8 +39,8 @@ public struct RunReport: Sendable, Equatable, Identifiable {
         exitCode = result?.status
         let rawOut = String(decoding: result?.stdout ?? output ?? Data(), as: UTF8.self)
         let rawErr = result?.stderr ?? ""
-        stdout = DiagnosticText.scrub(String(rawOut.prefix(8192)))
-        stderr = DiagnosticText.scrub(String(rawErr.prefix(8192)))
+        stdout = String(DiagnosticText.scrub(rawOut, secrets: secrets).prefix(8192))
+        stderr = String(DiagnosticText.scrub(rawErr, secrets: secrets).prefix(8192))
         truncated = result?.truncated == true || rawOut.count > 8192 || rawErr.count > 8192
         let reason: String?
         switch sample {
@@ -52,7 +52,7 @@ public struct RunReport: Sendable, Equatable, Identifiable {
         case .needsApproval: outcome = .needsApproval; reason = "Needs your approval before execution"
         case .waiting: outcome = .waiting; reason = "Waiting for its first pushed update"
         }
-        message = reason.map { DiagnosticText.scrub(String($0.prefix(1024))) }
+        message = reason.map { String(DiagnosticText.scrub($0, secrets: secrets).prefix(1024)) }
     }
 
     public func copyText(includeOutput: Bool = false) -> String {
@@ -88,8 +88,9 @@ enum DiagnosticText {
         (try! NSRegularExpression(pattern: #"(?i)(https?://)[^/\s@]+@"#), "$1<redacted>@"),
     ]
 
-    static func scrub(_ text: String) -> String {
-        patterns.reduce(text) { text, rule in
+    static func scrub(_ text: String, secrets: [String] = []) -> String {
+        let known = secrets.filter { !$0.isEmpty }.reduce(text) { $0.replacingOccurrences(of: $1, with: "<redacted>") }
+        return patterns.reduce(known) { text, rule in
             rule.0.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: rule.1)
         }
     }

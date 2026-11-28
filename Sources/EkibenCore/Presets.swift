@@ -3,10 +3,15 @@ import Foundation
 /// A widget template with a few parameters: the fast way to add a common widget, for people and agents alike.
 public struct Preset: Sendable, Identifiable {
     public struct Param: Sendable {
+        public enum Kind: Sendable { case text, choice([String]), credentialReference }
+        public let kind: Kind
         public let name: String
         public let summary: String
         /// Nil when required.
         public let fallback: String?
+        public init(name: String, summary: String, fallback: String?, kind: Kind = .text) {
+            self.name = name; self.summary = summary; self.fallback = fallback; self.kind = kind
+        }
     }
 
     public let id: String

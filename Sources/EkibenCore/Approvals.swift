@@ -27,16 +27,16 @@ public struct Approvals: Sendable {
         action.map { "\(widget)/\($0)" } ?? widget
     }
 
-    public func verdict(_ key: String, command: [String], path: String) -> Verdict {
-        guard let fingerprint = Self.fingerprint(command, path: path) else {
+    public func verdict(_ key: String, command: [String], path: String, credentialReferences: [String: String] = [:]) -> Verdict {
+        guard let fingerprint = Self.fingerprint(command, path: path, credentialReferences: credentialReferences) else {
             return .missing("can't find \(command.first ?? "") on PATH")
         }
         guard let entry = load()[key] else { return .needed(changed: false) }
         return entry.fingerprint == fingerprint ? .approved : .needed(changed: true)
     }
 
-    public func approve(_ key: String, command: [String], path: String) throws {
-        guard let fingerprint = Self.fingerprint(command, path: path) else { throw StoreError.notFound(command.first ?? "") }
+    public func approve(_ key: String, command: [String], path: String, credentialReferences: [String: String] = [:]) throws {
+        guard let fingerprint = Self.fingerprint(command, path: path, credentialReferences: credentialReferences) else { throw StoreError.notFound(command.first ?? "") }
         var all = load()
         all[key] = Entry(command: command, fingerprint: fingerprint, approved: Date())
         try save(all)
@@ -64,7 +64,7 @@ public struct Approvals: Sendable {
     }
 
     /// sha256 over the argv and the bytes of each argument that is a file. Nil when the program can't be found.
-    public static func fingerprint(_ command: [String], path: String) -> String? {
+    public static func fingerprint(_ command: [String], path: String, credentialReferences: [String: String] = [:]) -> String? {
         guard let program = command.first, let resolved = Runner.resolve(program, path: path) else { return nil }
         var hasher = SHA256()
         hasher.update(data: Data(resolved.utf8))
@@ -76,6 +76,9 @@ public struct Approvals: Sendable {
                let bytes = FileManager.default.contents(atPath: file) {
                 hasher.update(data: bytes)
             }
+        }
+        for (name, reference) in credentialReferences.sorted(by: { $0.key < $1.key }) {
+            hasher.update(data: Data("\u{0}credential-reference\u{0}\(name)\u{0}\(reference)".utf8))
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }

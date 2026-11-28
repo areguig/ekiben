@@ -131,10 +131,10 @@ public actor Engine {
         fingerprint = store.fingerprint()
         let (widgets, broken) = store.load()
         let previous = Dictionary(uniqueKeysWithValues: state.widgets.map { ($0.id, $0) })
-        let unchangedSources = Set(widgets.filter { previous[$0.id]?.source == $0.source }.map(\.id))
+        let unchangedSources = Set(widgets.filter { previous[$0.id]?.source == $0.source && previous[$0.id]?.credentials == $0.credentials }.map(\.id))
         let restarted = Set(widgets.filter {
             guard let old = previous[$0.id] else { return true }
-            return old.source != $0.source || old.interval != $0.interval || (old.paused == true) != ($0.paused == true)
+            return old.source != $0.source || old.credentials != $0.credentials || old.interval != $0.interval || (old.paused == true) != ($0.paused == true)
         }.map(\.id))
         let removed = Set(previous.keys).subtracting(widgets.map(\.id))
         for id in restarted.union(removed) {
@@ -261,27 +261,32 @@ public actor Engine {
             guard case let .command(argv, _) = widget.source else { return }
             command = argv
         }
-        try approvals.approve(Approvals.key(id, action: action), command: command, path: path)
+        try approvals.approve(Approvals.key(id, action: action), command: command, path: path, credentialReferences: widget.credentials ?? [:])
         if action == nil { await refresh(widget) }
     }
 
     /// Whether an action may run without asking.
     public func actionVerdict(widget id: String, action: String) -> Approvals.Verdict? {
-        guard let found = state.widgets.first(where: { $0.id == id })?.actions?.first(where: { $0.id == action }) else { return nil }
-        return approvals.verdict(Approvals.key(id, action: action), command: found.command, path: path)
+        guard let widget = state.widgets.first(where: { $0.id == id }),
+              let found = widget.actions?.first(where: { $0.id == action }) else { return nil }
+        return approvals.verdict(Approvals.key(id, action: action), command: found.command, path: path, credentialReferences: widget.credentials ?? [:])
     }
 
     /// Runs an approved action, then samples the widget again while its state settles.
     public func run(widget id: String, action: String) async -> (text: String, isError: Bool) {
-        guard let found = state.widgets.first(where: { $0.id == id })?.actions?.first(where: { $0.id == action }) else {
+        guard let widget = state.widgets.first(where: { $0.id == id }),
+              let found = widget.actions?.first(where: { $0.id == action }) else {
             return ("No action \(action) on \(id)", true)
         }
-        switch approvals.verdict(Approvals.key(id, action: action), command: found.command, path: path) {
+        switch approvals.verdict(Approvals.key(id, action: action), command: found.command, path: path, credentialReferences: widget.credentials ?? [:]) {
         case .approved: break
         case .needed: return ("\(found.label) needs the user's approval: they click it once in Ekiben", true)
         case let .missing(problem): return (problem, true)
         }
-        let result = await Runner.run(found.command, timeout: 60, path: path)
+        let environment: [String: String]
+        do { environment = try CredentialStore().resolve(widget.credentials ?? [:]) }
+        catch { return (error.localizedDescription, true) }
+        let result = await Runner.run(found.command, timeout: 60, path: path, environment: environment)
         Task { [weak self] in
             for delay in [0.5, 2, 5] {
                 do { try await Task.sleep(for: .seconds(delay)) } catch { return }
@@ -289,7 +294,7 @@ public actor Engine {
             }
         }
         if result.timedOut { return ("\(found.label) timed out", true) }
-        guard result.status == 0 else { return ("\(found.label) failed (exit \(result.status)) \(result.stderr.prefix(200))", true) }
+        guard result.status == 0 else { return ("\(found.label) failed (exit \(result.status)) \(DiagnosticText.scrub(result.stderr, secrets: Array(environment.values)).prefix(200))", true) }
         return ("\(found.label) done", false)
     }
 }
