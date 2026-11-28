@@ -66,7 +66,15 @@ enum Metrics {
 /// The card surface: content, not chrome, so a quiet fill rather than glass. Works on the panel's material in light and dark.
 struct CardBackground: ViewModifier {
     var highlighted = false
+    /// The status colour of a card that needs you: a full tinted border (never a one-sided bar).
+    var edge: Color?
     @Environment(\.accessibilityReduceTransparency) private var opaque
+
+    private var border: AnyShapeStyle {
+        if highlighted { return AnyShapeStyle(Color.accentColor) }
+        if let edge { return AnyShapeStyle(edge.opacity(0.6)) }
+        return AnyShapeStyle(.separator.opacity(0.6))
+    }
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
@@ -74,13 +82,12 @@ struct CardBackground: ViewModifier {
             .padding(Metrics.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(opaque ? AnyShapeStyle(.background) : AnyShapeStyle(.fill.quinary), in: shape)
-            .overlay(shape.strokeBorder(highlighted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator.opacity(0.6)),
-                                        lineWidth: highlighted ? 2 : 1))
+            .overlay(shape.strokeBorder(border, lineWidth: highlighted ? 2 : edge == nil ? 1 : 1.5))
     }
 }
 
 extension View {
-    func card(highlighted: Bool = false) -> some View { modifier(CardBackground(highlighted: highlighted)) }
+    func card(highlighted: Bool = false, edge: Color? = nil) -> some View { modifier(CardBackground(highlighted: highlighted, edge: edge)) }
 
     /// System buttons. On macOS 26 the bordered styles already take the Liquid Glass look, and stay legible on the
     /// panel's material where explicit glass would sit on glass. `prominent` for the one main action of a group.

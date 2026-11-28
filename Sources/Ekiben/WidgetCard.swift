@@ -46,7 +46,7 @@ struct WidgetCard: View {
                 if interactive { footer }
             }
         }
-        .card(highlighted: highlighted)
+        .card(highlighted: highlighted, edge: alert?.status.color)
         .opacity(widget.isPaused ? 0.65 : 1)
         .onHover { hovering = $0 }
         .contextMenu { if interactive { CardMenu(model: model, widget: widget) } }
@@ -56,6 +56,10 @@ struct WidgetCard: View {
     }
 
     private var output: Output? { sample?.output }
+
+    /// When the card needs you, its status overrides its own colour (icon, marks, edge) and is said in words.
+    private var alert: CardAlert? { CardAlert(sample) }
+    private var tint: Color { alert?.status.color ?? widget.tint }
 
     /// Approval and errors show even in compact mode: they need the user.
     private var needsUser: Bool {
@@ -83,16 +87,22 @@ struct WidgetCard: View {
         HStack(spacing: 8) {
             Image(systemName: output?.icon ?? widget.symbol)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(widget.tint)
+                .foregroundStyle(tint)
                 .frame(width: 18)
                 .accessibilityHidden(true)
             Text(output?.title ?? widget.title).font(.headline).lineLimit(1)
-            if (output?.state == nil || compact), let status = output?.status, status == .warn || status == .error {
-                Image(systemName: status.symbol).font(.caption).foregroundStyle(status.color).accessibilityLabel(status.name)
-            } else if output?.state == nil, let status = output?.status, status != .ok {
-                StatusDot(status: status)
+            if alert == nil, output?.state == nil, let status = output?.status, status != .ok {
+                StatusDot(status: status, dimmed: tick.stale)
             }
             Spacer(minLength: 4)
+            if let alert {
+                // Said in words, with the dot: never colour alone.
+                HStack(spacing: 5) {
+                    StatusDot(status: alert.status)
+                    Text(alert.word).font(.caption.weight(.semibold)).lineLimit(1)
+                }
+                .accessibilityElement(children: .combine)
+            }
             if compact, let output, !needsUser {
                 CompactValue(output: output, dimmed: tick.stale)
             }
@@ -102,7 +112,7 @@ struct WidgetCard: View {
                     ProgressView().controlSize(.mini).frame(width: 18, height: 26).accessibilityLabel("Refreshing")
                 }
                 if widget.isPinned && !showControls {
-                    Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(widget.tint)
+                    Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(tint)
                         .frame(width: 26, height: 26).help("Pinned to the menu bar").accessibilityHidden(true)
                 }
                 // Always in the tree, so keyboard and VoiceOver reach them; shown on hover or focus.
@@ -134,7 +144,7 @@ struct WidgetCard: View {
             Text(widget.isPaused ? "Paused" : "Loading…").font(.callout).foregroundStyle(.secondary)
         case let .output(out):
             // Stale data stays readable but steps back, so it's never taken for live.
-            OutputView(output: out, tint: widget.tint, dimmed: tick.stale)
+            OutputView(output: out, tint: tint, dimmed: tick.stale)
                 .equatable()
         case let .needsApproval(command, changed):
             if interactive {
@@ -162,7 +172,7 @@ struct WidgetCard: View {
                     Label("Last good data, \(Freshness.age(last, now: tick.now))", systemImage: "clock.arrow.circlepath")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                OutputView(output: out, tint: widget.tint, dimmed: true)
+                OutputView(output: out, tint: tint, dimmed: true)
             }
             .accessibilityElement(children: .combine)
         }
@@ -197,6 +207,23 @@ struct WidgetCard: View {
                 }
             }
             .controlSize(.small)
+        }
+    }
+}
+
+/// A card that needs you: the status that takes over its colour, and the word that says why.
+struct CardAlert: Equatable {
+    let status: Status
+    let word: String
+
+    nonisolated init?(_ sample: Sample?) {
+        switch sample {
+        case .needsApproval?: (status, word) = (.warn, "Needs your OK")
+        case .failed?: (status, word) = (.error, "Failed")
+        case .schemaError?: (status, word) = (.error, "Unreadable output")
+        case let .output(out)? where out.status == .error: (status, word) = (.error, Status.error.name)
+        case let .output(out)? where out.status == .warn: (status, word) = (.warn, Status.warn.name)
+        default: return nil
         }
     }
 }

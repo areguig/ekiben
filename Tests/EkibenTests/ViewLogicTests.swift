@@ -45,6 +45,19 @@ struct ViewLogicTests {
         #expect(OutputView.textIsSecondary(.error, dimmed: true))
     }
 
+    @Test func onlyCardsThatNeedYouTradeTheirColourForStatus() {
+        var out = Output()
+        #expect(CardAlert(.output(out)) == nil)
+        out.status = .busy
+        #expect(CardAlert(.output(out)) == nil)
+        out.status = .warn
+        #expect(CardAlert(.output(out))?.status == .warn)
+        #expect(CardAlert(.failed("exit 1"))?.status == .error && CardAlert(.failed("exit 1"))?.word == "Failed")
+        #expect(CardAlert(.schemaError(["v"]))?.status == .error)
+        #expect(CardAlert(.needsApproval(command: ["x"], changed: false))?.word == "Needs your OK")
+        #expect(CardAlert(.waiting) == nil && CardAlert(nil) == nil)
+    }
+
     @Test func gaugesSpeakTheirStatus() {
         #expect(GaugeRing.spoken(Gauge(label: "Memory", value: 0.62, status: .warn)) == "62 percent, Warning")
         #expect(GaugeRing.spoken(Gauge(label: "Disk", value: 0.4)) == "40 percent")
