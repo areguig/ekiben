@@ -129,9 +129,10 @@ struct Summary: Equatable {
 }
 
 extension AppModel {
-    /// The summary of every card, with the panel's hidden groups counted apart.
+    /// The summary of every card, in the order they are drawn (ungrouped first, then by group), with the panel's
+    /// hidden groups counted apart.
     func summary(hiding hidden: Set<String> = [], now: Date = Date()) -> Summary {
-        Summary.make(widgets.map { widget in
+        Summary.make(WidgetSection.make(widgets).flatMap(\.widgets).map { widget in
             let group = widget.group?.trimmingCharacters(in: .whitespaces)
             return Summary.Card(id: widget.id, title: widget.title, sample: state.sample(widget.id),
                                 stale: state.isStale(widget.id, at: now), paused: widget.isPaused,
@@ -147,6 +148,27 @@ struct SummaryLine: View {
     let jump: (String) -> Void
 
     var body: some View {
+        // One line when it fits; otherwise the counts move under the names, never truncating them first.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                lead
+                Spacer(minLength: 4)
+                counts
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                lead
+                counts.padding(.leading, summary.worst == nil ? 0 : 15)
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Summary")
+    }
+
+    private var lead: some View {
         HStack(spacing: 8) {
             if let worst = summary.worst { StatusDot(status: worst) }
             if summary.items.isEmpty {
@@ -168,15 +190,13 @@ struct SummaryLine: View {
                     if summary.more > 0 { Text("and \(summary.more) more").foregroundStyle(.secondary).lineLimit(1) }
                 }
             }
-            Spacer(minLength: 4)
+        }
+    }
+
+    @ViewBuilder private var counts: some View {
+        if !summary.rest.isEmpty {
             Text(summary.rest).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
         }
-        .font(.callout)
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Summary")
     }
 
     private var background: AnyShapeStyle {
