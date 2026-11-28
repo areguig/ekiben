@@ -21,7 +21,7 @@ struct PanelView: View {
             header
             if let label = model.undoLabel, bannerShown == label { UndoBanner(label: label) { model.undo() } }
             if let problem = model.problem {
-                Label(problem, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+                ProblemLine(text: problem)
             }
             if model.widgets.isEmpty && model.state.broken.isEmpty {
                 EmptyPanel(model: model)
@@ -301,9 +301,7 @@ struct AnswerView: View {
                     }
                 }
             }
-            if let problem = model.asker.undoProblem {
-                Text(problem).font(.caption).foregroundStyle(.orange)
-            }
+            if let problem = model.asker.undoProblem { ProblemLine(text: problem) }
         }
         .padding(8)
         .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -379,5 +377,28 @@ struct EmptyPanel: View {
                 action().controlSize(.small)
             }
         }
+    }
+}
+
+/// A problem that may list many files: three lines in the panel, the whole text on hover and in a copyable popover.
+struct ProblemLine: View {
+    let text: String
+    @State private var expanded = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Text(text).lineLimit(3).foregroundStyle(.orange)
+            Spacer(minLength: 0)
+            if text.split(separator: "\n").count > 3 || text.count > 160 {
+                Button("More") { expanded = true }.buttonStyle(.link)
+                    .popover(isPresented: $expanded, arrowEdge: .trailing) {
+                        ScrollView { Text(text).textSelection(.enabled).padding(12).frame(width: 360, alignment: .leading) }
+                            .frame(maxHeight: 360)
+                    }
+            }
+        }
+        .font(.caption)
+        .help(text)
     }
 }
