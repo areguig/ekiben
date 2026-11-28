@@ -321,8 +321,7 @@ struct OutputView: View, Equatable {
                             HStack(spacing: 6) {
                                 if let status = output.status { StatusDot(status: status, size: 8) }
                                 Text(state).font(.callout.weight(.medium))
-                                    .foregroundStyle(output.status.map { Self.keepsColour($0, dimmed: dimmed) } ?? !dimmed
-                                                     ? Self.style(output.status) : AnyShapeStyle(.secondary))
+                                    .foregroundStyle(Self.stateStyle(output.status, dimmed: dimmed))
                             }
                         }
                         if let value = output.value {
@@ -392,6 +391,14 @@ struct OutputView: View, Equatable {
     static func rowStyle(_ status: Status?, dimmed: Bool) -> AnyShapeStyle {
         guard let status, keepsColour(status, dimmed: dimmed) else { return dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary) }
         return AnyShapeStyle(status.color)
+    }
+
+    /// The state line ("Running tests"): its status colour, or secondary once the data isn't live (warnings and errors
+    /// keep their colour).
+    static func stateStyle(_ status: Status?, dimmed: Bool) -> AnyShapeStyle {
+        guard dimmed else { return style(status) }
+        if let status, keepsColour(status, dimmed: true) { return style(status) }
+        return AnyShapeStyle(.secondary)
     }
 
     /// On data that isn't live only warnings and errors keep their colour.
