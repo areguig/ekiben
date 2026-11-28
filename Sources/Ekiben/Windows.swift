@@ -88,6 +88,8 @@ final class Windows: NSObject, NSWindowDelegate {
         window.setContentSize(size)
         if resizable { window.contentMinSize = NSSize(width: size.width * 0.8, height: size.height * 0.8) }
         window.isReleasedWhenClosed = false
+        // Opens on the Space you're on, also over a full-screen app, instead of switching Spaces.
+        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.toolbarStyle = .unified
         return window
     }
