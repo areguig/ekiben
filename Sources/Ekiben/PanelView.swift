@@ -17,10 +17,24 @@ struct PanelView: View {
     @Bindable private var groups = GroupPrefs.shared
     /// The undo banner shows for a few seconds after each change; ⌘Z keeps working after it hides.
     @State private var bannerShown: String?
+    /// The card a summary link just pointed at: outlined for a moment.
+    @State private var flashed: String?
 
     var body: some View {
+        ScrollViewReader { proxy in
+            panel(proxy)
+        }
+    }
+
+    private func panel(_ proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             header
+            if !model.widgets.isEmpty {
+                // Its own 5 s clock, so "out of date" counts change as time passes.
+                TimelineView(.periodic(from: .now, by: 5)) { context in
+                    SummaryLine(summary: model.summary(hiding: groups.hidden, now: context.date)) { jump(to: $0, proxy) }
+                }
+            }
             if let label = model.undoLabel, bannerShown == label { UndoBanner(label: label) { model.undo() } }
             if let problem = model.problem {
                 ProblemLine(text: problem)
@@ -58,9 +72,6 @@ struct PanelView: View {
     private var header: some View {
         HStack(spacing: 6) {
             Text("Ekiben").font(.system(size: 15, weight: .bold))
-            if !model.widgets.isEmpty {
-                Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
             Spacer()
             if model.state.unreadCount > 0 {
                 Button { Windows.shared.show(.inbox(nil)) } label: {
@@ -95,12 +106,18 @@ struct PanelView: View {
         }
     }
 
-    /// "4 widgets · 1 needs you".
-    private var summary: String {
-        let count = model.widgets.count
-        let attention = model.widgets.filter { model.needsUser($0) }.count
-        let base = "\(count) widget\(count == 1 ? "" : "s")"
-        return attention > 0 ? "\(base) · \(attention) need\(attention == 1 ? "s" : "") you" : base
+    /// A summary link: opens the card's group if it is collapsed, scrolls to the card and outlines it for a moment.
+    private func jump(to id: String, _ proxy: ScrollViewProxy) {
+        let sections = WidgetSection.make(model.widgets, hiding: groups.hidden).map { (name: $0.name, ids: $0.widgets.map(\.id)) }
+        if let name = Summary.groupToOpen(for: id, in: sections, collapsed: groups.collapsed) {
+            withAnimation(.snappy(duration: 0.2)) { _ = groups.collapsed.remove(name) }
+        }
+        Task { @MainActor in
+            withAnimation(.snappy(duration: 0.3)) { proxy.scrollTo(id, anchor: .center) }
+            flashed = id
+            try? await Task.sleep(for: .seconds(1.5))
+            if flashed == id { flashed = nil }
+        }
     }
 
     /// The cards' share of the screen: never past the Dock, whatever the answer below them takes.
@@ -118,8 +135,9 @@ struct PanelView: View {
 
     private func card(_ widget: Widget, half: Bool) -> some View {
         WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id), compact: compact,
-                   highlighted: model.asker.touched.contains(widget.id) || dropTarget == widget.id,
+                   highlighted: model.asker.touched.contains(widget.id) || dropTarget == widget.id || flashed == widget.id,
                    half: half)
+            .id(widget.id)
             .transition(.opacity.combined(with: .scale(scale: 0.97)))
             .draggable(widget.id) {
                 Label(widget.title, systemImage: widget.symbol).padding(8)
