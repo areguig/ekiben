@@ -47,6 +47,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for url in urls { _ = Self.model.handleURL(url) }
     }
 
+    /// Opening Ekiben again (Spotlight, Finder, Launchpad) shows the panel: the way back when the menu bar icon is hidden.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { presenter?.show() }
+        return true
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     @objc func showSettings(_ sender: Any?) { Windows.shared.show(.settings(nil)) }
