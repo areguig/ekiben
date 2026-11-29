@@ -110,25 +110,6 @@ final class Windows: NSObject, NSWindowDelegate {
         return false
     }
 
-    /// Opening a card's details adds the inspector beside the cards, and macOS widens the window for it, past the
-    /// screen's edge when the window sits near it. Slide it back (and narrow it only if it can't fit).
-    func windowDidResize(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow, !window.styleMask.contains(.fullScreen),
-              let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
-        let frame = Self.onScreen(window.frame, in: visible)
-        if frame != window.frame { window.setFrame(frame, display: true) }
-    }
-
-    nonisolated static func onScreen(_ frame: NSRect, in visible: NSRect) -> NSRect {
-        guard !visible.contains(frame) else { return frame }
-        var frame = frame
-        frame.size.width = min(frame.width, visible.width)
-        frame.size.height = min(frame.height, visible.height)
-        frame.origin.x = min(max(frame.minX, visible.minX), visible.maxX - frame.width)
-        frame.origin.y = min(max(frame.minY, visible.minY), visible.maxY - frame.height)
-        return frame
-    }
-
     func windowWillClose(_ notification: Notification) {
         window = nil
         NSApp.setActivationPolicy(.accessory)
