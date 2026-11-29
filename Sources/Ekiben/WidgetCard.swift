@@ -533,6 +533,9 @@ struct OutputView: View, Equatable {
     /// In a half cell, whose slots already show the state and value: only the parts under them.
     var half = false
 
+    /// A Wide card at least this wide puts its summary beside its rows (padding excluded).
+    static let splitWidth: CGFloat = 416
+
     private var dataColor: Color { dimmed ? .secondary : tint }
 
     private func gaugeRow(_ gauges: [EkibenCore.Gauge]) -> some View {
@@ -540,10 +543,27 @@ struct OutputView: View, Equatable {
     }
     private var shownState: String? { stateInHeader ? nil : output.state }
     private var valueStyle: AnyShapeStyle { dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary) }
+    private var hasRows: Bool { !(output.rows ?? []).isEmpty }
+    private var hasSummary: Bool {
+        shownState != nil || output.value != nil || output.spark != nil || output.subtitle != nil || output.progress != nil
+            || !(output.tiles ?? []).isEmpty || !(output.gauges ?? []).isEmpty
+    }
 
     var body: some View {
         if half {
             VStack(alignment: .leading, spacing: 12) { parts; rows }
+        } else if hasRows && hasSummary {
+            // On a wide card the summary sits beside the rows, so they don't stretch across the window; narrower, the
+            // rows go under it. Chosen by the room the card is given, never by where it is.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 12) { head; parts }
+                        .frame(minWidth: 150, maxWidth: 240, alignment: .topLeading)
+                    rows.frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .frame(minWidth: Self.splitWidth, idealWidth: Self.splitWidth, maxWidth: .infinity, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 12) { head; parts; rows }
+            }
         } else {
             VStack(alignment: .leading, spacing: 12) { head; parts; rows }
         }
