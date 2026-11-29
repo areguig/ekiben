@@ -198,7 +198,7 @@ struct WidgetCard: View {
         // What a Small card leaves out is still read out.
         .accessibilityElement(children: .combine)
         .accessibilityValue(small ? output.map(HalfSlots.spokenDetails) ?? "" : "")
-        .help(small ? output.map(HalfSlots.leftOut) ?? "" : "")
+        .modifier(Tooltip(text: small ? output.map(HalfSlots.leftOut) : nil))
     }
 
     @ViewBuilder private func content(_ tick: Tick) -> some View {
@@ -285,6 +285,15 @@ extension WidgetCard {
          highlighted: Bool = false, half: Bool = false) {
         self.init(model: model, card: CardState(widget, sample: sample, times: model.state), interactive: interactive,
                   compact: compact, highlighted: highlighted, half: half)
+    }
+}
+
+/// A tooltip only when there is something to say: an empty `.help("")` still tracks the pointer, on every card.
+struct Tooltip: ViewModifier {
+    let text: String?
+
+    func body(content: Content) -> some View {
+        if let text, !text.isEmpty { content.help(text) } else { content }
     }
 }
 
