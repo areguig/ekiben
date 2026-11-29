@@ -65,6 +65,11 @@
 .ek .btns{display:flex;gap:6px;flex-wrap:wrap}
 .ek .btn{font-size:12px;padding:2px 10px;height:22px;display:inline-flex;align-items:center;border-radius:6px;background:var(--bar);border:.5px solid rgba(0,0,0,.18);box-shadow:0 .5px 1px rgba(0,0,0,.08);color:var(--t1);white-space:nowrap}
 @media (prefers-color-scheme:dark){.ek .btn{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.08)}}
+.ek .tiles{display:flex;gap:6px}.ek .tiles .tile{flex:1}
+.ek .tile{background:var(--fill);border-radius:8px;padding:6px 9px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.ek .tile span{font-size:10.5px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ek .tile b{font-size:13px;font-weight:600;display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ek .fline{font-size:12.5px;color:var(--t2);display:flex;gap:5px;font-variant-numeric:tabular-nums}.ek .fline b{color:var(--t1);font-weight:500}
 .ek .mono{font:11.5px ui-monospace,"SF Mono",Menlo,monospace;color:var(--t2)}
 .ek .src{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--t2);border-top:1px dashed var(--line);padding-top:7px;margin-top:auto}
 .ek .src b{font-weight:600;color:var(--t1)}
@@ -176,6 +181,37 @@ section{padding-top:clamp(64px,9vw,112px)}
 .gallery .bento>.well.w{grid-column:span 2}
 @media (max-width:1000px){.gallery .bento{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:520px){.gallery .bento{gap:8px}.gallery .well{padding:5px}}
+/* anatomy: what a widget can show */
+.anat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 16px;align-items:start}
+.anat .w2{grid-column:span 2}
+@media (max-width:1000px){.anat{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.anat{grid-template-columns:minmax(0,1fr)}.anat .w2{grid-column:auto}}
+.spec{margin:0;display:flex;flex-direction:column;gap:12px;min-width:0}
+.spec .well .cmp{height:auto}
+.spec figcaption{display:flex;flex-direction:column;gap:6px;padding:0 4px}
+.spec figcaption .plac{color:var(--plac)}
+.spec figcaption p{margin:0;font-size:.94rem;line-height:1.5;color:var(--plac2);max-width:52ch;text-wrap:pretty}
+.fields{display:flex;flex-wrap:wrap;gap:6px}
+.fields code{font:700 .74rem/1 "B612 Mono",ui-monospace,monospace;padding:5px 7px;border-radius:4px;background:#0c0d0e;color:#4dff9a;white-space:nowrap}
+.fields code.u{color:#ffad33}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;padding:8px 6px 2px;font-size:11.5px;color:var(--t2)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+@media (max-width:520px){.duo{grid-template-columns:minmax(0,1fr)}}
+.ek .ask{background:var(--ply);border:1px solid var(--ply-line);border-radius:12px;padding:10px 11px;display:flex;flex-direction:column;gap:7px;box-shadow:var(--shadow);margin-top:8px}
+.ek .ask .q{font-weight:600;font-size:12.5px}
+.ek .ask .mono{background:var(--fill);border-radius:6px;padding:5px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ek .ask .btns{justify-content:flex-end}
+.ek .btn.p{background:var(--acc);color:#fff;border-color:transparent}
+.ek .pick{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--t2);padding:8px 6px 2px;flex-wrap:wrap}
+.ek .pick .field{border:1px solid var(--line);border-radius:5px;height:22px;display:inline-flex;align-items:center;gap:6px;padding:0 7px;color:var(--t1);background:var(--bar)}
+.ek .sizes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px}
+.ek .sizes .w{grid-column:span 2}
+.ek .szl{font-size:10.5px;color:var(--t2);padding:0 2px 3px;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.ek .ghd{display:flex;align-items:center;gap:6px;color:var(--t2);font-size:11.5px;font-weight:600;padding:6px 4px 4px}
+.ek .ghd svg.i{width:10px;height:10px}
+.ek .ghd .c{font-weight:400}
+.ek .ghd.shut svg.i{transform:rotate(-90deg)}
 /* ways */
 .ways{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px}
 .ways .w3{grid-column:1/-1}
@@ -264,7 +300,7 @@ details[open] summary::after{content:"";transform:rotate(90deg)}
       <img class="ic" src="img/icon.png" width="30" height="30" alt="">
       Ekiben
     </a>
-    <nav aria-label="Page"><a href="#cards">Ideas</a><a href="#ways">Add a widget</a><a href="#trust">You’re in charge</a><a href="#faq">FAQ</a><a class="gh" href="https://github.com/areguig/ekiben">GitHub</a></nav>
+    <nav aria-label="Page"><a href="#cards">Ideas</a><a href="#anatomy">What’s in a widget</a><a href="#ways">Add a widget</a><a href="#trust">You’re in charge</a><a href="#faq">FAQ</a><a class="gh" href="https://github.com/areguig/ekiben">GitHub</a></nav>
   </header>
 
   <main id="top">
@@ -310,6 +346,33 @@ details[open] summary::after{content:"";transform:rotate(90deg)}
     </div>
     <div class="ek gallery" id="gallery" aria-live="polite"></div>
     <p class="small" style="margin-top:14px">All values are sample data.</p>
+  </section>
+
+  <section id="anatomy" aria-labelledby="h-anatomy">
+    <div class="sh"><h2 id="h-anatomy">What a widget can show.</h2><p>A widget shows one small JSON object, schema v1. Use the parts you need and leave out the rest. Every part below is a real field, with its real limit.</p></div>
+    <div class="anat ek" id="anat">
+      <figure class="spec"><div class="well" data-spec="value"></div>
+        <figcaption><span class="plac">A value</span><span class="fields"><code>value</code><code>unit</code><code>spark</code></span><p>A number or short text with its unit, and a sparkline of up to 120 points.</p></figcaption></figure>
+      <figure class="spec"><div class="well" data-spec="state"></div>
+        <figcaption><span class="plac">A state and a status</span><span class="fields"><code>state</code><code>status</code></span><p>A status is a word: ok, busy, warn, error or muted. Ekiben picks the colour. A warning or error also says it in words and shows in the summary line. In its editor you choose which alerts reach you: errors and warnings, errors only, or never.</p></figcaption></figure>
+      <figure class="spec"><div class="well" data-spec="progress"></div>
+        <figcaption><span class="plac">Progress</span><span class="fields"><code>progress</code><code>progressLabel</code></span><p>A bar from 0 to 1 with its own label, for a job that is on its way.</p></figcaption></figure>
+      <figure class="spec"><div class="well" data-spec="rows"></div>
+        <figcaption><span class="plac">Rows</span><span class="fields"><code>rows</code></span><p>Up to 12 label and value lines, each with its own status.</p></figcaption></figure>
+      <figure class="spec"><div class="well" data-spec="tiles"></div>
+        <figcaption><span class="plac">Tiles</span><span class="fields"><code>tiles</code></span><p>Up to 4 small boxes side by side, each with a label, a value and a status.</p></figcaption></figure>
+      <figure class="spec"><div class="well" data-spec="gauges"></div>
+        <figcaption><span class="plac">Rings</span><span class="fields"><code>gauges</code></span><p>Up to 4 rings from 0 to 1, each with a label and its own status.</p></figcaption></figure>
+      <figure class="spec w2"><div class="well" data-spec="buttons"></div>
+        <figcaption><span class="plac">Buttons</span><span class="fields"><code class="u">actions</code><code class="u">when</code></span><p>A button runs a command you define, and shows only in the statuses you list: Restart and Stop while the service runs, Start once it has stopped. The first press asks you to allow that exact command. If the command or its script changes, it asks again. Agents can’t allow anything.</p></figcaption></figure>
+      <figure class="spec"><div class="well" data-spec="pin"></div>
+        <figcaption><span class="plac">Pin to the menu bar</span><span class="fields"><code class="u">pinned</code><code class="u">pinShows</code><code>pin</code></span><p>Any widget can sit in the menu bar on its own, with its symbol. You choose what it shows: Automatic, the main value, or one of its rows, rings or tiles. Up to 24 characters, no rotation.</p></figcaption></figure>
+      <figure class="spec w2"><div class="well" data-spec="sizes"></div>
+        <figcaption><span class="plac">Sizes</span><span class="fields"><code class="u">size</code></span><p>Automatic takes half a row while a widget is short, and the whole row when it has more to show. Small keeps only the value and one line, the rest is in Details. Wide always takes the row.</p></figcaption></figure>
+      <figure class="spec"><div class="well" data-spec="groups"></div>
+        <figcaption><span class="plac">Groups</span><span class="fields"><code class="u">group</code><code class="u">order</code></span><p>Sections such as Work and Home, in your order. Collapse one, or choose which groups the panel shows.</p></figcaption></figure>
+    </div>
+    <p class="small" style="margin-top:14px">Green fields come from your script or agent (the output). Amber fields are set on the widget itself, in its editor or file. All values are sample data.</p>
   </section>
 
   <section id="ways" aria-labelledby="h-ways">
@@ -383,7 +446,7 @@ echo '{"title":"Backup finished",
         <details><summary>Is this a system monitor?</summary><p>It can show your Mac’s CPU and disk, but that is one widget among any you like: a plant, a train, a stock, a build.</p></details>
         <details><summary>Where does the data come from?</summary><p>A script, a JSON URL on your Mac or tailnet, a push from a script or agent, built-in system stats, or a local AI model server.</p></details>
         <details><summary>Is it free?</summary><p>Yes. Ekiben is free and open source under the MIT licence.</p></details>
-        <details><summary>What can a widget show?</summary><p>A value with a unit and a sparkline, a state with its status, a progress bar, rows, tiles, up to four rings, and buttons you allow once. Any widget can sit in the menu bar on its own as a pin.</p></details>
+        <details><summary>What can a widget show?</summary><p>A value with a unit and a sparkline, a state with its status, a progress bar, rows, tiles, up to four rings, and buttons you allow once. Any widget can sit in the menu bar on its own as a pin. <a href="#anatomy">See every part</a>.</p></details>
       </div>
       <div class="plate">
         <h3>Build it from source</h3>
@@ -498,10 +561,12 @@ const EK = (() => {
       h += c.spark ? `<div class="vs${c.col ? ' col' : ''}">${b}${spark(c.spark)}</div>` : b;
     }
     if (c.state) h += `<div class="stt"><span class="dot d-${c.state[0]}"></span>${esc(c.state[1])}</div>`;
+    if (c.line) h += `<div class="fline"><span>${esc(c.line[0])}</span><span>·</span><b>${esc(c.line[1])}</b></div>`;
     if (c.mono) h += `<div class="mono">${esc(c.mono)}</div>`;
     if (c.prog) h += `<div class="prow"><span>${esc(c.prog[0])}</span><span>${Math.round(c.prog[1] * 100)} %</span></div><div class="abar"><i style="width:${c.prog[1] * 100}%"></i></div>`;
     if (c.gauges) h += `<div class="gauges">${c.gauges.map(gauge).join('')}</div>`;
     if (c.rows) h += `<div class="grid2">${c.rows.map(r => `<span>${esc(r[0])}</span><span>${r[2] ? `<span class="dot d-${r[2]}"></span>` : ''}${esc(r[1])}</span>`).join('')}</div>`;
+    if (c.tiles) h += `<div class="tiles">${c.tiles.map(t => `<div class="tile"><span>${esc(t[0])}</span><b>${t[2] ? `<span class="dot d-${t[2]}"></span>` : ''}${esc(t[1])}</b></div>`).join('')}</div>`;
     if (c.btns) h += `<div class="btns">${c.btns.map(b => `<span class="btn">${esc(b)}</span>`).join('')}</div>`;
     if (opt.src) h += `<div class="src">${icon(SRC_IC[c.src[0]] || 'gauge', 's')}<span><b>${esc(c.src[0])}</b> · ${esc(c.src[1])}</span></div>`;
     return h + `</div>`;
@@ -543,7 +608,7 @@ const EK = (() => {
       `<span class="mi on" style="position:relative">${icon('bento')}</span><span class="mi">${clock}</span>`;
   }
 
-  return { CASES, BY, CATS, PROFILES, card, pack, panel, menubar, icon, esc };
+  return { CASES, BY, CATS, PROFILES, card, pack, panel, menubar, icon, esc, gauge };
 })();
 
 /* Wiring shared by every option: a profile switch that repacks the hero panel and
@@ -641,6 +706,35 @@ ekWire({
     light(document.getElementById('gallery'));
   }
 });
+
+/* What a widget can show: one specimen per part of schema v1, drawn with the same kit. */
+(() => {
+  const { card, icon, esc } = EK;
+  const chev = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  const S = {
+    value: card({ id: 'a-aapl', title: 'AAPL', ic: 'chart', ac: 'blue', badge: 'at close', big: ['231.40', 'USD'], spark: [224.1, 225.8, 226.3, 228.9, 227.5, 229.8, 231.4] }),
+    state: card({ id: 'a-backup', title: 'Backup', ic: 'download', ac: 'orange', need: { st: 'warn', word: 'Overdue' }, big: ['3', 'days ago'] }) +
+      `<div class="legend" aria-label="The five statuses">${[['ok', 'ok'], ['busy', 'busy'], ['warn', 'warn'], ['err', 'error'], ['muted', 'muted']].map(([d, w]) => `<span><span class="dot d-${d}"></span>${w}</span>`).join('')}</div>`,
+    progress: card({ id: 'a-render', title: 'Episode 42', ic: 'mic', ac: 'pink', state: ['busy', 'Rendering'], prog: ['9 of 12 chapters', .75] }),
+    rows: card({ id: 'a-prs', title: 'Pull requests', ic: 'issue', ac: 'purple', rows: [['Dark mode in settings', 'Ready', 'ok'], ['Login redirect loop', 'Needs review', 'busy'], ['Swift 6.2 upgrade', 'Checks failed', 'err']] }),
+    tiles: card({ id: 'a-lab', title: 'Homelab', ic: 'cloud', ac: 'teal', state: ['ok', 'All up'], tiles: [['Up', '12/12', 'ok'], ['CPU', '18%'], ['Disk', '61%'], ['Backup', '3 d', 'warn']] }),
+    gauges: card({ id: 'a-ai', title: 'AI usage', ic: 'meter', ac: 'purple', state: ['ok', 'Peak 62%'], gauges: [{ label: 'Session', v: .62 }, { label: 'Week', v: .41 }, { label: 'Codex', v: .19 }, { label: 'Opus', v: .88, st: 'warn' }] }),
+    buttons: `<div class="duo">${card({ id: 'a-api', title: 'Local API', ic: 'cloud', ac: 'green', badge: 'port 8080', state: ['ok', 'Running'], btns: ['Restart', 'Stop'] })}${card({ id: 'a-api2', title: 'Local API', ic: 'cloud', ac: 'green', badge: 'port 8080', state: ['muted', 'Stopped'], btns: ['Start'] })}</div>` +
+      `<div class="ask" role="img" aria-label="The first press asks: Allow Restart to run this? with the exact command, Cancel and Allow and Run"><span class="q">Allow “Restart” to run this?</span><span class="mono">launchctl kickstart -k gui/501/com.me.api</span><div class="btns"><span class="btn">Cancel</span><span class="btn p">Allow and Run</span></div></div>`,
+    pin: `<div class="ek mbar" style="border-radius:8px" aria-hidden="true"><span class="sp"></span><span class="mi">${icon('train', 's')}+12 min</span><span class="mi">${icon('chart', 's')}231.40</span><span class="mi">${icon('play', 's')}12.4k</span><span class="mi on">${icon('bento')}</span></div>` +
+      card({ id: 'a-train', title: 'Lyon train', ic: 'train', ac: 'blue', need: { st: 'warn', word: '12 min late' }, rows: [['Leaves', '8:42, platform 4'], ['Delay', '+12 min', 'warn']] }) +
+      `<div class="pick">Pin shows <span class="field">Delay ${chev}</span></div>`,
+    sizes: `<div class="sizes"><div><div class="szl">Small</div>${card({ id: 'a-todo', title: 'To-dos', ic: 'receipt', ac: 'gray', big: ['83', 'open'], line: ['Overdue', '4'] })}</div><div><div class="szl">Automatic</div>${card({ id: 'a-subs', title: 'Subscribers', ic: 'play', ac: 'pink', big: ['12.4k', ''] })}</div>` +
+      `<div class="w"><div class="szl">Wide</div>${card({ id: 'a-subs2', title: 'Subscribers', ic: 'play', ac: 'pink', badge: '+120 this week', big: ['12.4k', ''], spark: [11.6, 11.7, 11.9, 12, 12, 12.2, 12.4] })}</div></div>`,
+    groups: `<div class="ghd">${chev}Work <span class="c">2</span></div><div class="sizes">${card({ id: 'a-ci', title: 'CI', ic: 'hammer', ac: 'green', state: ['ok', 'Passing'] })}${card({ id: 'a-deploy', title: 'Deploy', ic: 'download', ac: 'blue', state: ['busy', 'Deploying'] })}</div>` +
+      `<div class="ghd shut">${chev}Home <span class="c">5</span></div>` +
+      `<div class="pick">Panel shows <span class="field">All groups ${chev}</span></div>`
+  };
+  document.querySelectorAll('#anat [data-spec]').forEach(w => {
+    w.innerHTML = S[w.dataset.spec];
+    if (w.querySelector('.cmp.need')) { w.classList.add('lit'); w.style.setProperty('--litc', 'var(--lamp-amber)'); }
+  });
+})();
 </script>
 </body>
 </html>
