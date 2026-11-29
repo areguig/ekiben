@@ -1,0 +1,114 @@
+import Foundation
+
+/// A numeric release version. Suffixes and malformed tags are deliberately not guessed at.
+public struct ReleaseVersion: Comparable, Sendable {
+    private let parts: [UInt64]
+
+    public init?(_ text: String) {
+        let text = text.hasPrefix("v") ? String(text.dropFirst()) : text
+        let fields = text.split(separator: ".", omittingEmptySubsequences: false)
+        guard !fields.isEmpty, fields.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }) else { return nil }
+        let numbers = fields.compactMap { UInt64($0) }
+        guard numbers.count == fields.count else { return nil }
+        var parts = numbers
+        while parts.count > 1, parts.last == 0 { parts.removeLast() }
+        self.parts = parts
+    }
+
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        for index in 0..<max(lhs.parts.count, rhs.parts.count) {
+            let left = index < lhs.parts.count ? lhs.parts[index] : 0
+            let right = index < rhs.parts.count ? rhs.parts[index] : 0
+            if left != right { return left < right }
+        }
+        return false
+    }
+}
+
+public struct AppRelease: Codable, Equatable, Sendable {
+    public let version: String
+    public let url: URL
+    public let name: String
+}
+
+/// Only asks GitHub for public release metadata. An unavailable answer is never an actionable error.
+public actor UpdateChecker {
+    public typealias Fetch = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+    public static let interval: TimeInterval = 24 * 60 * 60
+    private let fetch: Fetch
+    private var etag: String?
+    private var cached: AppRelease?
+
+    public init(fetch: @escaping Fetch = UpdateChecker.live) { self.fetch = fetch }
+
+    public func check(currentVersion: String) async -> AppRelease? {
+        guard let current = ReleaseVersion(currentVersion) else { return nil }
+        var request = URLRequest(url: URL(string: "https://api.github.com/repos/areguig/ekiben/releases/latest")!)
+        request.timeoutInterval = 10
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+        do {
+            let (data, response) = try await fetch(request)
+            let release: AppRelease
+            if response.statusCode == 304, let cached {
+                release = cached
+            } else {
+                guard response.statusCode == 200, data.count <= 1_048_576,
+                      let payload = try? JSONDecoder().decode(Payload.self, from: data),
+                      ReleaseVersion(payload.tag_name) != nil,
+                      let url = URL(string: payload.html_url), Self.isReleaseURL(url) else {
+                    // Do not reuse stale metadata after a missing or invalid release.
+                    etag = nil; cached = nil
+                    return nil
+                }
+                release = AppRelease(version: payload.tag_name.hasPrefix("v") ? String(payload.tag_name.dropFirst()) : payload.tag_name,
+                                     url: url, name: payload.name ?? payload.tag_name)
+                etag = response.value(forHTTPHeaderField: "ETag")
+                cached = release
+            }
+            guard let version = ReleaseVersion(release.version), current < version else { return nil }
+            return release
+        } catch { return nil }
+    }
+
+    public static func isReleaseURL(_ url: URL) -> Bool {
+        url.scheme == "https" && url.host == "github.com" && url.user == nil && url.password == nil &&
+            url.path.hasPrefix("/areguig/ekiben/releases/")
+    }
+
+    public static func shouldNotify(_ release: AppRelease, lastNotified: String?, enabled: Bool) -> Bool {
+        enabled && ReleaseVersion(release.version) != lastNotified.flatMap(ReleaseVersion.init)
+    }
+
+    public static func isDue(lastCheck: Date?, now: Date = Date()) -> Bool {
+        guard let lastCheck else { return true }
+        return now.timeIntervalSince(lastCheck) >= interval
+    }
+
+    private struct Payload: Decodable {
+        let tag_name: String
+        let html_url: String
+        let name: String?
+    }
+
+    public static let live: Fetch = { request in
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForRequest = 10
+        configuration.timeoutIntervalForResource = 15
+        let session = URLSession(configuration: configuration, delegate: NoReleaseRedirects(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        let (data, response) = try await session.data(for: request)
+        guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        return (data, response)
+    }
+}
+
+private final class NoReleaseRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}

@@ -44,6 +44,10 @@ public struct Settings: Codable, Sendable, Equatable {
     public var hotkey: HotkeySettings?
     /// Agents may read the inbox through Ekiben's tools. Off unless the user turns it on: reports come from scripts.
     public var inboxForAgents: Bool?
+    /// Missing means enabled, so older settings receive release notices too.
+    public var checkForUpdates: Bool?
+    public var updateLastCheck: Date?
+    public var updateLastNotified: String?
 
     public init(agent: Agent? = nil, notificationsEnabled: Bool? = nil, hotkey: HotkeySettings? = nil, inboxForAgents: Bool? = nil) {
         self.agent = agent
