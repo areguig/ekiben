@@ -218,6 +218,21 @@ final class AppModel {
         }
     }
 
+    /// Whether "Ask Agent to Fix" has an agent to ask: the ask agent's program is installed. Without one, a broken card
+    /// offers Show File and Remove instead.
+    var canAskAgent: Bool { agentAvailable == true }
+
+    /// Deletes a widget file that can't be read, with the same undo as any removal.
+    func removeBroken(_ file: String) {
+        _ = perform("Removed \(file)") {
+            try FileManager.default.removeItem(at: engine.paths.widgets.appending(path: file))
+        }
+    }
+
+    func reveal(broken file: String) {
+        NSWorkspace.shared.activateFileViewerSelecting([engine.paths.widgets.appending(path: file)])
+    }
+
     func remove(_ widget: Widget) {
         _ = perform("Removed \(widget.title)") {
             try WidgetStore(folder: engine.paths.widgets).delete(widget.id)

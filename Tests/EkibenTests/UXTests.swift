@@ -143,4 +143,27 @@ typealias Widget = EkibenCore.Widget
         await model.engine.stop()
     }
 
+    @Test func brokenCardsOfferAgentFixOnlyWithAnAgentAndCanBeRemovedWithUndo() async throws {
+        let paths = try home()
+        try Settings(agent: Agent(name: "Missing", command: ["ekiben-no-such-agent-\(UUID().uuidString)"]),
+                     hotkey: HotkeySettings(enabled: false)).save(paths)
+        let file = paths.widgets.appending(path: "bad.json")
+        try Data("{ not json".utf8).write(to: file)
+        let model = AppModel(paths: paths, serve: false)
+        try await wait { model.state.broken.map(\.file) == ["bad.json"] }
+        await model.checkAgent()
+        #expect(!model.canAskAgent)
+        model.removeBroken("bad.json")
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        try await wait { model.state.broken.isEmpty }
+        #expect(model.undoLabel == "Removed bad.json")
+        model.undo()
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        var settings = model.settings
+        settings.agent = Agent(name: "Test", command: ["/bin/echo", "{prompt}"])
+        model.settings = settings
+        await model.checkAgent()
+        #expect(model.canAskAgent)
+        await model.engine.stop()
+    }
 }

@@ -226,10 +226,15 @@ struct WidgetCard: View {
             HStack {
                 Button("Details…") { Windows.shared.show(.details(widget.id)) }
                 Button("Edit…") { Windows.shared.show(.edit(widget.id)) }
-                Button("Ask Agent to Fix") {
-                    model.ask("The Ekiben widget \"\(widget.id)\" prints invalid output: \(problems.joined(separator: "; ")). Fix it.")
+                if model.canAskAgent {
+                    Button("Ask Agent to Fix") {
+                        model.ask("The Ekiben widget \"\(widget.id)\" prints invalid output: \(problems.joined(separator: "; ")). Fix it.")
+                    }
+                    .systemButton()
+                } else {
+                    Button("Show File") { model.reveal(widget) }
+                    Button("Remove", role: .destructive) { model.remove(widget) }
                 }
-                .systemButton()
             }
             .controlSize(.small)
         } else if case .failed? = sample {

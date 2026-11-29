@@ -214,8 +214,15 @@ struct PanelView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         ProblemView(title: "\(broken.file) can't be read", lines: [broken.problem],
                                     symbol: "doc.badge.ellipsis", color: .red)
-                        Button("Ask Agent to Fix") {
-                            model.ask("The Ekiben widget file \(broken.file) can't be read: \(broken.problem). Fix it.")
+                        HStack {
+                            if model.canAskAgent {
+                                Button("Ask Agent to Fix") {
+                                    model.ask("The Ekiben widget file \(broken.file) can't be read: \(broken.problem). Fix it.")
+                                }
+                            } else {
+                                Button("Show File") { model.reveal(broken: broken.file) }
+                                Button("Remove", role: .destructive) { model.removeBroken(broken.file) }
+                            }
                         }
                         .controlSize(.small)
                     }
