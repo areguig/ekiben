@@ -188,7 +188,7 @@ private struct Reader {
             if let limit = Limits.lists.first(where: { $0.field == field }) {
                 return field == "spark" ? "Kept the last \(limit.max) of \(count) spark values" : "Kept the first \(limit.max) of \(count) \(field)"
             }
-            return "Shortened \(Self.name(field, count)) to \(Limits.text(field)) characters"
+            return "Shortened \(Self.name(field, count)) to \(Limits.text(field)) characters; only the shortened text is kept"
         }
     }
 

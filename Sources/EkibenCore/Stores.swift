@@ -150,13 +150,39 @@ public struct StateStore: Sendable {
     public let folder: URL
     public init(folder: URL) { self.folder = folder }
 
-    public func save(_ id: String, _ output: Output) {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? WidgetStore.encoder.encode(output).write(to: folder.appending(path: "\(id).json"), options: .atomic)
+    /// Notes are tied to the exact stored bytes, so a hand edit cannot inherit an old warning.
+    public func save(_ id: String, _ output: Output, shortened: [String] = []) {
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let data = try WidgetStore.encoder.encode(output)
+            let notes = folder.appending(path: ".warnings")
+            // Write metadata first: readers of the old output ignore a mismatching digest.
+            // Diagnostic storage must never prevent the actual pushed state from being saved.
+            let metadata = WarningNotes(digest: Self.digest(data), shortened: shortened)
+            do {
+                try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
+                try WidgetStore.encoder.encode(metadata).write(to: notes.appending(path: "\(id).json"), options: .atomic)
+            } catch { try? FileManager.default.removeItem(at: notes.appending(path: "\(id).json")) }
+            try data.write(to: folder.appending(path: "\(id).json"), options: .atomic)
+        } catch { /* Pushed state keeps the existing best-effort save behaviour. */ }
     }
 
-    public func load(_ id: String) -> Output? {
-        guard let data = try? Data(contentsOf: folder.appending(path: "\(id).json")) else { return nil }
-        return try? JSONDecoder().decode(Output.self, from: data)
+    public func load(_ id: String) -> Output? { loadChecked(id)?.output }
+
+    public func loadChecked(_ id: String) -> CheckedOutput? {
+        guard let data = try? Data(contentsOf: folder.appending(path: "\(id).json")),
+              let output = try? JSONDecoder().decode(Output.self, from: data) else { return nil }
+        let notes = folder.appending(path: ".warnings/\(id).json")
+        let metadata = (try? Data(contentsOf: notes)).flatMap { try? JSONDecoder().decode(WarningNotes.self, from: $0) }
+        return CheckedOutput(output: output, shortened: metadata?.digest == Self.digest(data) ? metadata?.shortened ?? [] : [])
+    }
+
+    private struct WarningNotes: Codable {
+        let digest: String
+        let shortened: [String]
+    }
+
+    private static func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }

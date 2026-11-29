@@ -95,6 +95,7 @@ public enum Guide {
         What was shortened is listed by validate_output and get_widget; shorten it in the script.
         Wrong types, a missing v, an unknown status or field, or anything that isn't one JSON object is an error.
         Freshness is last successful sample time. A failed run retains old data labelled with its real age.
+        Shortened output replaces the original text in storage; only the shortened text is kept, not just hidden on screen.
         Push cards have no automatic stale deadline unless staleAfter is set. Paused cards still refresh manually.
         run_action only when the user asks; its first execution also needs the user's approval.
         If a call fails, follow the field-specific fix and corrected example; do not retry unchanged arguments.

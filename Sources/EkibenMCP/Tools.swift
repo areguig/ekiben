@@ -186,7 +186,7 @@ public struct Tools: Sendable {
             guard widget.source == .push else { return ("\(id) is not a push widget (its source is \(widget.source.type))", true) }
             switch Self.output(arguments["output"]) {
             case let .success(checked):
-                states.save(id, checked.output)
+                states.save(id, checked.output, shortened: checked.shortened)
                 await control.reload()
                 return ("\(id) updated" + Self.shortened(checked.shortened), false)
             case let .failure(errors):
@@ -378,14 +378,14 @@ public struct Tools: Sendable {
         if let last = reading.last { lines.append("Last good data: \(age(last)) ago") }
         if reading.failures > 1 { lines.append("Failed \(reading.failures) times in a row; retries back off") }
         let next: String
+        if reading.sample?.output != nil { lines += report?.shortened.map { "Warning: \($0)" } ?? [] }
         if widget.paused == true {
             next = "The user paused it; it updates only when they refresh or resume it."
         } else {
             switch reading.sample {
             case nil: next = "It hasn't run yet; check again in a few seconds."
             case .output?:
-                lines += report?.shortened.map { "Warning: \($0)" } ?? []
-                next = report?.shortened.isEmpty == false ? "It shows. Shorten those fields in the source to show them in full."
+                next = report?.shortened.isEmpty == false ? "It shows. Only the fitted output is stored. Shorten or reduce those fields in the source."
                     : reading.stale ? "Its data is older than this card expects; the source may be slow or failing." : "Nothing to do."
             case let .schemaError(problems)?:
                 lines.append("Problems: " + problems.joined(separator: "; "))
@@ -425,7 +425,7 @@ public struct Tools: Sendable {
 
     /// Shortening is not an error: the card shows. Said so the agent can trim it at the source.
     static func shortened(_ notes: [String]) -> String {
-        notes.isEmpty ? "" : " It shows, with warnings: " + notes.joined(separator: "; ") + ". Shorten these in the source to show them in full."
+        notes.isEmpty ? "" : " It shows, with warnings: " + notes.joined(separator: "; ") + ". Shorten these in the source to keep more useful text."
     }
 
     static func output(_ value: Value?) -> Result<CheckedOutput, SchemaErrors> {

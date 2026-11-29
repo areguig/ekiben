@@ -65,8 +65,8 @@ import Testing
         #expect(checked.output.rows?.count == 12)
         #expect(checked.output.rows?.allSatisfy { $0.label.count == 40 } == true)
         #expect(checked.output.spark?.first == 10 && checked.output.spark?.count == 120, "spark keeps the newest")
-        #expect(checked.shortened == ["Shortened the title to 60 characters", "Kept the last 120 of 130 spark values",
-                                      "Kept the first 12 of 15 rows", "Shortened 12 row labels to 40 characters"])
+        #expect(checked.shortened == ["Shortened the title to 60 characters; only the shortened text is kept", "Kept the last 120 of 130 spark values",
+                                      "Kept the first 12 of 15 rows", "Shortened 12 row labels to 40 characters; only the shortened text is kept"])
     }
 
     @Test func structureIsStillAnError() {

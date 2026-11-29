@@ -90,7 +90,10 @@ public struct Sampler: Sendable {
                 } else { (sample, shortened) = Self.parsed(Output.check(data)) }
             } else { sample = .failed("no answer from \(url)") }
         case .push:
-            sample = states.load(widget.id).map(Sample.output) ?? .waiting
+            if let checked = states.loadChecked(widget.id) {
+                sample = .output(checked.output)
+                shortened = checked.shortened
+            } else { sample = .waiting }
         case let .system(metric): sample = .output(await system.output(metric))
         case let .openai(url): sample = .output(await ModelServer(url: url, fetch: fetch).output())
         }
