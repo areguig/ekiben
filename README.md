@@ -163,7 +163,7 @@ Ready-made widgets live in `~/.config/ekiben/templates/<id>/`: a `template.json`
 
 ## Develop
 
-Needs Swift 6.2 (Xcode 26).
+Tests build with Swift 6.2 (Xcode 26) or newer. Building the app with `scripts/build-app.sh` needs Swift 6.4 (Xcode 27) or newer, so the bundled templates are found after install.
 
 ```sh
 git clone https://github.com/areguig/ekiben && cd ekiben
