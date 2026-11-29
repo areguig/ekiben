@@ -90,7 +90,7 @@ final class Pins: NSObject {
         var parts: [String] = []
         if let subtitle = sample?.output?.subtitle { parts.append(subtitle) }
         if let alert { parts.append(alert.word) }
-        parts.append(updated.map { "updated \(Freshness.age($0, now: now))" } ?? "no data yet")
+        parts.append(updated.map { "updated \(TimeText.ago($0, now: now))" } ?? "no data yet")
         return parts.joined(separator: " · ")
     }
 

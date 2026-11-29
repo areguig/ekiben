@@ -233,8 +233,8 @@ struct RefreshPicker: View {
 
     var body: some View {
         Picker("Refresh", selection: $every) {
-            Text("Every \(Self.text(fallback)) (default)").tag(Double?.none)
-            ForEach(options, id: \.self) { Text("Every \(Self.text($0))").tag(Double?.some($0)) }
+            Text("Every \(TimeText.interval(fallback)) (default)").tag(Double?.none)
+            ForEach(options, id: \.self) { Text("Every \(TimeText.interval($0))").tag(Double?.some($0)) }
         }
     }
 
@@ -243,12 +243,6 @@ struct RefreshPicker: View {
         var values = Self.choices.filter { $0 != fallback || $0 == every }
         if let every, !values.contains(every) { values.append(every); values.sort() }
         return values
-    }
-
-    static func text(_ seconds: Double) -> String {
-        if seconds < 60 { return "\(seconds.formatted(.number.precision(.fractionLength(0...1)))) s" }
-        if seconds < 3600 { return "\((seconds / 60).formatted(.number.precision(.fractionLength(0...1)))) min" }
-        return "\((seconds / 3600).formatted(.number.precision(.fractionLength(0...1)))) h"
     }
 }
 

@@ -208,7 +208,7 @@ struct WidgetCard: View {
         if !compact, let out = model.state.lastGood[widget.id] {
             VStack(alignment: .leading, spacing: 6) {
                 if let last = model.state.lastSuccess[widget.id] {
-                    Label("Last good data, \(Freshness.age(last, now: tick.now))", systemImage: "clock.arrow.circlepath")
+                    Label("Last good data, \(TimeText.ago(last, now: tick.now))", systemImage: "clock.arrow.circlepath")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 OutputView(output: out, tint: tint, dimmed: true)
@@ -328,7 +328,7 @@ struct Freshness: View {
                 .labelStyle(.titleAndIcon).font(.caption.weight(.semibold)).monospacedDigit()
                 .help("No fresh data since \(last.formatted(date: .omitted, time: .shortened))")
         } else if case .push = widget.source, let last {
-            Text(Self.age(last, now: tick.now)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text(TimeText.ago(last, now: tick.now)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 .help("Last pushed at \(last.formatted(date: .omitted, time: .standard))")
         }
     }
@@ -337,26 +337,10 @@ struct Freshness: View {
         Label(text, systemImage: symbol).labelStyle(.titleAndIcon).font(.caption).foregroundStyle(style).monospacedDigit()
     }
 
-    /// "now", "40 s ago", "3 min ago", "2 h ago".
-    static func age(_ date: Date, now: Date) -> String {
-        let span = span(date, now: now)
-        return span == "now" ? span : "\(span) ago"
-    }
-
     /// "Stale · 12 min": the stamp on a card whose data is past its deadline.
     static func staleStamp(_ date: Date, now: Date) -> String {
-        let span = span(date, now: now)
+        let span = TimeText.span(date, now: now)
         return span == "now" ? "Stale" : "Stale · \(span)"
-    }
-
-    /// "now", "40 s", "3 min", "2 h", "1 d".
-    static func span(_ date: Date, now: Date) -> String {
-        let seconds = max(0, now.timeIntervalSince(date))
-        if seconds < 5 { return "now" }
-        if seconds < 60 { return "\(Int(seconds)) s" }
-        if seconds < 3600 { return "\(Int(seconds / 60)) min" }
-        if seconds < 86400 { return "\(Int(seconds / 3600)) h" }
-        return "\(Int(seconds / 86400)) d"
     }
 }
 
@@ -603,7 +587,7 @@ struct ApprovalView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(changed ? "This script changed since you approved it" : "This widget runs a script")
                         .font(.callout.weight(.semibold))
-                    Text("Every \(RefreshPicker.text(widget.interval)), as you. Approve once; any change asks again.")
+                    Text("Every \(TimeText.interval(widget.interval)), as you. Approve once; any change asks again.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

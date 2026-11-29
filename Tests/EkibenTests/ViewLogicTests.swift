@@ -16,12 +16,16 @@ struct ViewLogicTests {
         }
     }
 
-    @Test func ageReadsNaturally() {
+    @Test func agesReadTheSameEverywhere() {
         let now = Date()
-        #expect(Freshness.age(now, now: now) == "now")
-        #expect(Freshness.age(now.addingTimeInterval(-42), now: now) == "42 s ago")
-        #expect(Freshness.age(now.addingTimeInterval(-180), now: now) == "3 min ago")
-        #expect(Freshness.age(now.addingTimeInterval(-7200), now: now) == "2 h ago")
+        #expect(TimeText.ago(now, now: now) == "now")
+        #expect(TimeText.ago(now.addingTimeInterval(-42), now: now) == "42 s ago")
+        #expect(TimeText.ago(now.addingTimeInterval(-180), now: now) == "3 min ago")
+        #expect(TimeText.ago(now.addingTimeInterval(-7200), now: now) == "2 h ago")
+        #expect(TimeText.ago(now.addingTimeInterval(-3 * 86400), now: now) == "3 d ago")
+        #expect(TimeText.ago(now.addingTimeInterval(-30 * 86400), now: now) != "30 d ago")
+        #expect(TimeText.until(now.addingTimeInterval(40), now: now) == "in 40 s")
+        #expect(TimeText.until(now, now: now) == "now")
     }
 
     @Test func staleStampNamesTheAge() {
@@ -108,9 +112,11 @@ struct ViewLogicTests {
     }
 
     @Test func refreshIntervalsReadNaturally() {
-        #expect(RefreshPicker.text(5) == "5 s")
-        #expect(RefreshPicker.text(120) == "2 min")
-        #expect(RefreshPicker.text(3600) == "1 h")
+        #expect(TimeText.interval(5) == "5 s")
+        #expect(TimeText.interval(120) == "2 min")
+        #expect(TimeText.interval(90) == "\((1.5).formatted(.number.precision(.fractionLength(0...1)))) min")
+        #expect(TimeText.interval(3600) == "1 h")
+        #expect(TimeText.interval(0.12) == "120 ms")
     }
 }
 

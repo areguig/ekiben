@@ -160,3 +160,40 @@ struct GaugeRing: View {
         return gauge.status.map { "\(percent), \($0.name)" } ?? percent
     }
 }
+
+/// Every time Ekiben shows in words, in one style: "now", "40 s", "3 min", "2 h", "1 d". Ages on cards, pins, the inbox
+/// and details, refresh intervals and how long a run took all read the same.
+enum TimeText {
+    /// How long ago, whole units: "now", "40 s", "3 min", "2 h", "1 d".
+    nonisolated static func span(_ date: Date, now: Date) -> String {
+        let seconds = max(0, now.timeIntervalSince(date))
+        if seconds < 5 { return "now" }
+        if seconds < 60 { return "\(Int(seconds)) s" }
+        if seconds < 3600 { return "\(Int(seconds / 60)) min" }
+        if seconds < 86400 { return "\(Int(seconds / 3600)) h" }
+        return "\(Int(seconds / 86400)) d"
+    }
+
+    /// "now", "40 s ago", "3 min ago", "2 h ago"; past a week, the date: "12 Nov".
+    nonisolated static func ago(_ date: Date, now: Date) -> String {
+        if now.timeIntervalSince(date) >= 7 * 86400 { return date.formatted(.dateTime.day().month(.abbreviated)) }
+        let span = span(date, now: now)
+        return span == "now" ? span : "\(span) ago"
+    }
+
+    /// Time to come: "now", "in 40 s", "in 3 min".
+    nonisolated static func until(_ date: Date, now: Date) -> String {
+        let span = span(now, now: date)
+        return span == "now" ? span : "in \(span)"
+    }
+
+    /// A length of time, with a decimal where it helps: "5 s", "1.5 min", "4 h"; under a second, "120 ms".
+    nonisolated static func interval(_ seconds: Double) -> String {
+        func number(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...1))) }
+        if seconds < 1 { return "\(Int((seconds * 1000).rounded())) ms" }
+        if seconds < 60 { return "\(number(seconds)) s" }
+        if seconds < 3600 { return "\(number(seconds / 60)) min" }
+        if seconds < 86400 { return "\(number(seconds / 3600)) h" }
+        return "\(number(seconds / 86400)) d"
+    }
+}

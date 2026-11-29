@@ -85,7 +85,7 @@ struct WidgetEditor: View {
                     }
                     Picker("Mark as stale after", selection: $widget.staleAfter) {
                         Text("Automatic").tag(Double?.none)
-                        ForEach(staleChoices, id: \.self) { Text(RefreshPicker.text($0)).tag(Double?.some($0)) }
+                        ForEach(staleChoices, id: \.self) { Text(TimeText.interval($0)).tag(Double?.some($0)) }
                     }
                 } header: {
                     Text("Updates")

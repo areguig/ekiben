@@ -163,8 +163,10 @@ struct InboxRow: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(report.title).fontWeight(unread ? .semibold : .regular).lineLimit(2)
                     Spacer(minLength: 8)
-                    Text(item.receivedAt, format: .relative(presentation: .named))
-                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    TimelineView(.periodic(from: .now, by: 5)) { context in
+                        Text(TimeText.ago(item.receivedAt, now: context.date))
+                    }
+                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                         .help(item.receivedAt.formatted(date: .abbreviated, time: .standard))
                 }
                 if let source = report.source ?? report.widgetID.flatMap({ id in model.widgets.first { $0.id == id }?.title }) {

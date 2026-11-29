@@ -47,7 +47,7 @@ struct DetailsView: View {
                 Text(report.finishedAt.formatted(date: .abbreviated, time: .standard))
             }
             if report.outcome.ran {
-                LabeledContent("Took") { Text(Duration.seconds(report.duration).formatted(.units(allowed: [.minutes, .seconds, .milliseconds], width: .abbreviated, maximumUnitCount: 2))) }
+                LabeledContent("Took") { Text(TimeText.interval(report.duration)) }
             }
             if let code = report.exitCode { LabeledContent("Exit code") { Text("\(code)").monospacedDigit() } }
             LabeledContent("Last good data") {
@@ -61,7 +61,9 @@ struct DetailsView: View {
                 LabeledContent("Failed in a row") { Text("\(failures) times").monospacedDigit() }
             }
             if report.outcome.ran, let next = model.state.nextRefresh[widget.id] {
-                LabeledContent(report.outcome == .success ? "Next update" : "Next try") { Text(next, style: .relative) }
+                LabeledContent(report.outcome == .success ? "Next update" : "Next try") {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in Text(TimeText.until(next, now: context.date)) }
+                }
             }
         }
     }
