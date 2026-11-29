@@ -29,6 +29,7 @@ struct PanelView: View {
     private func panel(_ proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             header
+            UpdateNotice(model: model)
             if !model.widgets.isEmpty {
                 // Its own 5 s clock, so "out of date" counts change as time passes.
                 TimelineView(.periodic(from: .now, by: 5)) { context in

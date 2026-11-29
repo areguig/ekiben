@@ -21,6 +21,7 @@ A small, dependable status hub in your Mac's menu bar. A stock price, open GitHu
 - **Any agent.** Claude Code, Codex, Copilot CLI, omp and opencode connect from the Agents page, and any other agent can follow the local guide. Small models work too: the guide is short and every error says how to fix it.
 - **You stay in charge.** A command runs only after you click **Approve**, and again after any change to it. Agents can't approve, and they read only the cards you mark as readable (this Mac's system cards by default). API keys stay in your Keychain.
 - **Dependable.** A failing card keeps its last good data, labelled with its age, and says why it failed in its details. Sampling pauses during sleep and recovers on wake and when the network returns. Scripts are limited in number and output.
+- **Release notices.** Checks GitHub once a day for a newer version, with a link in General and the panel. Turn checks off or check manually in General. No identifiers are sent, and nothing is downloaded or installed.
 - **Native and calm.** SwiftUI, system colours and SF Symbols. Widgets name a status, never a colour, so everything matches.
 
 ## Install

@@ -1,3 +1,4 @@
+import AppKit
 import EkibenCore
 import Foundation
 import UserNotifications
@@ -50,6 +51,19 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Quiet failure: release metadata never creates a notification problem banner.
+    func update(_ release: AppRelease) async -> Bool {
+        guard let center else { return false }
+        let content = UNMutableNotificationContent()
+        content.title = "Ekiben \(release.version) is available"
+        content.body = "Open the release page to download it."
+        content.userInfo = ["release": release.url.absoluteString]
+        do {
+            try await center.add(UNNotificationRequest(identifier: "update-" + release.version, content: content, trigger: nil))
+            return true
+        } catch { return false }
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
         willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner])
@@ -59,8 +73,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let widget = response.notification.request.content.userInfo["widget"] as? String
         let inbox = (response.notification.request.content.userInfo["inbox"] as? String).flatMap(UUID.init(uuidString:))
+        let release = (response.notification.request.content.userInfo["release"] as? String).flatMap(URL.init(string:))
         Task { @MainActor [weak self] in
-            if let inbox { self?.onOpenInbox?(inbox) } else { self?.onOpen?(widget) }
+            if let release, UpdateChecker.isReleaseURL(release) { NSWorkspace.shared.open(release) }
+            else if let inbox { self?.onOpenInbox?(inbox) } else { self?.onOpen?(widget) }
         }
         completionHandler()
     }

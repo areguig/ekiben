@@ -36,6 +36,13 @@ final class AppModel {
     private var storedSettings: Settings
     private let hotkey = Hotkey()
     private let notifier = Notifier()
+    private(set) var availableUpdate: AppRelease?
+    private(set) var checkingForUpdates = false
+    private let updateChecker: UpdateChecker
+    private let updateNotification: (@MainActor (AppRelease) async -> Bool)?
+    private let appVersion: String
+    private var updateSchedule: Task<Void, Never>?
+    private var updateGeneration = 0
     private var notificationRequest = 0
     private let integrationsEnabled: Bool
 
@@ -45,7 +52,13 @@ final class AppModel {
     let token: String
     private var server: EkibenServer?
 
-    init(paths: Paths = .standard, port: Int = AppModel.defaultPort, serve: Bool = true) {
+    init(paths: Paths = .standard, port: Int = AppModel.defaultPort, serve: Bool = true,
+         updateChecker: UpdateChecker = UpdateChecker(),
+         updateNotification: (@MainActor (AppRelease) async -> Bool)? = nil,
+         appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev") {
+        self.updateNotification = updateNotification
+        self.updateChecker = updateChecker
+        self.appVersion = appVersion
         integrationsEnabled = serve
         storedSettings = Settings.load(paths)
         engine = Engine(paths: paths)
@@ -81,6 +94,7 @@ final class AppModel {
         if serve {
             startServer(paths: paths)
             configureHotkey()
+            scheduleUpdates(first: true)
         }
         Task { [weak self] in await self?.checkAgent() }
     }
@@ -344,10 +358,59 @@ final class AppModel {
         set {
             do {
                 try newValue.save(engine.paths)
+                let updatesChanged = storedSettings.checkForUpdates != newValue.checkForUpdates
                 storedSettings = newValue
+                if updatesChanged {
+                    updateGeneration += 1
+                    availableUpdate = nil
+                    scheduleUpdates(first: true)
+                }
                 configureHotkey()
                 Task { [weak self] in await self?.checkAgent() }
             } catch { problem = error.localizedDescription }
+        }
+    }
+
+    /// Check Now is available even when automatic checks are off.
+    func checkForUpdates() async {
+        guard !checkingForUpdates else { return }
+        checkingForUpdates = true
+        let generation = updateGeneration
+        let release = await updateChecker.check(currentVersion: appVersion)
+        defer { checkingForUpdates = false }
+        guard generation == updateGeneration, !Task.isCancelled else { return }
+        availableUpdate = release
+        var settings = storedSettings
+        settings.updateLastCheck = Date()
+        if let release, UpdateChecker.shouldNotify(release, lastNotified: settings.updateLastNotified,
+                                                   enabled: settings.notificationsEnabled == true) {
+            let sent: Bool
+            if let updateNotification { sent = await updateNotification(release) }
+            else { sent = await notifier.update(release) }
+            if sent { settings.updateLastNotified = release.version }
+        }
+        // A notification submission may suspend: preserve settings changed in the meantime.
+        var latest = storedSettings
+        latest.updateLastCheck = settings.updateLastCheck
+        latest.updateLastNotified = settings.updateLastNotified
+        do { try latest.save(engine.paths); storedSettings = latest } catch { /* Release checks stay quiet. */ }
+        scheduleUpdates()
+    }
+
+    func updateAfterWake() {
+        guard storedSettings.checkForUpdates != false,
+              UpdateChecker.isDue(lastCheck: storedSettings.updateLastCheck) else { return }
+        Task { [weak self] in await self?.checkForUpdates() }
+    }
+
+    private func scheduleUpdates(first: Bool = false) {
+        updateSchedule?.cancel()
+        guard integrationsEnabled, storedSettings.checkForUpdates != false else { return }
+        let remaining = storedSettings.updateLastCheck.map { UpdateChecker.interval - Date().timeIntervalSince($0) } ?? 0
+        let delay = max(first ? 60 : 1, remaining)
+        updateSchedule = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            await self?.checkForUpdates()
         }
     }
 

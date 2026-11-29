@@ -10,14 +10,14 @@ final class Lifecycle {
     private var observers: [NSObjectProtocol] = []
     private var online: Bool?
 
-    init(engine: Engine) {
+    init(engine: Engine, onWake: @escaping @MainActor @Sendable () -> Void = {}) {
         self.engine = engine
         let center = NSWorkspace.shared.notificationCenter
         observers.append(center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [engine] _ in
             Task { await engine.suspend() }
         })
         observers.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [engine] _ in
-            Task { await engine.resume() }
+            Task { @MainActor in await engine.resume(); onWake() }
         })
         monitor.pathUpdateHandler = { [weak self] path in
             let satisfied = path.status == .satisfied

@@ -74,6 +74,22 @@ struct GeneralPage: View {
             }
 
             Section {
+                Toggle("Check for new versions", isOn: Binding(
+                    get: { model.settings.checkForUpdates ?? true },
+                    set: { on in var settings = model.settings; settings.checkForUpdates = on; model.settings = settings }))
+                Button(model.checkingForUpdates ? "Checking…" : "Check Now") { Task { await model.checkForUpdates() } }
+                    .disabled(model.checkingForUpdates)
+                if let last = model.settings.updateLastCheck {
+                    Text("Last checked \(last.formatted(date: .abbreviated, time: .shortened))").foregroundStyle(.secondary)
+                } else { Text("Not checked yet").foregroundStyle(.secondary) }
+                UpdateNotice(model: model)
+            } header: {
+                Text("Updates")
+            } footer: {
+                Text("Asks GitHub once a day for release information. Nothing is downloaded or installed.").settingsFooter()
+            }
+
+            Section {
                 // Quit lives in the app menu (⌘Q) and the panel's More menu.
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")
             } header: {
@@ -449,5 +465,20 @@ enum Argv {
             return "'" + arg.replacingOccurrences(of: "'", with: "'\\''") + "'"
         }
         .joined(separator: " ")
+    }
+}
+
+/// A release is information, not a widget failure or an attention state.
+struct UpdateNotice: View {
+    let model: AppModel
+
+    var body: some View {
+        if let release = model.availableUpdate {
+            HStack {
+                Text("Ekiben \(release.version) is available").font(.callout)
+                Spacer()
+                Link("Download", destination: release.url)
+            }
+        }
     }
 }

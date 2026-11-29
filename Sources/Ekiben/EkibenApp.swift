@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Windows.shared.model = model
         presenter = Presenter(model: model)
         pins = Pins(model: model)
-        lifecycle = Lifecycle(engine: model.engine)
+        lifecycle = Lifecycle(engine: model.engine, onWake: { [weak model] in model?.updateAfterWake() })
         model.openPanel = { [weak self] in self?.presenter?.show() }
         model.showWindow = { target in
             switch target {

@@ -1,0 +1,53 @@
+import Foundation
+import Testing
+import EkibenCore
+@testable import Ekiben
+
+@MainActor @Suite struct UpdateTests {
+    @Test func noticesArePersistedOnceAndNeverRaiseWidgetAttention() async throws {
+        let paths = Paths(root: FileManager.default.temporaryDirectory.appending(path: "ekiben-update-tests-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        var settings = Settings(notificationsEnabled: true)
+        settings.checkForUpdates = false
+        try settings.save(paths)
+        let checker = UpdateChecker { request in
+            (Data(#"{"tag_name":"v1.1","html_url":"https://github.com/areguig/ekiben/releases/tag/v1.1","name":"New"}"#.utf8),
+             HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        var sent = 0
+        let model = AppModel(paths: paths, serve: false, updateChecker: checker,
+                             updateNotification: { _ in sent += 1; return true }, appVersion: "1.0")
+        await model.checkForUpdates()
+        await model.checkForUpdates()
+        #expect(sent == 1)
+        #expect(model.availableUpdate?.version == "1.1")
+        #expect(model.attention == nil)
+        #expect(Settings.load(paths).updateLastCheck != nil)
+        #expect(Settings.load(paths).updateLastNotified == "1.1")
+        let restarted = AppModel(paths: paths, serve: false, updateChecker: checker,
+                                 updateNotification: { _ in sent += 1; return true }, appVersion: "1.0")
+        await restarted.checkForUpdates()
+        #expect(sent == 1)
+        var off = restarted.settings
+        off.notificationsEnabled = false
+        off.updateLastNotified = nil
+        restarted.settings = off
+        await restarted.checkForUpdates()
+        #expect(sent == 1)
+        #expect(restarted.availableUpdate != nil)
+    }
+
+    @Test func missingReleaseRecordsAttemptWithoutAnError() async throws {
+        let paths = Paths(root: FileManager.default.temporaryDirectory.appending(path: "ekiben-update-tests-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        let checker = UpdateChecker { request in
+            (Data(), HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!)
+        }
+        let model = AppModel(paths: paths, serve: false, updateChecker: checker, appVersion: "1.0")
+        await model.checkForUpdates()
+        #expect(model.availableUpdate == nil)
+        #expect(model.problem == nil)
+        #expect(model.notificationProblem == nil)
+        #expect(Settings.load(paths).updateLastCheck != nil)
+    }
+}
