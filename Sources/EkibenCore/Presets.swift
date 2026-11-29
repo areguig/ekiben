@@ -104,7 +104,7 @@ public extension Preset {
         summary: "An OpenAI-compatible server (MTPLX, llama.cpp, LM Studio, vLLM…): state, model, speed, start and stop.",
         icon: "brain.head.profile", category: "Local AI",
         params: [
-            Param(name: "title", summary: "card title", fallback: "Local model"),
+            Param(name: "title", summary: "widget title", fallback: "Local model"),
             Param(name: "url", summary: "the server's base URL", fallback: "http://127.0.0.1:8080"),
             Param(name: "start", summary: "command that starts it, optional", fallback: ""),
             Param(name: "stop", summary: "command that stops it, optional", fallback: ""),
@@ -133,7 +133,7 @@ public extension Preset {
         id: "agent-job", title: "Agent job",
         summary: "Progress that an agent or a script pushes (MCP set_state or POST /state/<id>). Nothing is polled.",
         icon: "terminal", category: "Jobs",
-        params: [Param(name: "title", summary: "card title", fallback: "Agent job")],
+        params: [Param(name: "title", summary: "widget title", fallback: "Agent job")],
         build: { p in Widget(id: slug(p["title"]!), title: p["title"]!, icon: "terminal", accent: .orange, source: .push) })
 
     static let jsonURL = Preset(
@@ -141,7 +141,7 @@ public extension Preset {
         summary: "One value read from any JSON endpoint on this Mac or your tailnet.",
         icon: "network", category: "Network",
         params: [
-            Param(name: "title", summary: "card title", fallback: nil),
+            Param(name: "title", summary: "widget title", fallback: nil),
             Param(name: "url", summary: "the endpoint", fallback: nil),
             Param(name: "value", summary: "JSONPath of the value, e.g. $.data.count", fallback: nil),
             Param(name: "unit", summary: "unit shown after the value, optional", fallback: ""),
@@ -158,7 +158,7 @@ public extension Preset {
         summary: "Any program that prints one schema-v1 JSON object. It runs only after you approve it.",
         icon: "chevron.left.forwardslash.chevron.right", category: "Custom",
         params: [
-            Param(name: "title", summary: "card title", fallback: nil),
+            Param(name: "title", summary: "widget title", fallback: nil),
             Param(name: "command", summary: "program and arguments, e.g. ~/bin/gpu-temp --json", fallback: nil),
             Param(name: "every", summary: "seconds between runs", fallback: "30"),
         ],

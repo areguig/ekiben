@@ -12,7 +12,7 @@
   "params": [
     {
       "name": "title",
-      "summary": "card title",
+      "summary": "widget title",
       "kind": "text",
       "default": "GitHub count"
     },

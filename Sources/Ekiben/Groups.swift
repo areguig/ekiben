@@ -69,7 +69,7 @@ struct GroupHeader: View {
                 Text(section.name ?? "").font(.subheadline.weight(.semibold))
                 Text("\(section.widgets.count)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 if collapsed, let worst = Self.worst(section.widgets.compactMap(model.alert)) {
-                    StatusDot(status: worst, size: 6).accessibilityLabel(worst == .error ? "A card has a problem" : "A card needs you")
+                    StatusDot(status: worst, size: 6).accessibilityLabel(worst == .error ? "A widget has a problem" : "A widget needs you")
                 }
                 Spacer()
             }

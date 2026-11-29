@@ -94,7 +94,7 @@ struct PanelView: View {
             }
             IconButton(title: "Add a widget (⌘N)", symbol: "plus") { Windows.shared.show(.library(nil)) }
             Menu {
-                Toggle("Compact Cards", isOn: $compact)
+                Toggle("Compact Widgets", isOn: $compact)
                 GroupFilterMenu(model: model)
                 Button("Refresh All") { model.widgets.forEach(model.refresh) }
                 Divider()
@@ -414,14 +414,14 @@ struct EmptyPanel: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Your menu bar, packed your way").font(.headline)
-                    Text("A stock price, a YouTube channel, your GitHub issues, this Mac: each thing you care about becomes a card here.")
+                    Text("A stock price, a YouTube channel, your GitHub issues, this Mac: each thing you care about becomes a widget here.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Button("Add Your First Card") { Windows.shared.show(.library(nil)) }
+            Button("Add Your First Widget") { Windows.shared.show(.library(nil)) }
                 .systemButton(prominent: true)
                 .controlSize(.regular)
-            Button("Build Cards with an AI Agent…") { Windows.shared.show(.settings(.agents)) }
+            Button("Build Widgets with an AI Agent…") { Windows.shared.show(.settings(.agents)) }
                 .buttonStyle(.link).font(.caption)
         }
         .padding(.vertical, 6)

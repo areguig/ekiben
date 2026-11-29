@@ -27,7 +27,7 @@ struct LibraryView: View {
         VStack(alignment: .leading, spacing: 16) {
             // Only with an agent installed to answer.
             if model.agentAvailable == true {
-                AskBox(model: model, prompt: "Describe a card: “my GitLab MRs with CI status”")
+                AskBox(model: model, prompt: "Describe a widget: “my GitLab MRs with CI status”")
             }
             TemplateNotes(model: model)
             if presets.isEmpty {
@@ -154,7 +154,7 @@ struct PresetEditor: View {
             HStack {
                 if let folder = preset.templateFolder {
                     Button("Show Template Files") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
-                        .help("A readable script and its form. Edit it, or copy the folder to make your own card.")
+                        .help("A readable script and its form. Edit it, or copy the folder to make your own widget.")
                 }
                 Spacer()
                 Button("Add Widget") { add() }

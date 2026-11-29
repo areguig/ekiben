@@ -170,7 +170,7 @@ public struct TemplateStore: Sendable {
                   case let .command(argv, timeout) = original.source, argv.count >= 3,
                   ["ekiben", "ekiben-cli"].contains(URL(fileURLWithPath: argv[0]).lastPathComponent), argv[1] == "source", argv[2] == id else { continue }
             guard Self.legacyHelper(argv[0]) else {
-                result.problems.append(Broken(file: original.id, problem: "Custom helper path preserved; recreate this card from its editable template to migrate it"))
+                result.problems.append(Broken(file: original.id, problem: "Custom helper path preserved; recreate this widget from its editable template to migrate it"))
                 continue
             }
             do {

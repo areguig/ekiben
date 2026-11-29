@@ -73,7 +73,7 @@ struct WidgetEditor: View {
                         }
                     }
                 } header: {
-                    Text("Card")
+                    Text("Widget")
                 }
 
                 Section {
@@ -90,7 +90,7 @@ struct WidgetEditor: View {
                 } header: {
                     Text("Updates")
                 } footer: {
-                    Text("A stale card shows its age so you never mistake old data for live data.").settingsFooter()
+                    Text("A stale widget shows its age so you never mistake old data for live data.").settingsFooter()
                 }
 
                 Section {
@@ -115,7 +115,7 @@ struct WidgetEditor: View {
                 } header: {
                     Text("Agents")
                 } footer: {
-                    Text("Agents connected to Ekiben can read what this card shows. Its text is passed as untrusted data. Only you can change this.").settingsFooter()
+                    Text("Agents connected to Ekiben can read what this widget shows. Its text is passed as untrusted data. Only you can change this.").settingsFooter()
                 }
 
                 Section {

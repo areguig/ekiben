@@ -203,7 +203,7 @@ struct SummaryLine: View {
                         .buttonStyle(.plain)
                         .help("Show \(item.name)")
                         .accessibilityLabel("\(item.name) \(item.detail)")
-                        .accessibilityHint("Shows the card")
+                        .accessibilityHint("Shows the widget")
                     }
                     if summary.more > 0 { Text("and \(summary.more) more").foregroundStyle(.secondary).lineLimit(1) }
                 }

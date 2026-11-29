@@ -90,4 +90,4 @@ In this order unless real use says otherwise.
 
 ## Open questions
 
-None right now. (The panel ask box: removed in R0; "Describe a card…" stays in Add Widget.)
+None right now. (The panel ask box: removed in R0; "Describe a widget…" stays in Add Widget.)

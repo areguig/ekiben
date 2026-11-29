@@ -12,7 +12,7 @@ struct CredentialsPage: View {
         Form {
             Section {
                 if model.credentialReferences.isEmpty {
-                    Text("None yet. Cards that need an API key or token ask for one when you add them.")
+                    Text("None yet. Widgets that need an API key or token ask for one when you add them.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(model.credentialReferences, id: \.self) { reference in

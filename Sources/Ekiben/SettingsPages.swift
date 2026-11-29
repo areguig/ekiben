@@ -223,7 +223,7 @@ struct AgentsPage: View {
             } header: {
                 Text("Any Other Agent")
             } footer: {
-                Text("Paste it into an agent running on this Mac. It points to Ekiben's guide, which holds no key or token. The agent still needs Ekiben's tools set up above to change cards.").settingsFooter()
+                Text("Paste it into an agent running on this Mac. It points to Ekiben's guide, which holds no key or token. The agent still needs Ekiben's tools set up above to change widgets.").settingsFooter()
             }
 
             Section {
@@ -242,7 +242,7 @@ struct AgentsPage: View {
             } header: {
                 Text("Status")
             } footer: {
-                Text("Agents can read cards you mark as readable (this Mac's system cards are by default) and, if on, the inbox. They can add and change widgets; only you can approve scripts and choose what they can read.").settingsFooter()
+                Text("Agents can read widgets you mark as readable (this Mac's system widgets are by default) and, if on, the inbox. They can add and change widgets; only you can approve scripts and choose what they can read.").settingsFooter()
             }
 
             Section {
@@ -375,9 +375,9 @@ struct ConnectSection: View {
     /// What a connected agent sees through Ekiben, said before connecting it.
     private var readable: String {
         let cards = model.widgets.filter(\.sharedWithAgents).map(\.title)
-        let cardText = cards.isEmpty ? "No cards" : cards.formatted(.list(type: .and))
+        let cardText = cards.isEmpty ? "No widgets" : cards.formatted(.list(type: .and))
         let inbox = model.settings.inboxForAgents == true ? "the inbox" : "not the inbox"
-        return "\(cardText); \(inbox). Change it per card in its editor."
+        return "\(cardText); \(inbox). Change it per widget in its editor."
     }
 
     private func preview() async {
