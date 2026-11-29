@@ -7,8 +7,9 @@ public enum Sample: Sendable, Equatable {
     case schemaError([String])
     /// The command failed or the URL didn't answer.
     case failed(String)
-    /// A command that waits for the user's approval (`changed`: it was approved, then edited).
-    case needsApproval(command: [String], changed: Bool)
+    /// A command that waits for the user's approval (`changed`: it was approved, then edited; `what`: the files or
+    /// parts that changed, when known).
+    case needsApproval(command: [String], changed: Bool, what: [String] = [])
     /// A push widget nobody has pushed to yet.
     case waiting
 
@@ -50,8 +51,8 @@ public struct Sampler: Sendable {
             executable = argv.first.flatMap { Runner.resolve($0, path: path) }
             switch approvals.verdict(Approvals.key(widget.id), command: argv, path: path, credentialReferences: widget.credentials ?? [:]) {
             case .approved: approval = .approved
-            case let .needed(changed):
-                let sample = Sample.needsApproval(command: argv, changed: changed)
+            case let .needed(changed, what):
+                let sample = Sample.needsApproval(command: argv, changed: changed, what: what)
                 return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: started, sample: sample,
                     approval: changed ? .changed : .required, executable: executable))
             case let .missing(problem):

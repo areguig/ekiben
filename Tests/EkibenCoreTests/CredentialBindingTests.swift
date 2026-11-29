@@ -10,10 +10,10 @@ import Testing
         let approvals = Approvals(file: home.paths.approvals)
         try approvals.approve("w", command: command, path: path)
         #expect(approvals.verdict("w", command: command, path: path) == .approved)
-        #expect(approvals.verdict("w", command: command, path: path, credentialReferences: ["API_KEY": "one"]) == .needed(changed: true))
+        #expect(approvals.verdict("w", command: command, path: path, credentialReferences: ["API_KEY": "one"]) == .needed(changed: true, what: [Approvals.credentialsPart]))
         try approvals.approve("w", command: command, path: path, credentialReferences: ["API_KEY": "one"])
         #expect(approvals.verdict("w", command: command, path: path, credentialReferences: ["API_KEY": "one"]) == .approved)
-        #expect(approvals.verdict("w", command: command, path: path, credentialReferences: ["API_KEY": "two"]) == .needed(changed: true))
+        #expect(approvals.verdict("w", command: command, path: path, credentialReferences: ["API_KEY": "two"]) == .needed(changed: true, what: [Approvals.credentialsPart]))
     }
 
     @Test func credentialsAreResolvedAfterApprovalAndKnownValuesNeverReachDiagnostics() async throws {

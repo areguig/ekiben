@@ -185,9 +185,9 @@ struct WidgetCard: View {
             // Stale data stays readable but steps back, so it's never taken for live.
             OutputView(output: out, tint: tint, dimmed: tick.stale, stateInHeader: alert != nil)
                 .equatable()
-        case let .needsApproval(command, changed):
+        case let .needsApproval(command, changed, what):
             if interactive {
-                ApprovalView(widget: widget, command: command, changed: changed, model: model)
+                ApprovalView(widget: widget, command: command, changed: changed, what: what, model: model)
             } else {
                 Label { Text("Needs your approval to run") } icon: { Image(systemName: "lock.shield").foregroundStyle(.orange) }
                     .font(.callout)
@@ -580,7 +580,16 @@ struct ApprovalView: View {
     let widget: Widget
     let command: [String]
     let changed: Bool
+    let what: [String]
     let model: AppModel
+
+    /// "custom.sh changed since you approved it": the file by name, so the user knows what to look at.
+    nonisolated static func headline(changed: Bool, what: [String]) -> String {
+        guard changed else { return "This widget runs a script" }
+        guard let first = what.first else { return "This script changed since you approved it" }
+        let name = first.hasPrefix("/") || first.hasPrefix("~") ? (first as NSString).lastPathComponent : first
+        return "\(name)\(what.count > 1 ? " and \(what.count - 1) more" : "") changed since you approved it"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -591,7 +600,7 @@ struct ApprovalView: View {
                     .background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(changed ? "This script changed since you approved it" : "This widget runs a script")
+                    Text(Self.headline(changed: changed, what: what))
                         .font(.callout.weight(.semibold))
                     Text("Every \(TimeText.interval(widget.interval)), as you. Approve once; any change asks again.")
                         .font(.caption).foregroundStyle(.secondary)

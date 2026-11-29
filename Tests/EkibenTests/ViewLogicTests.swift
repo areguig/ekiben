@@ -166,4 +166,12 @@ struct ViewLogicTests {
         #expect(RunReport.program("/opt/homebrew/bin/gh", command: ["gh", "issue", "list"]) == "/opt/homebrew/bin/gh")
         #expect(RunReport.program(nil, command: ["gh"]) == nil)
     }
+
+    @Test func approvalHeadlineNamesTheChangedFile() {
+        #expect(ApprovalView.headline(changed: false, what: []) == "This widget runs a script")
+        #expect(ApprovalView.headline(changed: true, what: []) == "This script changed since you approved it")
+        #expect(ApprovalView.headline(changed: true, what: ["~/scripts/mrs.sh"]) == "mrs.sh changed since you approved it")
+        #expect(ApprovalView.headline(changed: true, what: ["/a/x.sh", Approvals.commandPart]) == "x.sh and 1 more changed since you approved it")
+        #expect(Summary.detail(.needsApproval(command: ["x"], changed: true), alert: CardAlert(.needsApproval(command: ["x"], changed: true))!) == "changed, needs approval")
+    }
 }

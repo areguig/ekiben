@@ -322,8 +322,8 @@ public struct Tools: Sendable {
         case let .output(out)?: "shows " + compact(out)
         case let .schemaError(problems)?: "SCHEMA ERRORS: " + problems.joined(separator: "; ")
         case let .failed(problem)?: "FAILED: \(problem)"
-        case let .needsApproval(command, changed)?:
-            "waits for the user to approve \(command.joined(separator: " "))" + (changed ? " (changed since approved)" : "")
+        case let .needsApproval(command, changed, what)?:
+            "waits for the user to approve \(command.joined(separator: " "))" + (changed ? " (\(what.isEmpty ? "changed" : what.joined(separator: ", ") + " changed") since approved)" : "")
         case .waiting?: "waiting for set_state"
         }
     }

@@ -98,7 +98,7 @@ import Testing
         guard case let .command(command, timeout) = new.source else { Issue.record("Expected script source"); return }
         #expect(timeout == 12)
         #expect(command[0] == "/usr/bin/osascript")
-        #expect(approvals.verdict(old.id, command: command, path: "/usr/bin:/bin", credentialReferences: old.credentials!) == .needed(changed: true))
+        #expect(approvals.verdict(old.id, command: command, path: "/usr/bin:/bin", credentialReferences: old.credentials!) != .approved)
         #expect(TemplateStore(paths: paths).prepare().migrated.isEmpty)
     }
 

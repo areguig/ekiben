@@ -27,6 +27,8 @@ public struct RunReport: Sendable, Equatable, Identifiable {
     public let truncated: Bool
     /// What was fitted to the schema's limits: "Shortened 3 row labels to 40 characters".
     public let shortened: [String]
+    /// What changed since the user approved it, when it waits for approval again.
+    public let changed: [String]
 
     init(widget: Widget, startedAt: Date, sample: Sample, approval: Approval,
          executable: String? = nil, result: Runner.Result? = nil, output: Data? = nil, shortened: [String] = [], secrets: [String] = []) {
@@ -40,6 +42,7 @@ public struct RunReport: Sendable, Equatable, Identifiable {
         }
         exitCode = result?.status
         self.shortened = shortened
+        if case let .needsApproval(_, _, what) = sample { changed = what } else { changed = [] }
         let rawOut = String(decoding: result?.stdout ?? output ?? Data(), as: UTF8.self)
         let rawErr = result?.stderr ?? ""
         stdout = String(DiagnosticText.scrub(rawOut, secrets: secrets).prefix(8192))
@@ -52,7 +55,11 @@ public struct RunReport: Sendable, Equatable, Identifiable {
             outcome = result?.cancelled == true ? .cancelled : result?.timedOut == true ? .timedOut : .failed
             reason = text
         case let .schemaError(problems): outcome = .invalidOutput; reason = problems.joined(separator: "\n")
-        case .needsApproval: outcome = .needsApproval; reason = "Needs your approval before execution"
+        case let .needsApproval(_, wasApproved, what):
+            outcome = .needsApproval
+            reason = !wasApproved ? "Needs your approval before execution"
+                : what.isEmpty ? "Changed since you approved it; needs your approval again"
+                : "\(what.joined(separator: ", ")) changed since you approved it; needs your approval again"
         case .waiting: outcome = .waiting; reason = "Waiting for its first pushed update"
         }
         message = reason.map { String(DiagnosticText.scrub($0, secrets: secrets).prefix(1024)) }

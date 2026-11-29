@@ -70,7 +70,7 @@ struct Summary: Equatable {
         switch sample {
         case .failed?: return "failed"
         case .schemaError?: return "can't be read"
-        case .needsApproval?: return "needs approval"
+        case let .needsApproval(_, changed, _)?: return changed ? "changed, needs approval" : "needs approval"
         case let .output(out)?:
             if let value = out.valueText { return value }
             return out.state ?? alert.word.lowercased()

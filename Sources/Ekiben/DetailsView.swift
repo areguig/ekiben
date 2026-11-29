@@ -81,6 +81,9 @@ struct DetailsView: View {
             if let executable = RunReport.program(report.executable, command: report.command) { LabeledContent("Program") { mono(executable) } }
             if let endpoint = report.endpoint { LabeledContent("Address") { mono(endpoint) } }
             LabeledContent("Approval") { Text(report.approval.text) }
+            if report.approval == .changed, !report.changed.isEmpty {
+                LabeledContent("What changed") { mono(report.changed.joined(separator: "\n")) }
+            }
         }
     }
 
