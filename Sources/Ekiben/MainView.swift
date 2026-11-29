@@ -148,7 +148,7 @@ struct WidgetsPage: View {
                 ContentUnavailableView {
                     Label("No Widgets Yet", systemImage: "square.grid.2x2")
                 } description: {
-                    Text("Add a card for a stock price, a YouTube channel, your GitHub issues or this Mac.")
+                    Text("Add a widget for a stock price, a YouTube channel, your GitHub issues or this Mac.")
                 } actions: {
                     Button("Add a Widget") { nav.destination = .add(nil) }.systemButton(prominent: true)
                 }
