@@ -137,3 +137,5 @@ scripts/e2e.sh      # runs the real app on a throwaway folder, drives it over MC
 ## License
 
 MIT
+
+Debug builds and instances using a custom data folder are labelled in the menu bar and panel; their tooltip names the folder. For isolated tests or evaluations, pass `--no-menu-bar` alongside `--home` and `--port` to suppress all menu bar items and the global panel shortcut.

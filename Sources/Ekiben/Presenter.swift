@@ -7,7 +7,7 @@ import SwiftUI
 @MainActor
 final class Presenter: NSObject, NSWindowDelegate {
     private let model: AppModel
-    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let item: NSStatusItem
     private let layout = PanelLayout()
     private lazy var panel = PanelWindow(content: PanelView(model: model, layout: layout))
     /// What needs the user, in words; nil draws no dot.
@@ -15,14 +15,20 @@ final class Presenter: NSObject, NSWindowDelegate {
 
     init(model: AppModel) {
         self.model = model
+        item = NSStatusBar.system.statusItem(withLength: model.instanceIdentity.marker == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength)
         super.init()
         if let button = item.button {
             button.target = self
             button.action = #selector(clicked)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            button.setAccessibilityTitle("Ekiben")
+            button.setAccessibilityTitle(model.instanceIdentity.description)
+            if let marker = model.instanceIdentity.marker {
+                button.title = " " + String(marker.prefix(24))
+                button.imagePosition = .imageLeading
+                button.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+            }
         }
-        item.autosaveName = "Ekiben"
+        item.autosaveName = model.instanceIdentity.marker == nil ? "Ekiben" : "Ekiben." + model.engine.paths.root.path
         drawIcon()
         observe()
         panel.delegate = self
@@ -61,9 +67,9 @@ final class Presenter: NSObject, NSWindowDelegate {
             image = symbol
         }
         image.isTemplate = true
-        image.accessibilityDescription = attention.map { "Ekiben, \($0)" } ?? "Ekiben"
+        image.accessibilityDescription = attention.map { "\(model.instanceIdentity.description), \($0)" } ?? model.instanceIdentity.description
         button.image = image
-        button.toolTip = attention.map { "Ekiben: \($0)" } ?? "Ekiben"
+        button.toolTip = attention.map { "\(model.instanceIdentity.description): \($0)" } ?? model.instanceIdentity.description
     }
 
     @objc private func clicked() {

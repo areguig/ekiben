@@ -45,6 +45,8 @@ final class AppModel {
     private var updateGeneration = 0
     private var notificationRequest = 0
     private let integrationsEnabled: Bool
+    private let menuBarEnabled: Bool
+    let instanceIdentity: InstanceIdentity
 
     let engine: Engine
     let asker: Asker
@@ -52,13 +54,15 @@ final class AppModel {
     let token: String
     private var server: EkibenServer?
 
-    init(paths: Paths = .standard, port: Int = AppModel.defaultPort, serve: Bool = true,
+    init(paths: Paths = .standard, port: Int = AppModel.defaultPort, serve: Bool = true, menuBarEnabled: Bool = true,
          updateChecker: UpdateChecker = UpdateChecker(),
          updateNotification: (@MainActor (AppRelease) async -> Bool)? = nil,
          appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev") {
         self.updateNotification = updateNotification
         self.updateChecker = updateChecker
         self.appVersion = appVersion
+        self.menuBarEnabled = menuBarEnabled
+        instanceIdentity = InstanceIdentity(root: paths.root)
         integrationsEnabled = serve
         storedSettings = Settings.load(paths)
         engine = Engine(paths: paths)
@@ -460,7 +464,7 @@ final class AppModel {
     }
 
     private func configureHotkey() {
-        guard integrationsEnabled else { return }
+        guard integrationsEnabled, menuBarEnabled else { return }
         do {
             try hotkey.configure(storedSettings.hotkey ?? HotkeySettings()) { [weak self] in self?.openPanel?() }
             hotkeyProblem = nil

@@ -82,6 +82,11 @@ struct PanelView: View {
     private var header: some View {
         HStack(spacing: 6) {
             Text("Ekiben").font(.system(size: 15, weight: .bold))
+            if let marker = model.instanceIdentity.panelLabel {
+                Text(marker).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .help(model.instanceIdentity.description)
+                    .accessibilityLabel(model.instanceIdentity.description)
+            }
             Spacer()
             if model.state.unreadCount > 0 {
                 Button { Windows.shared.show(.inbox(nil)) } label: {

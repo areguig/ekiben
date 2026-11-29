@@ -27,8 +27,8 @@ python3 -m http.server $fake --bind 127.0.0.1 --directory "$home/fake" >/dev/nul
 pids+=($!)
 
 # Agents may read the inbox only when the user shares it.
-mkdir -p "$home/data" && print '{"inboxForAgents":true}' > "$home/data/settings.json"
-"$app" --home "$home/data" --port $port >"$home/app.log" 2>&1 &
+mkdir -p "$home/data" && print '{"inboxForAgents":true,"checkForUpdates":false}' > "$home/data/settings.json"
+"$app" --no-menu-bar --home "$home/data" --port $port >"$home/app.log" 2>&1 &
 pids+=($!)
 for i in {1..50}; do curl -sf $base/health >/dev/null && break; sleep 0.2; done
 curl -sf $base/health >/dev/null || fail "app didn't start: $(tail -5 $home/app.log)"
@@ -168,7 +168,7 @@ if print -r -- '{"title":"Stopped"}' | env EKIBEN_HOME="$home/data" EKIBEN_PORT=
 fi
 ok "CLI reports fail clearly when Ekiben is stopped"
 rm -rf "$shots"
-"$app" --home "$home/data" --port $((port + 2)) --snapshot "$shots" >/dev/null 2>&1 || true
+"$app" --no-menu-bar --home "$home/data" --port $((port + 2)) --snapshot "$shots" >/dev/null 2>&1 || true
 for name in panel-light panel-dark add-light add-dark agents-light general-dark edit-light edit-dark; do
   [[ -s $shots/$name.png ]] || fail "snapshot $name.png missing"
 done

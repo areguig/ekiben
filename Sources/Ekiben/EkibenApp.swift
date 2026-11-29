@@ -21,7 +21,7 @@ enum EkibenMain {
 /// Owns what lives for the whole run: the model, the menu bar item and its panel, the pins and the windows.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    static let model = AppModel(paths: Launch.paths, port: Launch.port)
+    static let model = AppModel(paths: Launch.paths, port: Launch.port, menuBarEnabled: !Launch.noMenuBar)
     private var pins: Pins?
     private var presenter: Presenter?
     private var lifecycle: Lifecycle?
@@ -30,8 +30,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let model = Self.model
         NSApp.mainMenu = MainMenu.make()
         Windows.shared.model = model
-        presenter = Presenter(model: model)
-        pins = Pins(model: model)
+        if !Launch.noMenuBar {
+            presenter = Presenter(model: model)
+            pins = Pins(model: model)
+        }
         lifecycle = Lifecycle(engine: model.engine, onWake: { [weak model] in model?.updateAfterWake() })
         model.openPanel = { [weak self] in self?.presenter?.show() }
         model.showWindow = { target in
@@ -114,6 +116,7 @@ enum MainMenu {
 
 /// Command-line switches, for tests and screenshots:
 /// `--home <folder>` uses another data folder, `--port <n>` another port, `--snapshot <folder>` saves pictures and quits.
+/// `--no-menu-bar` suppresses status items and the global panel shortcut for tests and evaluations.
 enum Launch {
     static func value(_ flag: String) -> String? {
         let arguments = CommandLine.arguments
@@ -121,6 +124,7 @@ enum Launch {
         return arguments[i + 1]
     }
 
+    static let noMenuBar = CommandLine.arguments.contains("--no-menu-bar")
     static let paths = value("--home").map { Paths(root: URL(fileURLWithPath: $0)) } ?? .standard
     static let port = value("--port").flatMap(Int.init) ?? AppModel.defaultPort
     static let snapshot = value("--snapshot").map { URL(fileURLWithPath: $0) }
