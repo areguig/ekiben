@@ -146,6 +146,11 @@ ok "actions are checked; widgets can be removed"
 [[ $(call set_state '{"id":"stock","output":{"v":1,"state":"Open","value":"231.40","unit":"USD"}}' | is_error) == false ]] || fail "set stock state"
 [[ $(call set_state '{"id":"subs","output":{"v":1,"value":"12.4k","spark":[10.9,11.2,11.5,11.9,12.1,12.4]}}' | is_error) == false ]] \
   || fail "set subscribers state"
+# A long state beside a pushed age in a half cell: the state keeps its room, the age shortens.
+[[ $(call add_widget '{"widget":{"id":"services","title":"Services","icon":"server.rack","source":{"type":"push"}}}' | is_error) == false ]] \
+  || fail "add services widget"
+[[ $(call set_state '{"id":"services","output":{"v":1,"status":"ok","state":"All services up","value":"3","unit":"of 3"}}' | is_error) == false ]] \
+  || fail "set services state"
 # A Small list and a Wide card with rows, so the snapshots show both sizes (the Wide one splits on the Widgets page).
 [[ $(call add_widget '{"widget":{"id":"todos","title":"To-Dos","icon":"checklist","accent":"gray","size":"small","source":{"type":"push"}}}' | is_error) == false ]] \
   || fail "add small widget"

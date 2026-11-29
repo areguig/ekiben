@@ -187,11 +187,15 @@ struct WidgetCard: View {
         return VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .leading) {
                 Text(verbatim: " ").font(.callout).hidden().accessibilityHidden(true)
+                // The line's lead wins its room; the age shortens or leaves for the tooltip (HalfSlots.ageYields).
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    if slots.line == .compactValue, let output { CompactValue(output: output, dimmed: tick.stale) }
-                    if slots.line == .state, let output { StateLine(output: output, word: HalfSlots.word(output), dimmed: tick.stale) }
-                    if slots.line == .firstRow, let row = output?.rows?.first { FirstRow(row: row, dimmed: tick.stale) }
-                    Freshness(card: card, tick: tick)
+                    Group {
+                        if slots.line == .compactValue, let output { CompactValue(output: output, dimmed: tick.stale) }
+                        if slots.line == .state, let output { StateLine(output: output, word: HalfSlots.word(output), dimmed: tick.stale) }
+                        if slots.line == .firstRow, let row = output?.rows?.first { FirstRow(row: row, dimmed: tick.stale) }
+                    }
+                    .layoutPriority(slots.ageYields ? 1 : 0)
+                    Freshness(card: card, tick: tick, tight: slots.ageYields)
                 }
             }
             if !compact {
@@ -377,29 +381,65 @@ struct Freshness: View {
     let card: CardState
     /// From the card's clock: Freshness has none of its own.
     let tick: WidgetCard.Tick
+    /// Beside a half cell's state: the short form when the full one doesn't fit, else nothing but the tooltip.
+    var tight = false
 
     private var widget: Widget { card.widget }
+    private var isPushed: Bool { if case .push = widget.source { true } else { false } }
 
     var body: some View {
-        let last = card.lastSuccess
-        if widget.isPaused {
-            badge("Paused", symbol: "pause.fill", style: AnyShapeStyle(.secondary))
-        } else if tick.stale, let last {
-            Label { Text(Self.staleStamp(last, now: tick.now)) } icon: { Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange) }
-                .labelStyle(.titleAndIcon).font(.caption.weight(.semibold)).monospacedDigit()
-                .help("No fresh data since \(last.formatted(date: .omitted, time: .shortened))")
-        } else if case .push = widget.source, let last {
-            Text(TimeText.ago(last, now: tick.now)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                .help("Last pushed at \(last.formatted(date: .omitted, time: .standard))")
+        if let stamp = Self.stamp(paused: widget.isPaused, stale: tick.stale, pushed: isPushed,
+                                  last: card.lastSuccess, now: tick.now) {
+            if tight {
+                ViewThatFits(in: .horizontal) {
+                    label(stamp, text: stamp.text)
+                    label(stamp, text: stamp.short)
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .modifier(Tooltip(text: stamp.help ?? stamp.text))
+            } else {
+                label(stamp, text: stamp.text).modifier(Tooltip(text: stamp.help))
+            }
         }
     }
 
-    private func badge(_ text: String, symbol: String, style: AnyShapeStyle) -> some View {
-        Label(text, systemImage: symbol).labelStyle(.titleAndIcon).font(.caption).foregroundStyle(style).monospacedDigit()
+    @ViewBuilder private func label(_ stamp: Stamp, text: String?) -> some View {
+        switch stamp.kind {
+        case .paused:
+            Label { if let text { Text(text) } } icon: { Image(systemName: "pause.fill") }
+                .labelStyle(.titleAndIcon).font(.caption).foregroundStyle(.secondary).fixedSize()
+        case .stale:
+            Label { if let text { Text(text) } } icon: { Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange) }
+                .labelStyle(.titleAndIcon).font(.caption.weight(.semibold)).monospacedDigit().fixedSize()
+        case .pushed:
+            Text(text ?? "").font(.caption).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+        }
+    }
+
+    /// What the stamp says, in full and short: "11 s ago" / "11 s", "Stale · 12 min" / "Stale", "Paused" / its icon.
+    struct Stamp: Equatable {
+        enum Kind: Equatable { case paused, stale, pushed }
+        let kind: Kind
+        let text: String
+        let short: String?
+        let help: String?
+    }
+
+    nonisolated static func stamp(paused: Bool, stale: Bool, pushed: Bool, last: Date?, now: Date) -> Stamp? {
+        if paused { return Stamp(kind: .paused, text: "Paused", short: nil, help: nil) }
+        guard let last else { return nil }
+        if stale {
+            return Stamp(kind: .stale, text: staleStamp(last, now: now), short: "Stale",
+                         help: "No fresh data since \(last.formatted(date: .omitted, time: .shortened))")
+        }
+        guard pushed else { return nil }
+        let ago = TimeText.ago(last, now: now)
+        return Stamp(kind: .pushed, text: ago, short: ago.hasSuffix(" ago") ? String(ago.dropLast(4)) : ago,
+                     help: "Last pushed at \(last.formatted(date: .omitted, time: .standard))")
     }
 
     /// "Stale · 12 min": the stamp on a card whose data is past its deadline.
-    static func staleStamp(_ date: Date, now: Date) -> String {
+    nonisolated static func staleStamp(_ date: Date, now: Date) -> String {
         let span = TimeText.span(date, now: now)
         return span == "now" ? "Stale" : "Stale · \(span)"
     }
@@ -424,6 +464,8 @@ struct HalfSlots: Equatable {
 
     let line: Line
     let value: Value
+    /// The age gives way to what leads the line: it shortens, then drops to the tooltip, so "All up" never becomes "All…".
+    nonisolated var ageYields: Bool { line != .age }
 
     nonisolated init(line: Line, value: Value) { (self.line, self.value) = (line, value) }
 

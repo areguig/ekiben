@@ -226,6 +226,22 @@ struct HalfSlotTests {
         #expect(stateOnly == HalfSlots(line: .age, value: .output))
     }
 
+    /// A half cell's state wins over the age beside it: "All up" stays whole and the age shortens to "11 s", or leaves
+    /// for the tooltip. Alone on the line, the age keeps its full form.
+    @Test func theStateWinsTheLineAndTheAgeShortens() {
+        #expect(HalfSlots(output { $0.value = "3"; $0.state = "All up" }, compact: false, paused: false).ageYields)
+        #expect(HalfSlots(output { $0.value = "91" }, compact: true, paused: false).ageYields)
+        #expect(!HalfSlots(output { $0.value = "91" }, compact: false, paused: false).ageYields)
+        let now = Date()
+        let pushed = Freshness.stamp(paused: false, stale: false, pushed: true, last: now.addingTimeInterval(-11), now: now)
+        #expect(pushed?.text == "11 s ago" && pushed?.short == "11 s")
+        let stale = Freshness.stamp(paused: false, stale: true, pushed: false, last: now.addingTimeInterval(-720), now: now)
+        #expect(stale?.text == "Stale · 12 min" && stale?.short == "Stale")
+        #expect(Freshness.stamp(paused: true, stale: false, pushed: false, last: nil, now: now)?.short == nil)
+        // A fresh polled card shows no age at all.
+        #expect(Freshness.stamp(paused: false, stale: false, pushed: false, last: now, now: now) == nil)
+    }
+
     @Test func compactCardsPutTheValueOnTheLineAndWordsFillTheValueSlotBeforeData() {
         #expect(HalfSlots(output { $0.value = "91" }, compact: true, paused: false).line == .compactValue)
         #expect(HalfSlots(.waiting, compact: false, paused: false) == HalfSlots(line: .age, value: .note("Waiting for its first update")))
