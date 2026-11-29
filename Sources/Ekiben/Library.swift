@@ -132,7 +132,7 @@ struct PresetEditor: View {
                 }
                 Section {
                     RefreshPicker(every: $options.every, fallback: presetDefault)
-                    AccentPicker(accent: $options.accent)
+                    AccentPicker(accent: $options.accent, fallback: preset.defaults(values).accent ?? .blue)
                     Toggle("Pin to menu bar", isOn: $options.pinned)
                 }
                 Section("Preview") {
@@ -178,14 +178,7 @@ struct PresetEditor: View {
     }
 
     /// The refresh interval the preset uses when none is chosen.
-    private var presetDefault: Double {
-        // Required fields still empty would fail the draft, so stand-ins fill them: only the interval is read.
-        var filled = values
-        for param in preset.params where (filled[param.name] ?? "").isEmpty && param.fallback == nil {
-            filled[param.name] = "placeholder"
-        }
-        return (try? model.draft(preset, values: filled, options: WidgetOptions()).get())?.every ?? 10
-    }
+    private var presetDefault: Double { preset.defaults(values).every ?? 10 }
 
     private var draftKey: String { "\(values)\(options.every ?? 0)\(options.accent?.rawValue ?? "")" }
 
@@ -262,12 +255,14 @@ struct RefreshPicker: View {
 /// Accent colours as swatches, not names.
 struct AccentPicker: View {
     @Binding var accent: Accent?
+    /// The colour the card has when none is picked, ticked until one is.
+    var fallback: Accent = .blue
 
     var body: some View {
         LabeledContent("Accent") {
             HStack(spacing: 6) {
                 ForEach(Accent.allCases, id: \.self) { option in
-                    let chosen = (accent ?? .blue) == option
+                    let chosen = (accent ?? fallback) == option
                     Button { accent = option } label: {
                         Circle().fill(option.color.gradient)
                             .frame(width: 18, height: 18)

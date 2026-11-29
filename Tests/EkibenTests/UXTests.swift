@@ -94,6 +94,17 @@ typealias Widget = EkibenCore.Widget
         await model.engine.stop()
     }
 
+    @Test func theAddFormFallsBackToThePresetsOwnAccentAndInterval() async throws {
+        let model = AppModel(paths: try home(), serve: false)
+        let system = try #require(model.presets.first { $0.id == "system" })
+        #expect(system.defaults().accent == .green && system.defaults().every == 5)
+        // Required fields still empty don't hide the defaults: JSON from a URL is teal and reads every 30 s.
+        let json = try #require(model.presets.first { $0.id == "json-url" })
+        #expect(json.defaults().accent == .teal && json.defaults().every == 30)
+        #expect(json.defaults(["title": "Stars"]).title == "Stars")
+        await model.engine.stop()
+    }
+
     @Test func urlsOnlyOpenOrRefreshAndSettingsPreserveOtherFields() async throws {
         let paths = try home()
         try Settings(notificationsEnabled: false, hotkey: HotkeySettings(enabled: false)).save(paths)

@@ -58,6 +58,24 @@ public struct Preset: Sendable, Identifiable {
         return widget
     }
 
+    /// The widget this preset makes before its required fields are filled in, unchecked: what a form shows as its
+    /// defaults (refresh interval, accent). Empty fields take their fallback or a stand-in. Never saved.
+    public func defaults(_ values: [String: String] = [:]) -> Widget {
+        var filled: [String: String] = [:]
+        for param in params {
+            if let given = values[param.name]?.trimmingCharacters(in: .whitespaces), !given.isEmpty {
+                filled[param.name] = given
+            } else if let fallback = param.fallback {
+                filled[param.name] = fallback
+            } else if case let .choice(options) = param.kind, let first = options.first {
+                filled[param.name] = first
+            } else {
+                filled[param.name] = param.name
+            }
+        }
+        return build(filled)
+    }
+
     static var helper: String {
         (Bundle.main.executableURL?.deletingLastPathComponent() ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath)).appending(path: "ekiben-cli").path
     }
