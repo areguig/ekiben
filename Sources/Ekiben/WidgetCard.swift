@@ -310,15 +310,6 @@ struct Freshness: View {
     /// From the card's clock: Freshness has none of its own.
     let tick: WidgetCard.Tick
 
-    /// Whether it says anything: paused, stale, or a pushed card's age.
-    static func shows(model: AppModel, widget: Widget, tick: WidgetCard.Tick) -> Bool {
-        guard !widget.isPaused else { return true }
-        guard model.state.lastSuccess[widget.id] != nil else { return false }
-        if tick.stale { return true }
-        if case .push = widget.source { return true }
-        return false
-    }
-
     var body: some View {
         let last = model.state.lastSuccess[widget.id]
         if widget.isPaused {
