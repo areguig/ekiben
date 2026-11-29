@@ -1,0 +1,124 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Same runner as lair: Xcode 27 / Swift 6.4 finds SwiftPM bundles inside the installed app.
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate the release tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a stable tag vX.Y.Z'; exit 1; }
+          echo "EKIBEN_VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          echo "DMG_NAME=Ekiben-$TAG.dmg" >> "$GITHUB_ENV"
+      - name: Check signing configuration
+        id: signing
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          if [[ -n "$DEVELOPER_ID_P12" && -n "$DEVELOPER_ID_P12_PASSWORD" && -n "$NOTARY_KEY" && -n "$NOTARY_KEY_ID" && -n "$NOTARY_ISSUER" ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          elif [[ -n "$DEVELOPER_ID_P12$DEVELOPER_ID_P12_PASSWORD$NOTARY_KEY$NOTARY_KEY_ID$NOTARY_ISSUER" ]]; then
+            echo 'Configure all five signing secrets, or leave all five unset for an ad hoc release.' >&2
+            exit 1
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify the release architecture
+        run: |
+          [[ "$(uname -m)" == arm64 ]] || { echo 'Use an Apple silicon release runner'; exit 1; }
+          swift --version
+      - name: Test
+        run: swift test
+      - name: End-to-end test
+        run: scripts/e2e.sh "$RUNNER_TEMP/ekiben-snapshots"
+      - uses: Apple-Actions/import-codesign-certs@v7
+        id: certificate
+        if: steps.signing.outputs.enabled == 'true'
+        with:
+          p12-file-base64: ${{ secrets.DEVELOPER_ID_P12 }}
+          p12-password: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+      - name: Select the imported Developer ID
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          IDENTITIES: ${{ steps.certificate.outputs.identities }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          identities = [item for item in json.loads(os.environ['IDENTITIES'])
+                        if item['name'].startswith('Developer ID Application:')]
+          if len(identities) != 1:
+              raise SystemExit('The p12 must contain exactly one Developer ID Application signing identity')
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write('EKIBEN_RELEASE_IDENTITY=' + identities[0]['hash'] + '\n')
+          PYTHON
+      - name: Prepare the notary key
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+        run: |
+          umask 077
+          printf '%s' "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/ekiben-notary.p8"
+      - name: Package the disk image
+        env:
+          SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          export EKIBEN_SIGN_IDENTITY=-
+          if [[ "$SIGNING_ENABLED" == true ]]; then
+            export EKIBEN_SIGN_IDENTITY="$EKIBEN_RELEASE_IDENTITY"
+            export EKIBEN_NOTARY_KEY="$RUNNER_TEMP/ekiben-notary.p8"
+            export EKIBEN_NOTARY_KEY_ID="$NOTARY_KEY_ID"
+            export EKIBEN_NOTARY_ISSUER="$NOTARY_ISSUER"
+          fi
+          scripts/make-dmg.sh "$RUNNER_TEMP/$DMG_NAME"
+      - name: Keep the disk image
+        uses: actions/upload-artifact@v6
+        with:
+          name: Ekiben-${{ github.ref_name }}
+          path: |
+            ${{ runner.temp }}/${{ env.DMG_NAME }}
+            ${{ runner.temp }}/${{ env.DMG_NAME }}.sha256
+          if-no-files-found: error
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
+        run: |
+          checksum=$(shasum -a 256 "$RUNNER_TEMP/$DMG_NAME" | awk '{print $1}')
+          notes="$RUNNER_TEMP/ekiben-release-notes.md"
+          if [[ "$SIGNING_ENABLED" == true ]]; then
+            printf 'Developer ID signed and notarized. Apple silicon; macOS 15 or later.\n\n' > "$notes"
+          else
+            printf 'Development artifact: ad hoc signed, not notarized. Apple silicon; macOS 15 or later.\n\n' > "$notes"
+          fi
+          printf 'SHA-256\n\n```text\n%s  %s\n```\n' "$checksum" "$DMG_NAME" >> "$notes"
+          gh release create "$TAG" "$RUNNER_TEMP/$DMG_NAME" "$RUNNER_TEMP/$DMG_NAME.sha256" \
+            --verify-tag --title "Ekiben $TAG" --generate-notes --latest --notes-file "$notes"
+      - name: Remove the temporary notary key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ekiben-notary.p8"
