@@ -45,9 +45,10 @@ struct WidgetCard: View {
     private var sample: Sample? { card.sample }
 
     var body: some View {
-        // The card's one clock: data goes stale with no event, so the card looks again every 5 s. Parts that don't
-        // depend on the time (OutputView, the sparkline) get equal inputs and aren't redrawn unless staleness flips.
-        TimelineView(.periodic(from: .now, by: 5)) { context in
+        // The card's one clock: data goes stale with no event, so the card looks again when it does, and every 5 s
+        // while it shows an age. Parts that don't depend on the time (OutputView, the sparkline) get equal inputs and
+        // aren't redrawn unless staleness flips.
+        TimelineView(CardClock(ticking: showsAge, staleAt: Engine.State.staleDate(widget, lastSuccess: card.lastSuccess))) { context in
             let tick = Tick(now: context.date, stale: card.isStale(at: context.date))
             VStack(alignment: .leading, spacing: compact ? 6 : 12) {
                 header(tick)
@@ -77,6 +78,16 @@ struct WidgetCard: View {
     }
 
     private var output: Output? { sample?.output }
+    /// An age that changes as time passes, from the first tick: a pushed card's, or the last good data's after a failure.
+    /// (A stale card's age starts its ticks when it goes stale.)
+    private var showsAge: Bool {
+        guard !widget.isPaused, card.lastSuccess != nil else { return false }
+        if case .push = widget.source { return true }
+        switch sample {
+        case .failed?, .schemaError?: return !compact && card.lastGood != nil
+        default: return false
+        }
+    }
     private var small: Bool { widget.size == .small }
     /// A Small card keeps its two slots even alone on a row or in one column, unless it needs you.
     private var halfLayout: Bool { half || (small && !CardWidth.needsYou(sample, widget: widget)) }
@@ -285,6 +296,29 @@ extension WidgetCard {
          highlighted: Bool = false, half: Bool = false) {
         self.init(model: model, card: CardState(widget, sample: sample, times: model.state), interactive: interactive,
                   compact: compact, highlighted: highlighted, half: half)
+    }
+}
+
+/// When a card's look changes with time alone: every 5 s while it shows an age, else once, when its data goes stale,
+/// and every 5 s from then on (its stamp counts the time). A card that is neither never wakes on its own.
+struct CardClock: TimelineSchedule {
+    let ticking: Bool
+    let staleAt: Date?
+    static let step: TimeInterval = 5
+
+    func entries(from start: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+        var next: Date? = start
+        // Just past the deadline: stale means strictly after it.
+        let firstTick = ticking ? start : staleAt.map { max($0.addingTimeInterval(1), start) }
+        return AnyIterator {
+            guard let date = next else { return nil }
+            if let firstTick {
+                next = date < firstTick ? firstTick : date.addingTimeInterval(Self.step)
+            } else {
+                next = nil
+            }
+            return date
+        }
     }
 }
 

@@ -29,12 +29,17 @@ public actor Engine {
 
         /// Whether a widget's data is past its deadline: its own `staleAfter`, else three intervals (at least 30 s).
         public static func isStale(_ widget: Widget, lastSuccess: Date?, at date: Date = Date()) -> Bool {
-            guard widget.paused != true, let last = lastSuccess else { return false }
+            staleDate(widget, lastSuccess: lastSuccess).map { date > $0 } ?? false
+        }
+
+        /// When a widget's data goes stale; nil when it never does (paused, no data yet, or pushed with no deadline).
+        public static func staleDate(_ widget: Widget, lastSuccess: Date?) -> Date? {
+            guard widget.paused != true, let last = lastSuccess else { return nil }
             let threshold: Double
             if let explicit = widget.staleAfter { threshold = explicit }
-            else if case .push = widget.source { return false }
+            else if case .push = widget.source { return nil }
             else { threshold = max(3 * widget.interval, 30) }
-            return date.timeIntervalSince(last) > threshold
+            return last.addingTimeInterval(threshold)
         }
 
         public init() {}

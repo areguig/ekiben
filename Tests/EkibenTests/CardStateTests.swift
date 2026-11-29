@@ -75,4 +75,23 @@ import Testing
         #expect(model.card(a) !== card)
         await model.engine.suspend()
     }
+
+    @Test func aCardWakesOnItsOwnOnlyWhenItsLookChangesWithTime() {
+        let start = Date(timeIntervalSinceReferenceDate: 1000)
+        func dates(_ clock: CardClock, _ count: Int = 4) -> [TimeInterval] {
+            Array(clock.entries(from: start, mode: .normal).prefix(count)).map { $0.timeIntervalSince(start) }
+        }
+        // Fresh data with no age on show: once now, then once just after it goes stale, then every 5 s for its stamp.
+        #expect(dates(CardClock(ticking: false, staleAt: start.addingTimeInterval(90))) == [0, 91, 96, 101])
+        // No deadline (paused, pushed, no data yet): never again on its own.
+        #expect(dates(CardClock(ticking: false, staleAt: nil)) == [0])
+        // An age on show: every 5 s.
+        #expect(dates(CardClock(ticking: true, staleAt: nil)) == [0, 5, 10, 15])
+        // Already stale: every 5 s from now.
+        #expect(dates(CardClock(ticking: false, staleAt: start.addingTimeInterval(-60))) == [0, 5, 10, 15])
+        let widget = Widget(id: "w", title: "W", every: 60, source: .push)
+        #expect(Engine.State.staleDate(widget, lastSuccess: start) == nil)
+        var polled = widget; polled.source = .system(metric: "cpu")
+        #expect(Engine.State.staleDate(polled, lastSuccess: start) == start.addingTimeInterval(180))
+    }
 }
