@@ -28,7 +28,7 @@ struct EkibenCLI {
                 return
             }
             if args.first == "source" { throw CLIProblem("This widget now uses editable templates. Open Ekiben to migrate it, then approve its script.") }
-            throw CLIProblem("Usage: ekiben-cli report --json - OR ekiben-cli mcp")
+            throw CLIProblem("Usage: ekiben-cli report --json - (a report as JSON on stdin) OR ekiben-cli mcp [--home <folder>] [--port <n>]")
         } catch {
             FileHandle.standardError.write(Data("Unavailable: \(error.localizedDescription)\n".utf8))
             exit(1)
