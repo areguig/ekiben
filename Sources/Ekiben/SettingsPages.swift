@@ -77,11 +77,14 @@ struct GeneralPage: View {
                 Toggle("Check for new versions", isOn: Binding(
                     get: { model.settings.checkForUpdates ?? true },
                     set: { on in var settings = model.settings; settings.checkForUpdates = on; model.settings = settings }))
-                Button(model.checkingForUpdates ? "Checking…" : "Check Now") { Task { await model.checkForUpdates() } }
-                    .disabled(model.checkingForUpdates)
-                if let last = model.settings.updateLastCheck {
-                    Text("Last checked \(last.formatted(date: .abbreviated, time: .shortened))").foregroundStyle(.secondary)
-                } else { Text("Not checked yet").foregroundStyle(.secondary) }
+                LabeledContent {
+                    Button(model.checkingForUpdates ? "Checking…" : "Check Now") { Task { await model.checkForUpdates() } }
+                        .disabled(model.checkingForUpdates)
+                } label: {
+                    if let last = model.settings.updateLastCheck {
+                        Text("Last checked \(last.formatted(date: .abbreviated, time: .shortened))").foregroundStyle(.secondary)
+                    } else { Text("Not checked yet").foregroundStyle(.secondary) }
+                }
                 UpdateNotice(model: model)
             } header: {
                 Text("Updates")
