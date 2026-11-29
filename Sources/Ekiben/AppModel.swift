@@ -62,7 +62,7 @@ final class AppModel {
         self.updateChecker = updateChecker
         self.appVersion = appVersion
         self.menuBarEnabled = menuBarEnabled
-        instanceIdentity = InstanceIdentity(root: paths.root)
+        instanceIdentity = InstanceIdentity(root: paths.root, labelled: Launch.snapshot == nil)
         integrationsEnabled = serve
         storedSettings = Settings.load(paths)
         engine = Engine(paths: paths)

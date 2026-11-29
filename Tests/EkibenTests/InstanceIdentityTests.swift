@@ -16,4 +16,10 @@ struct InstanceIdentityTests {
         let test = InstanceIdentity(root: custom.folder, defaultRoot: standard, debug: true)
         #expect(test.marker == "DEV eval")
     }
+
+    @Test func snapshotsCarryNoInstanceLabel() {
+        let snapshot = InstanceIdentity(root: standard.appending(path: "demo"), defaultRoot: standard, debug: true, labelled: false)
+        #expect(snapshot.marker == nil)
+        #expect(snapshot.panelLabel == nil)
+    }
 }
