@@ -408,8 +408,8 @@ struct EmptyPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: "takeoutbag.and.cup.and.straw")
-                    .font(.system(size: 26, weight: .light))
+                Image(nsImage: BentoGlyph.image(height: 26))
+                    .renderingMode(.template)
                     .foregroundStyle(Color.accentColor)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {

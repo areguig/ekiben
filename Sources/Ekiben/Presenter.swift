@@ -43,9 +43,7 @@ final class Presenter: NSObject, NSWindowDelegate {
     /// The bento, with a dot when a card needs the user. A template image, so it matches the menu bar.
     private func drawIcon() {
         guard let button = item.button else { return }
-        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
-        guard let symbol = NSImage(systemSymbolName: "takeoutbag.and.cup.and.straw", accessibilityDescription: "Ekiben")?
-            .withSymbolConfiguration(config) else { return }
+        let symbol = BentoGlyph.image(height: 14)
         let image: NSImage
         if attention != nil {
             let size = NSSize(width: symbol.size.width + 4, height: max(symbol.size.height, 16))
