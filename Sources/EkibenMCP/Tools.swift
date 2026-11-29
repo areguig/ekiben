@@ -188,7 +188,7 @@ public struct Tools: Sendable {
             case let .success(checked):
                 states.save(id, checked.output)
                 await control.reload()
-                return ("\(id) updated." + Self.shortened(checked.shortened), false)
+                return ("\(id) updated" + Self.shortened(checked.shortened), false)
             case let .failure(errors):
                 return (errors.description, true)
             }
