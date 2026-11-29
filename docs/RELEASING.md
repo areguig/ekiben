@@ -35,6 +35,10 @@ Keep the exported files outside the repository. The workflow imports the certifi
 
 With all five secrets present, signing/notarization failures stop publication. A partial configuration fails before building. With none present, the workflow deliberately produces an ad hoc development artifact and labels it **not notarized** in its release notes; this is not a Gatekeeper-approved distribution build.
 
+## Trial run before a tag
+
+Actions → Release → Run workflow (or `gh workflow run release.yml -f version=1.0.0`) builds, signs and notarizes exactly like a tag, and keeps `Ekiben-v1.0.0-trial.dmg` as a run artifact. Nothing is published and no tag is made. Use it after changing secrets or the packaging scripts.
+
 ## Signing and entitlements
 
 `scripts/build-app.sh` defaults to `EKIBEN_SIGN_IDENTITY=-`: it never chooses a certificate from the local Keychain. CI explicitly selects the one imported Developer ID Application identity by its certificate hash, avoiding ambiguity with older certificates in the runner’s Keychains. It signs `Contents/MacOS/ekiben-cli` first, then the app, with hardened runtime enabled. Developer ID signatures have secure timestamps; ad hoc signatures explicitly omit timestamps. Signatures are verified before packaging.

@@ -3,6 +3,13 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # A trial run: the same build, signing and notarization, kept as an artifact; nothing is published.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to stamp on the trial build (X.Y.Z)
+        required: true
+        default: 1.0.0
 
 permissions:
   contents: write
@@ -23,11 +30,13 @@ jobs:
           persist-credentials: false
       - name: Validate the release tag
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+          TRIAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a stable tag vX.Y.Z'; exit 1; }
           echo "EKIBEN_VERSION=${TAG#v}" >> "$GITHUB_ENV"
-          echo "DMG_NAME=Ekiben-$TAG.dmg" >> "$GITHUB_ENV"
+          if [[ "$TRIAL" == true ]]; then echo "DMG_NAME=Ekiben-$TAG-trial.dmg" >> "$GITHUB_ENV"
+          else echo "DMG_NAME=Ekiben-$TAG.dmg" >> "$GITHUB_ENV"; fi
       - name: Check signing configuration
         id: signing
         env:
@@ -103,6 +112,7 @@ jobs:
             ${{ runner.temp }}/${{ env.DMG_NAME }}.sha256
           if-no-files-found: error
       - name: Publish the release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
