@@ -146,7 +146,19 @@ ok "actions are checked; widgets can be removed"
 [[ $(call set_state '{"id":"stock","output":{"v":1,"state":"Open","value":"231.40","unit":"USD"}}' | is_error) == false ]] || fail "set stock state"
 [[ $(call set_state '{"id":"subs","output":{"v":1,"value":"12.4k","spark":[10.9,11.2,11.5,11.9,12.1,12.4]}}' | is_error) == false ]] \
   || fail "set subscribers state"
-ok "cards that need the user are in place for the snapshots"
+# A Small list and a Wide card with rows, so the snapshots show both sizes (the Wide one splits on the Widgets page).
+[[ $(call add_widget '{"widget":{"id":"todos","title":"To-Dos","icon":"checklist","accent":"gray","size":"small","source":{"type":"push"}}}' | is_error) == false ]] \
+  || fail "add small widget"
+[[ $(call set_state '{"id":"todos","output":{"v":1,"value":"83","unit":"pending","rows":[{"label":"Failed pipelines","value":"34"},{"label":"Mentions","value":"24"},{"label":"Can'\''t merge","value":"14"},{"label":"Addressed to you","value":"4"}]}}' | is_error) == false ]] \
+  || fail "set small state"
+[[ $(call add_widget '{"widget":{"id":"usage","title":"AI usage","icon":"gauge.with.dots.needle.67percent","accent":"purple","size":"wide","source":{"type":"push"}}}' | is_error) == false ]] \
+  || fail "add wide widget"
+[[ $(call set_state '{"id":"usage","output":{"v":1,"status":"ok","state":"Peak 73%","gauges":[{"label":"Claude","value":0.73},{"label":"Codex","value":0.19}],"rows":[{"label":"Claude session","value":"73% · resets in 2h 54m"},{"label":"Codex session","value":"19% · resets in 2h 04m"}]}}' | is_error) == false ]] \
+  || fail "set wide state"
+[[ $(jq -r .size "$home/data/widgets/todos.json") == small && $(jq -r .size "$home/data/widgets/usage.json") == wide ]] || fail "size not stored"
+bad=$(call add_widget '{"widget":{"id":"big","title":"Big","size":"big","source":{"type":"push"}}}')
+[[ $(print -r -- "$bad" | is_error) == true && $(print -r -- "$bad" | text) == *'size must be one of auto, small, wide'* ]] || fail "wrong size accepted: $bad"
+ok "cards that need the user, a Small card and a Wide card are in place for the snapshots"
 
 kill ${pids[-1]}; pids[-1]=()
 # Wait until the terminated app has released its listener before checking the stopped-app path.
