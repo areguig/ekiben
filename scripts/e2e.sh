@@ -74,6 +74,8 @@ bad=$(call add_widget '{"widget":{"id":"Bad","title":"","source":{"type":"http",
 [[ $(print -r -- $bad | is_error) == true && $(print -r -- $bad | text) == *"source.url"* ]] || fail "invalid widget accepted: $bad"
 # Only system cards are readable by agents by default; the user shares the others.
 [[ $(call get_widget '{"id":"model"}' | text) == *"not shared with agents"* ]] || fail "model card must be private by default"
+for i in {1..30}; do health=$(call get_widget '{"id":"script"}' | text); [[ $health == *"Health: waiting for approval"* ]] && break; sleep 0.3; done
+[[ $health == *"Health: waiting for approval"*"Next: Waiting for the user's approval"* ]] || fail "health must show on a private card: $health"
 model=$(call get_widget '{"id":"model"}' | text | sed '/^$/,$d' | jq -c '.agents=true')
 [[ $(call update_widget "{\"widget\":$model}" | text) == *"set by the user"* ]] || fail "agents must not share cards themselves"
 # The user shares them, as the editor's switch does: in the widget files.
@@ -86,7 +88,11 @@ ok "presets and widgets added; invalid ones refused; card data private until the
 reply=$(curl -s -H "Authorization: Bearer $token" --data '{"v":1,"status":"busy","state":"Running tests","progress":0.75,"progressLabel":"9 / 12","spark":[3,5,4,7,6,9],"rows":[{"label":"Failures","value":0,"status":"ok"},{"label":"Elapsed","value":"4 min"}]}' $base/state/job)
 [[ $reply == "job updated" ]] || fail "POST /state: $reply"
 [[ $(curl -s -o /dev/null -w '%{http_code}' --data '{"v":1}' $base/state/job) == 401 ]] || fail "POST /state without a token must be refused"
-ok "state pushed over MCP and HTTP"
+long=$(printf 'x%.0s' {1..50})
+[[ $(call set_state "{\"id\":\"job\",\"output\":{\"v\":1,\"progress\":0.75,\"rows\":[{\"label\":\"$long\",\"value\":1}]}}" | text) == *"Shortened 1 row label to 40 characters"* ]] \
+  || fail "an over-long label must be shortened, not refused"
+curl -s -H "Authorization: Bearer $token" --data '{"v":1,"status":"busy","state":"Running tests","progress":0.75,"progressLabel":"9 / 12","spark":[3,5,4,7,6,9],"rows":[{"label":"Failures","value":0,"status":"ok"},{"label":"Elapsed","value":"4 min"}]}' $base/state/job >/dev/null
+ok "state pushed over MCP and HTTP; over-long text is shortened with a warning"
 
 [[ $(curl -s -o /dev/null -w '%{http_code}' --data '{"title":"Unauthorized"}' $base/inbox) == 401 ]] || fail "Inbox without a token must be refused"
 receipt=$(call report '{"title":"Build complete","severity":"success","source":"e2e","dedupKey":"build-1"}' | text)
@@ -120,7 +126,7 @@ done
 [[ $list == *'"title":"test-model"'* && $list == *'"state":"Ready"'* ]] || fail "model card: $list"
 [[ $list == *'"progress":0.75'* ]] || fail "job card: $list"
 [[ $list == *'system (System): system'*'"gauges":[{"label":"CPU"'* ]] || fail "overview card: $list"
-[[ $list == *"script (Script): command — waits for the user to approve"* ]] || fail "script must wait for approval: $list"
+[[ $list == *"script (Script): command — health: waiting for approval — waits for the user to approve"* ]] || fail "script must wait for approval: $list"
 ok "cards show system, model server, pushed state, and the script waits for approval"
 
 [[ $(call run_action '{"id":"job","action":"nope"}' | is_error) == true ]] || fail "unknown action must fail"
