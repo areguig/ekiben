@@ -67,6 +67,15 @@ struct BentoTests {
         #expect(Bento.columns(width: 2000) == 3)
     }
 
+    @Test func columnsCountTheGridsOwnSpacing() {
+        // Three 220 pt columns with 14 pt gaps need 688 pt; with the panel's 10 pt gaps, 680.
+        #expect(Bento.columns(width: 687, spacing: 14) == 2)
+        #expect(Bento.columns(width: 688, spacing: 14) == 3)
+        #expect(Bento.columns(width: 680, spacing: 10) == 3)
+        #expect(Bento.columns(width: 453, spacing: 14) == 1)
+        #expect(Bento.columns(width: 454, spacing: 14) == 2)
+    }
+
     @Test func aRowSplitsTheWidthItIsOffered() {
         let row = BentoRow(spans: [2, 1], columns: 3, spacing: 14)
         #expect(row.widths(328) == [214, 100])

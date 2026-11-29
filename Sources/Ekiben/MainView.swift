@@ -76,6 +76,7 @@ struct WidgetsPage: View {
     /// The card with keyboard focus: Tab reaches the cards, arrows move between them, Return or Space selects.
     @FocusState private var focusedCard: String?
     @State private var gridWidth: CGFloat = 0
+    private let spacing: CGFloat = 14
 
     /// The card a summary link just pointed at: outlined for a moment.
     @State private var flashed: String?
@@ -112,7 +113,7 @@ struct WidgetsPage: View {
     }
 
     /// Three columns at window size, fewer when the inspector leaves less room.
-    private var columns: Int { Bento.columns(width: gridWidth) }
+    private var columns: Int { Bento.columns(width: gridWidth, spacing: spacing) }
 
     private func rows(_ section: WidgetSection) -> [[Bento.Cell]] {
         Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.state.sample($0.id))) }, columns: columns)
@@ -167,7 +168,7 @@ struct WidgetsPage: View {
                             }
                             if section.name.map({ !groups.collapsed.contains($0) }) ?? true {
                                 let rows = rows(section)
-                                BentoGrid(rows: rows, columns: columns, spacing: 14) { id in
+                                BentoGrid(rows: rows, columns: columns, spacing: spacing) { id in
                                     if let widget = section.widgets.first(where: { $0.id == id }) {
                                         tile(widget, half: Bento.isHalf(id, in: rows, columns: columns))
                                     }

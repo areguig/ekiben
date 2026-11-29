@@ -27,7 +27,8 @@ enum Bento {
     static let spacing: CGFloat = 10
 
     /// Columns at a width: three on a wide window, two in the panel or a narrow window, one below that.
-    nonisolated static func columns(width: CGFloat, minimum: CGFloat = 220) -> Int {
+    /// `spacing` is the gap the grid is laid out with, so every column really gets `minimum`.
+    nonisolated static func columns(width: CGFloat, spacing: CGFloat = spacing, minimum: CGFloat = 220) -> Int {
         max(1, min(3, Int((width + spacing) / (minimum + spacing))))
     }
 
