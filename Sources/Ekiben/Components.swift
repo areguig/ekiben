@@ -96,7 +96,7 @@ struct Sparkline: View {
 
     static func format(_ value: Double, unit: String?) -> String {
         let text = value.formatted(.number.precision(.fractionLength(0...1)))
-        return unit.map { "\(text) \($0)" } ?? text
+        return ValueText.joined(text, unit: unit)
     }
 
     /// "from 38 to 42, low 38, high 44".
@@ -119,7 +119,7 @@ struct ProgressBar: View {
             }
         }
         .frame(height: 5)
-        .accessibilityElement().accessibilityLabel("Progress").accessibilityValue(Text("\(Int(value * 100)) percent"))
+        .accessibilityElement().accessibilityLabel("Progress").accessibilityValue(Text("\(ValueText.percent(value)) percent"))
     }
 }
 
@@ -142,7 +142,7 @@ struct GaugeRing: View {
                 Circle().trim(from: 0, to: gauge.value)
                     .stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                Text("\(Int((gauge.value * 100).rounded()))%")
+                Text("\(ValueText.percent(gauge.value))%")
                     .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
             }
             .frame(width: 46, height: 46)
@@ -156,7 +156,7 @@ struct GaugeRing: View {
 
     /// "62 percent, Warning": the ring's colour said in words; nothing added when the source gave no status.
     nonisolated static func spoken(_ gauge: EkibenCore.Gauge) -> String {
-        let percent = "\(Int((gauge.value * 100).rounded())) percent"
+        let percent = "\(ValueText.percent(gauge.value)) percent"
         return gauge.status.map { "\(percent), \($0.name)" } ?? percent
     }
 }

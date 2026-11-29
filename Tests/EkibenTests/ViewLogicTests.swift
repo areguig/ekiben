@@ -28,6 +28,21 @@ struct ViewLogicTests {
         #expect(TimeText.until(now, now: now) == "now")
     }
 
+    @Test func percentTextMatchesAcrossValuesPinsChartsAndSpokenProgress() {
+        var output = Output()
+        output.value = "63"; output.unit = "% used"
+        #expect(output.valueText == "63% used")
+        #expect(output.pinText == output.valueText)
+        #expect(Sparkline.format(63, unit: output.unit) == output.valueText)
+        #expect(Sparkline.summary([63, 64], unit: output.unit).contains("63% used"))
+        for fraction in [0.294, 0.299, 0, 1] {
+            output.value = nil; output.unit = nil; output.progress = fraction
+            let visible = "\(ValueText.percent(fraction))%"
+            #expect(output.compactText == visible)
+            #expect(GaugeRing.spoken(Gauge(label: "Progress", value: fraction)) == "\(ValueText.percent(fraction)) percent")
+        }
+    }
+
     @Test func staleStampNamesTheAge() {
         let now = Date()
         #expect(Freshness.staleStamp(now, now: now) == "Stale")

@@ -67,8 +67,7 @@ public struct Output: Codable, Sendable, Equatable {
     /// The value and its unit as running text: "28 tok/s", and "91%" or "63% used" with no space before a percent sign.
     public var valueText: String? {
         guard let value else { return nil }
-        guard let unit, !unit.isEmpty else { return value }
-        return unit.hasPrefix("%") ? value + unit : "\(value) \(unit)"
+        return ValueText.joined(value, unit: unit)
     }
 }
 

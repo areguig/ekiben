@@ -340,7 +340,7 @@ extension Output {
     nonisolated var compactText: String? {
         if let pin = pinText { return pin }
         if let state { return state }
-        if let progress { return "\(Int((progress * 100).rounded()))%" }
+        if let progress { return "\(ValueText.percent(progress))%" }
         return nil
     }
 }
@@ -497,7 +497,7 @@ struct OutputView: View, Equatable {
                     HStack {
                         Text(output.progressLabel ?? "Progress").foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(Int((progress * 100).rounded()))%").monospacedDigit().foregroundStyle(valueStyle)
+                        Text("\(ValueText.percent(progress))%").monospacedDigit().foregroundStyle(valueStyle)
                     }
                     .font(.caption)
                     ProgressBar(value: progress, color: dataColor)
