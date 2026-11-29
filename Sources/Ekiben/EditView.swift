@@ -102,6 +102,9 @@ struct WidgetEditor: View {
 
                 Section {
                     Toggle("Pin to menu bar", isOn: flag(\.pinned, default: false))
+                    PinValuePicker(selection: $widget.pinShows,
+                                   output: model.state.sample(widget.id)?.output ?? model.state.lastGood[widget.id])
+                        .disabled(widget.pinned != true)
                     Toggle("Notify when it fails or finishes", isOn: flag(\.notify, default: true))
                         .disabled(!(model.settings.notificationsEnabled ?? false))
                     if !(model.settings.notificationsEnabled ?? false) {
@@ -276,5 +279,24 @@ struct WidgetEditor: View {
         case let .system(metric): "Built in: \(metric)"
         case let .openai(url): "Model server at \(url)"
         }
+    }
+}
+
+/// The labels are the source's own words; a vanished label uses Automatic until it returns.
+struct PinValuePicker: View {
+    @Binding var selection: String?
+    let output: Output?
+
+    private var labels: [String] { output.map(PinValues.labels) ?? [] }
+
+    var body: some View {
+        Picker("Show", selection: $selection) {
+            Text("Automatic").tag(String?.none)
+            ForEach(labels, id: \.self) { Text($0).tag(String?.some($0)) }
+            if let selection, !labels.contains(selection) {
+                Text("Automatic (value unavailable)").tag(String?.some(selection))
+            }
+        }
+        .help("Automatic uses the script's pin, then the value needing attention most, then its main value or state. Missing labels use Automatic.")
     }
 }

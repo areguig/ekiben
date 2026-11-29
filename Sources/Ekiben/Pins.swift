@@ -168,29 +168,34 @@ final class Pins: NSObject {
         return model.widgets.first { $0.id == id }
     }
 
-    /// What a pinned widget shows: the card's own symbol, then its value (pin text, else the compact value, else its
-    /// state), never its title; a mark before the value only when there is something to see. `stale` is
+    /// What a pinned widget shows: its own symbol and the chosen value, or Automatic's attention-first choice.
+    /// A mark before the value only when there is something to see. `stale` is
     /// `Engine.State.isStale` now, so a pin dims as time passes.
     nonisolated static func look(_ widget: Widget, _ sample: Sample?, stale: Bool = false) -> PinLook {
         let symbol = sample?.output?.icon ?? widget.symbol
         let label = shortLabel(widget.title)
         let presentation = WidgetPresentation(sample: sample, paused: widget.isPaused, stale: stale)
         if presentation.kind == .paused {
-            return PinLook(symbol: symbol, text: sample?.output?.compactText ?? label, said: "Paused", dimmed: true)
+            return PinLook(symbol: symbol, text: sample?.output.flatMap { PinValues.resolve($0, showing: widget.pinShows)?.text } ?? label, said: "Paused", dimmed: true)
         }
         switch sample {
         case let .output(out)?:
-            let text = out.compactText ?? label
-            if let alert = presentation.alert {
+            let chosen = PinValues.resolve(out, showing: widget.pinShows)
+            let text = chosen?.text ?? label
+            var pinOutput = out
+            pinOutput.status = chosen?.status ?? out.status
+            if pinOutput.status != out.status { pinOutput.state = nil }
+            let pinPresentation = WidgetPresentation(sample: .output(pinOutput), stale: stale)
+            if let alert = pinPresentation.alert {
                 return PinLook(symbol: symbol, mark: alert.status.symbol, markColor: alert.status.color, text: text,
                                said: stale ? "\(alert.word), Stale" : alert.word, dimmed: stale)
             }
             if stale { return PinLook(symbol: symbol, text: text, said: "Stale", dimmed: true) }
-            switch out.status {
+            switch pinOutput.status {
             case .busy?:
                 return PinLook(symbol: symbol, mark: Status.busy.symbol, text: text, said: Status.busy.name)
             default:
-                return PinLook(symbol: symbol, text: text, said: out.status?.name)
+                return PinLook(symbol: symbol, text: text, said: pinOutput.status?.name)
             }
         case .needsApproval?:
             return PinLook(symbol: symbol, mark: "lock.shield", markColor: Status.warn.color, text: "Needs OK", said: presentation.alert?.word)
