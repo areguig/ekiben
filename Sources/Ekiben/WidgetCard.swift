@@ -43,7 +43,7 @@ struct WidgetCard: View {
                 header(tick)
                 if half {
                     halfSlots(tick)
-                } else if !compact || needsUser {
+                } else if !compact || requiresExpandedContent {
                     content(tick)
                 }
                 if let note = model.notes[widget.id] {
@@ -64,11 +64,11 @@ struct WidgetCard: View {
     private var output: Output? { sample?.output }
 
     /// When the card needs you, its status overrides its own colour (icon, marks, edge) and is said in words.
-    private var alert: CardAlert? { CardAlert(sample) }
+    private var alert: CardAlert? { WidgetPresentation(sample: sample, paused: widget.isPaused).alert }
     private var tint: Color { alert?.status.color ?? widget.tint }
 
     /// Approval and errors show even in compact mode: they need the user.
-    private var needsUser: Bool {
+    private var requiresExpandedContent: Bool {
         switch sample {
         case .needsApproval?, .schemaError?, .failed?: true
         default: false
@@ -97,7 +97,7 @@ struct WidgetCard: View {
                 .frame(width: 18)
                 .accessibilityHidden(true)
             Text(output?.title ?? widget.title).font(.headline).lineLimit(1)
-            if alert == nil, output?.state == nil, let status = output?.status, status != .ok {
+            if !widget.isPaused, alert == nil, output?.state == nil, let status = output?.status, status != .ok {
                 StatusDot(status: status, dimmed: tick.stale)
             }
             Spacer(minLength: 4)
@@ -110,7 +110,7 @@ struct WidgetCard: View {
                 .accessibilityElement(children: .combine)
             }
             if !half {
-                if compact, let output, !needsUser {
+                if compact, let output, !requiresExpandedContent {
                     CompactValue(output: output, dimmed: tick.stale)
                 }
                 Freshness(model: model, widget: widget, tick: tick)

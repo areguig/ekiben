@@ -103,7 +103,7 @@ final class Pins: NSObject {
         let text = NSMutableAttributedString(string: "\(widget.title)\t\(look.text)\n",
                                              attributes: [.font: NSFont.menuFont(ofSize: 0).withWeight(.semibold),
                                                           .paragraphStyle: Self.headerStyle])
-        text.append(NSAttributedString(string: Self.detail(sample, alert: CardAlert(sample), updated: model.state.lastSuccess[widget.id], now: Date()),
+        text.append(NSAttributedString(string: Self.detail(sample, alert: model.alert(widget), updated: model.state.lastSuccess[widget.id], now: Date()),
                                        attributes: [.font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize),
                                                     .foregroundColor: NSColor.secondaryLabelColor]))
         header.attributedTitle = text
@@ -174,23 +174,28 @@ final class Pins: NSObject {
     nonisolated static func look(_ widget: Widget, _ sample: Sample?, stale: Bool = false) -> PinLook {
         let symbol = sample?.output?.icon ?? widget.symbol
         let label = shortLabel(widget.title)
+        let presentation = WidgetPresentation(sample: sample, paused: widget.isPaused, stale: stale)
+        if presentation.kind == .paused {
+            return PinLook(symbol: symbol, text: sample?.output?.compactText ?? label, said: "Paused", dimmed: true)
+        }
         switch sample {
         case let .output(out)?:
             let text = out.compactText ?? label
+            if let alert = presentation.alert {
+                return PinLook(symbol: symbol, mark: alert.status.symbol, markColor: alert.status.color, text: text,
+                               said: stale ? "\(alert.word), Stale" : alert.word, dimmed: stale)
+            }
             if stale { return PinLook(symbol: symbol, text: text, said: "Stale", dimmed: true) }
             switch out.status {
-            case .warn?, .error?:
-                let status = out.status!
-                return PinLook(symbol: symbol, mark: status.symbol, markColor: status.color, text: text, said: status.name)
             case .busy?:
                 return PinLook(symbol: symbol, mark: Status.busy.symbol, text: text, said: Status.busy.name)
-            case .ok?, .muted?, nil:
+            default:
                 return PinLook(symbol: symbol, text: text, said: out.status?.name)
             }
         case .needsApproval?:
-            return PinLook(symbol: symbol, mark: "lock.shield", markColor: Status.warn.color, text: "Needs OK", said: "Needs your approval")
+            return PinLook(symbol: symbol, mark: "lock.shield", markColor: Status.warn.color, text: "Needs OK", said: presentation.alert?.word)
         case .failed?, .schemaError?:
-            return PinLook(symbol: symbol, mark: Status.error.symbol, markColor: Status.error.color, text: "Failed", said: "Failed")
+            return PinLook(symbol: symbol, mark: Status.error.symbol, markColor: Status.error.color, text: "Failed", said: presentation.alert?.word)
         case .waiting?, nil:
             return PinLook(symbol: symbol, text: label, said: "Waiting for its first update", dimmed: true)
         }

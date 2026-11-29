@@ -5,10 +5,7 @@ import SwiftUI
 /// "Fine" means live, current and without a warning; waiting, paused and out-of-date cards are counted apart.
 struct Summary: Equatable {
     /// What a card counts as. A card that needs you is the same set R0's edges mark (`CardAlert`).
-    enum Kind: Equatable {
-        case needsYou(CardAlert)
-        case running, fine, outOfDate, paused, waiting
-    }
+    typealias Kind = WidgetPresentation.Kind
 
     /// One card as the summary sees it.
     struct Card {
@@ -39,11 +36,7 @@ struct Summary: Equatable {
     var waiting = 0
 
     nonisolated static func kind(_ card: Card) -> Kind {
-        if card.paused { return .paused }
-        if let alert = CardAlert(card.sample) { return .needsYou(alert) }
-        if card.stale { return .outOfDate }
-        guard case let .output(out)? = card.sample else { return .waiting }
-        return out.status == .busy ? .running : .fine
+        WidgetPresentation(sample: card.sample, paused: card.paused, stale: card.stale).kind
     }
 
     nonisolated static func make(_ cards: [Card]) -> Summary {
