@@ -176,8 +176,10 @@ struct WidgetsPage: View {
                         }
                     }
                     .padding(20)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width - 40 } action: { gridWidth = $0 }
                 }
+                // Measure the scroll view, which follows the window and the inspector, not the cards it sizes:
+                // measuring the cards fed their own width back and kept them wide when details opened.
+                .onGeometryChange(for: CGFloat.self) { $0.size.width - 40 } action: { gridWidth = $0 }
                 }
             }
         }
