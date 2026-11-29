@@ -73,6 +73,9 @@ public enum Guide {
         Optional: icon (SF Symbol), accent (\(Choices.allowed("accent")!.joined(separator: ", ")); nothing else, e.g. no indigo or red),
         every (2–86400 seconds), pinned, paused, notify (booleans), order (number), group (1–30 chars),
         staleAfter (positive seconds), credentials (environment name → Keychain reference name),
+        size (\(Choices.allowed("size")!.joined(separator: ", ")); default auto: half width unless the card has more than
+        \(AutoSize.maxRows) rows or \(AutoSize.maxGauges) gauges, tiles, a subtitle, progress, or a row that would be cut off; small shows only
+        the value or state and one line; wide always takes the row),
         actions: [{"id","label","command":[argv],"when":[statuses]}], buttons that need approval; when lists the
         card statuses (\(Choices.allowed("when")!.joined(separator: ", "))) in which the button shows.
         Keep credential values out of widget JSON, script text, argv, reports and conversation.

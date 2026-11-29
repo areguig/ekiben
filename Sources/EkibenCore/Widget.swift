@@ -17,6 +17,7 @@ public enum Choices {
         case "when", "status": Status.allCases.map(\.rawValue)
         case "type": sourceTypes
         case "metric": SystemMetric.all
+        case "size": WidgetSize.allCases.map(\.rawValue)
         default: nil
         }
     }
@@ -146,15 +147,17 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
     public var group: String?
     /// Whether agents can read what the card shows through Ekiben's tools. Default: only this Mac's system cards.
     public var agents: Bool?
+    /// How much room its card takes; none means automatic.
+    public var size: WidgetSize?
 
     public init(id: String, title: String, icon: String? = nil, accent: Accent? = nil, every: Double? = nil, source: Source,
                 pinned: Bool? = nil, actions: [Action]? = nil, order: Int? = nil, preset: String? = nil,
                 paused: Bool? = nil, notify: Bool? = nil, staleAfter: Double? = nil, credentials: [String: String]? = nil,
-                group: String? = nil, agents: Bool? = nil) {
+                group: String? = nil, agents: Bool? = nil, size: WidgetSize? = nil) {
         self.id = id; self.title = title; self.icon = icon; self.accent = accent; self.every = every
         self.source = source; self.pinned = pinned; self.actions = actions; self.order = order; self.preset = preset
         self.paused = paused; self.notify = notify; self.staleAfter = staleAfter; self.credentials = credentials
-        self.group = group; self.agents = agents
+        self.group = group; self.agents = agents; self.size = size
     }
 
     /// Agents may read this card's data: its own setting, or by default only built-in system metrics,
