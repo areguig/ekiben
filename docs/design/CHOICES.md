@@ -64,3 +64,5 @@ The Edit inspector (live, template fields first, Advanced holding script, JSON, 
 - **App icon and menu bar glyph:** keep `takeoutbag.and.cup.and.straw` with its one dot; an app-icon concept (a lacquered station bento from above, one compartment lit) is in REDESIGN.md.
 
 - **Script warnings: quiet by default.** `showWarnings: true` opts one widget into orange shortening notes in Details. Missing/false hides them there; copied reports and MCP diagnostics always retain them. Agents may set this field.
+
+- **Pin value: one stable choice.** `pinShows` is an optional reported label (or `Main value`); absent/disappearing labels use Automatic. The native editor picker lists the main value, gauges, rows and tiles. Automatic prefers the script's pin, then an error before a warning among named values (ties keep report order), then main value, then state. Text is limited to 24 characters, with no rotation. Agents may set this field. Repeated labels select the first match (main, gauges, rows, tiles); sources should use unique labels.

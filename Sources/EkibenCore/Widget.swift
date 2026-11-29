@@ -130,6 +130,8 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
     public var source: Source
     /// Also show it as its own menu bar item.
     public var pinned: Bool?
+    /// Label of the reported value shown in its pin; missing labels fall back to Automatic.
+    public var pinShows: String?
     public var actions: [Action]?
     /// Lower comes first in the panel.
     public var order: Int?
@@ -155,11 +157,11 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
     public init(id: String, title: String, icon: String? = nil, accent: Accent? = nil, every: Double? = nil, source: Source,
                 pinned: Bool? = nil, actions: [Action]? = nil, order: Int? = nil, preset: String? = nil,
                 paused: Bool? = nil, notify: Bool? = nil, staleAfter: Double? = nil, credentials: [String: String]? = nil,
-                group: String? = nil, agents: Bool? = nil, size: WidgetSize? = nil, showWarnings: Bool? = nil) {
+                group: String? = nil, agents: Bool? = nil, size: WidgetSize? = nil, showWarnings: Bool? = nil, pinShows: String? = nil) {
         self.id = id; self.title = title; self.icon = icon; self.accent = accent; self.every = every
         self.source = source; self.pinned = pinned; self.actions = actions; self.order = order; self.preset = preset
         self.paused = paused; self.notify = notify; self.staleAfter = staleAfter; self.credentials = credentials
-        self.group = group; self.agents = agents; self.size = size; self.showWarnings = showWarnings
+        self.group = group; self.agents = agents; self.size = size; self.showWarnings = showWarnings; self.pinShows = pinShows
     }
 
     /// Agents may read this card's data: its own setting, or by default only built-in system metrics,
@@ -179,6 +181,7 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
             out.append("id: lower-case letters, digits and -, at most 40, e.g. \"gpu\"")
         }
         if title.isEmpty || title.count > 40 { out.append("title: 1 to 40 characters") }
+        if let pinShows, pinShows.isEmpty || pinShows.count > 40 { out.append("pinShows: a reported label from 1 to 40 characters, or omit it for Automatic") }
         if let every, !(2...86400).contains(every) { out.append("every: seconds from 2 to 86400") }
         if let staleAfter, !staleAfter.isFinite || staleAfter <= 0 { out.append("staleAfter: positive finite seconds") }
         if let group, group.trimmingCharacters(in: .whitespaces).isEmpty || group.count > 30 {

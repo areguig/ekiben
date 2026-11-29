@@ -72,6 +72,7 @@ public enum Guide {
         Widget required: id (lower-case letters/digits/hyphens, ≤40), title (1–40), source.
         Optional: icon (SF Symbol), accent (\(Choices.allowed("accent")!.joined(separator: ", ")); nothing else, e.g. no indigo or red),
         every (2–86400 seconds), pinned, paused, notify, showWarnings (booleans; showWarnings defaults off in the app only), order (number), group (1–30 chars),
+        pinShows (a reported label, 1–40 chars, or "Main value"; omit for Automatic; a missing label falls back to Automatic),
         staleAfter (positive seconds), credentials (environment name → Keychain reference name),
         size (\(Choices.allowed("size")!.joined(separator: ", ")); default auto: half width unless the card has more than
         \(AutoSize.maxRows) rows or \(AutoSize.maxGauges) gauges, tiles, a subtitle, progress, or a row that would be cut off; small shows only
@@ -96,6 +97,8 @@ public enum Guide {
         Wrong types, a missing v, an unknown status or field, or anything that isn't one JSON object is an error.
         Freshness is last successful sample time. A failed run retains old data labelled with its real age.
         Shortened output replaces the original text in storage; only the shortened text is kept, not just hidden on screen.
+        Pins show at most 24 characters. Automatic uses pin, then the worst error/warning gauge, row or tile
+        (ties keep report order), then the main value + unit, then state. No rotation. pinShows overrides that choice.
         Push cards have no automatic stale deadline unless staleAfter is set. Paused cards still refresh manually.
         run_action only when the user asks; its first execution also needs the user's approval.
         If a call fails, follow the field-specific fix and corrected example; do not retry unchanged arguments.
