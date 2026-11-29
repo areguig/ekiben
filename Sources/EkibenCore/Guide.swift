@@ -65,12 +65,15 @@ public enum Guide {
         """
         ## Definition and output reference
         Widget required: id (lower-case letters/digits/hyphens, ≤40), title (1–40), source.
-        Optional: icon (SF Symbol), accent (blue/green/orange/purple/pink/teal/gray), every (2–86400 seconds),
-        pinned, paused, notify (booleans), order (number), group (1–30 chars), staleAfter (positive seconds),
-        actions (approved command buttons), credentials (environment name → Keychain reference name).
+        Optional: icon (SF Symbol), accent (\(Choices.allowed("accent")!.joined(separator: ", ")); nothing else, e.g. no indigo or red),
+        every (2–86400 seconds), pinned, paused, notify (booleans), order (number), group (1–30 chars),
+        staleAfter (positive seconds), credentials (environment name → Keychain reference name),
+        actions: [{"id","label","command":[argv],"when":[statuses]}], buttons that need approval; when lists the
+        card statuses (\(Choices.allowed("when")!.joined(separator: ", "))) in which the button shows.
         Keep credential values out of widget JSON, script text, argv, reports and conversation.
         Source forms:
-        {"type":"system","metric":"cpu"} — metric: cpu, memory, disk, thermal or overview.
+        Source types: \(Choices.sourceTypes.joined(separator: ", ")).
+        {"type":"system","metric":"cpu"} — metric: \(SystemMetric.all.joined(separator: ", ")).
         {"type":"push"}
         {"type":"command","command":["/path/program","arg"],"timeout":10}
         {"type":"http","url":"http://127.0.0.1:9000/stats"} — returns schema v1; optional map uses JSON paths.

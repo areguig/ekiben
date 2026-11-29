@@ -108,11 +108,21 @@ public struct WidgetStore: Sendable {
         case let DecodingError.keyNotFound(key, context):
             return "missing \(path(context.codingPath + [key]))"
         case let DecodingError.typeMismatch(type, context):
+            if let key = context.codingPath.last(where: { $0.intValue == nil })?.stringValue, let allowed = Choices.allowed(key),
+               context.codingPath.last?.intValue == nil || key == "when" {
+                return "\(path(context.codingPath)): expected a string, one of \(allowed.joined(separator: ", "))"
+            }
             return "\(path(context.codingPath)): expected \(type)"
         case let DecodingError.valueNotFound(_, context):
             return "\(path(context.codingPath)): missing value"
         case let DecodingError.dataCorrupted(context):
-            return context.codingPath.isEmpty ? "not valid JSON" : "\(path(context.codingPath)): \(context.debugDescription)"
+            guard !context.codingPath.isEmpty else { return "not valid JSON" }
+            // A word outside an enum ("Cannot initialize Accent from invalid String value indigo"): name the field's choices.
+            if let key = context.codingPath.last(where: { $0.intValue == nil })?.stringValue, let allowed = Choices.allowed(key),
+               let range = context.debugDescription.range(of: "invalid String value ") {
+                return "\(path(context.codingPath)): " + Choices.notAllowed(String(context.debugDescription[range.upperBound...]), allowed)
+            }
+            return "\(path(context.codingPath)): \(context.debugDescription)"
         default:
             return error.localizedDescription
         }

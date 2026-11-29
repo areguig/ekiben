@@ -5,6 +5,48 @@ public enum Accent: String, Codable, Sendable, CaseIterable {
     case blue, green, orange, purple, pink, teal, gray
 }
 
+/// The fields of a widget that take one of a fixed set of words, with those words: what errors, repairs and the
+/// guide all list, so an agent always learns the allowed values for the very field it got wrong.
+public enum Choices {
+    public static let sourceTypes = ["command", "http", "push", "system", "openai"]
+
+    /// The allowed words for a field, by its key ("accent", "when", "type", "metric"); nil for free fields.
+    public static func allowed(_ key: String) -> [String]? {
+        switch key {
+        case "accent": Accent.allCases.map(\.rawValue)
+        case "when", "status": Status.allCases.map(\.rawValue)
+        case "type": sourceTypes
+        case "metric": SystemMetric.all
+        default: nil
+        }
+    }
+
+    /// "\"indigo\" is not allowed; one of blue, green, …" — the shape Tools' repair recognizes.
+    public static func notAllowed(_ value: String, _ allowed: [String]) -> String {
+        "\"\(value)\" is not allowed; one of \(allowed.joined(separator: ", "))"
+    }
+
+    /// The allowed word closest to what was written ("grey" → "gray"), else the first.
+    public static func closest(to value: String, in allowed: [String]) -> String {
+        func distance(_ a: [Character], _ b: [Character]) -> Int {
+            var row = Array(0...b.count)
+            for (i, x) in a.enumerated() {
+                var previous = row[0]; row[0] = i + 1
+                for (j, y) in b.enumerated() {
+                    let current = row[j + 1]
+                    row[j + 1] = x == y ? previous : 1 + min(previous, row[j], row[j + 1])
+                    previous = current
+                }
+            }
+            return row[b.count]
+        }
+        let value = Array(value.lowercased())
+        let best = allowed.map { ($0, distance(value, Array($0))) }.min { $0.1 < $1.1 }
+        guard let best, best.1 <= max(2, value.count / 2) else { return allowed.first ?? "" }
+        return best.0
+    }
+}
+
 /// Where a widget's data comes from.
 public enum Source: Sendable, Equatable {
     /// Any executable; it prints one schema-v1 JSON object. Runs as the user, argv only (no shell), after approval.
@@ -42,8 +84,7 @@ extension Source: Codable {
         case "system": self = .system(metric: try c.decode(String.self, forKey: .metric))
         case "openai": self = .openai(url: try c.decode(String.self, forKey: .url))
         case let other:
-            throw DecodingError.dataCorruptedError(forKey: .type, in: c,
-                debugDescription: "unknown source type \"\(other)\" (command, http, push, system, openai)")
+            throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: Choices.notAllowed(other, Choices.sourceTypes))
         }
     }
 
@@ -149,7 +190,7 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
             }
         case .push: break
         case let .system(metric):
-            if !SystemMetric.all.contains(metric) { out.append("source.metric: one of \(SystemMetric.all.joined(separator: ", "))") }
+            if !SystemMetric.all.contains(metric) { out.append("source.metric: " + Choices.notAllowed(metric, SystemMetric.all)) }
         case let .openai(url):
             out += Self.urlProblems(url, at: "source.url")
         }

@@ -244,3 +244,36 @@ extension ToolsTests {
         #expect(text.contains("Shortened 1 row label to 40 characters"))
     }
 }
+
+extension AgentRepairTests {
+    /// A word outside a field's choices names that field, lists its words and gives the same call fixed for it.
+    @Test func enumErrorsNameTheFieldItsChoicesAndAFixedCall() async throws {
+        let paths = Paths(root: FileManager.default.temporaryDirectory.appending(path: "ekiben-enum-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        let tools = Tools(paths: paths, control: FakeControl())
+        let cases: [(json: String, field: String, allowed: [String], fixed: String)] = [
+            (#"{"id":"a","title":"A","accent":"indigo","source":{"type":"push"}}"#, "accent", Accent.allCases.map(\.rawValue), #""accent":"#),
+            (#"{"id":"b","title":"B","accent":"grey","source":{"type":"push"}}"#, "accent", Accent.allCases.map(\.rawValue), #""accent":"gray""#),
+            (#"{"id":"c","title":"C","source":{"type":"pushh"}}"#, "source.type", Choices.sourceTypes, #""type":"push""#),
+            (#"{"id":"d","title":"D","source":{"type":"system","metric":"cpuu"}}"#, "source.metric", SystemMetric.all, #""metric":"cpu""#),
+            (#"{"id":"e","title":"E","source":{"type":"push"},"actions":[{"id":"go","label":"Go","command":["/bin/echo"],"when":["ok","red"]}]}"#,
+             "actions[0].when[1]", Status.allCases.map(\.rawValue), #""when":["ok","#),
+        ]
+        for item in cases {
+            let widget = try JSONDecoder().decode(Value.self, from: Data(item.json.utf8))
+            let bad = await tools.call("add_widget", ["widget": widget])
+            #expect(bad.isError)
+            #expect(bad.text.contains("Fix: \(item.field) must be one of \(item.allowed.joined(separator: ", "))"), "\(bad.text)")
+            #expect(!bad.text.contains("Cannot initialize"), "\(bad.text)")
+            let start = try #require(bad.text.range(of: "Example: ")?.upperBound)
+            #expect(bad.text[start...].contains(item.fixed), "\(bad.text)")
+            let object = try JSONDecoder().decode([String: Value].self, from: Data(bad.text[start...].utf8))
+            let fixed = await tools.call(object["name"]?.stringValue ?? "", object["arguments"]?.objectValue ?? [:])
+            #expect(!fixed.isError, "\(fixed.text)")
+        }
+        let reference = await tools.call("guide", ["topic": "reference"]).text
+        for word in Accent.allCases.map(\.rawValue) + Choices.sourceTypes + SystemMetric.all + Status.allCases.map(\.rawValue) {
+            #expect(reference.contains(word), "\(word) missing from the reference")
+        }
+    }
+}

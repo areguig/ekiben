@@ -99,7 +99,7 @@ public struct Tools: Sendable {
     public func call(_ name: String, _ arguments: [String: Value]) async -> (text: String, isError: Bool) {
         let result = await perform(name, arguments)
         guard result.isError else { return result }
-        return (result.text + "\n" + repair(name, arguments), true)
+        return (result.text + "\n" + (choiceRepair(name, arguments, result.text) ?? repair(name, arguments)), true)
     }
 
     private func perform(_ name: String, _ arguments: [String: Value]) async -> (text: String, isError: Bool) {
@@ -258,6 +258,34 @@ public struct Tools: Sendable {
         default:
             return "Fix: use one of the exposed Ekiben tool names. " + example("guide", [:])
         }
+    }
+
+    /// A word outside a field's choices (accent "indigo"): the field, its allowed words and the same call with the
+    /// closest one, so the agent fixes this field instead of copying a generic example.
+    private func choiceRepair(_ tool: String, _ arguments: [String: Value], _ problem: String) -> String? {
+        guard ["add_widget", "update_widget"].contains(tool), var widget = arguments["widget"],
+              let match = problem.firstMatch(of: /([A-Za-z0-9_.\[\]]+): "([^"]*)" is not allowed; one of ([a-z, ]+)/) else { return nil }
+        let path = String(match.1), allowed = match.3.split(separator: ", ").map(String.init)
+        let choice = Choices.closest(to: String(match.2), in: allowed)
+        guard Self.set(&widget, at: path, to: .string(choice)) else { return nil }
+        return "Fix: \(path) must be one of \(allowed.joined(separator: ", ")); \"\(match.2)\" is not one of them. "
+            + "Example: " + Self.compact(Value.object(["name": .string(tool), "arguments": .object(["widget": widget])]))
+    }
+
+    /// Sets "actions[0].when[1]" or "source.type" inside a JSON value; false when the path isn't there.
+    static func set(_ value: inout Value, at path: String, to new: Value) -> Bool {
+        let keys = path.replacingOccurrences(of: "[", with: ".[").split(separator: ".").map(String.init)
+        func set(_ value: inout Value, _ keys: ArraySlice<String>) -> Bool {
+            guard let key = keys.first else { value = new; return true }
+            if key.hasPrefix("["), let i = Int(key.dropFirst().dropLast()), case var .array(items) = value, items.indices.contains(i) {
+                guard set(&items[i], keys.dropFirst()) else { return false }
+                value = .array(items); return true
+            }
+            guard case var .object(fields) = value, var field = fields[key] else { return false }
+            guard set(&field, keys.dropFirst()) else { return false }
+            fields[key] = field; value = .object(fields); return true
+        }
+        return set(&value, keys[...])
     }
 
     private func add(_ widget: Widget) async -> (text: String, isError: Bool) {
