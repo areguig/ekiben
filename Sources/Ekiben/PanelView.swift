@@ -421,7 +421,7 @@ struct EmptyPanel: View {
             Button("Add Your First Card") { Windows.shared.show(.library(nil)) }
                 .systemButton(prominent: true)
                 .controlSize(.regular)
-            Button("Use an AI agent? Connect it to build cards for you…") { Windows.shared.show(.settings(.agents)) }
+            Button("Build Cards with an AI Agent…") { Windows.shared.show(.settings(.agents)) }
                 .buttonStyle(.link).font(.caption)
         }
         .padding(.vertical, 6)

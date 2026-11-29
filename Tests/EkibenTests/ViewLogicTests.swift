@@ -57,7 +57,7 @@ struct ViewLogicTests {
         #expect(CardAlert(.output(out))?.word == "Almost full")
         #expect(CardAlert(.failed("exit 1"))?.status == .error && CardAlert(.failed("exit 1"))?.word == "Failed")
         #expect(CardAlert(.schemaError(["v"]))?.status == .error)
-        #expect(CardAlert(.needsApproval(command: ["x"], changed: false))?.word == "Needs your OK")
+        #expect(CardAlert(.needsApproval(command: ["x"], changed: false))?.word == "Needs approval")
         #expect(CardAlert(.waiting) == nil && CardAlert(nil) == nil)
     }
 

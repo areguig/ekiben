@@ -262,9 +262,9 @@ struct CardAlert: Equatable {
 
     nonisolated init?(_ sample: Sample?) {
         switch sample {
-        case .needsApproval?: (status, word) = (.warn, "Needs your OK")
+        case .needsApproval?: (status, word) = (.warn, "Needs approval")
         case .failed?: (status, word) = (.error, "Failed")
-        case .schemaError?: (status, word) = (.error, "Unreadable output")
+        case .schemaError?: (status, word) = (.error, "Can't be read")
         // The source's own words when it gave some ("Almost full"); they then leave the state line, so one dot says it.
         case let .output(out)? where out.status == .error: (status, word) = (.error, out.state ?? Status.error.name)
         case let .output(out)? where out.status == .warn: (status, word) = (.warn, out.state ?? Status.warn.name)

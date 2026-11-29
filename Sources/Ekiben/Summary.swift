@@ -77,7 +77,7 @@ struct Summary: Equatable {
         switch sample {
         case .failed?: return "failed"
         case .schemaError?: return "can't be read"
-        case .needsApproval?: return "needs your OK"
+        case .needsApproval?: return "needs approval"
         case let .output(out)?:
             if let value = out.value { return [value, out.unit].compactMap { $0 }.joined(separator: " ") }
             return out.state ?? alert.word.lowercased()
@@ -121,7 +121,7 @@ struct Summary: Equatable {
         return needing > 0 ? "\(needing) need\(needing == 1 ? "s" : "") you · \(fine) fine" : calm
     }
 
-    /// What the menu bar dot says: "Disk 91 % · Backup needs your OK · 3 new reports", nil when nothing needs you.
+    /// What the menu bar dot says: "Disk 91 % · Backup needs approval · 3 new reports", nil when nothing needs you.
     /// Every card counts here, hidden groups included: the dot is the one signal outside the panel.
     nonisolated static func attention(_ summary: Summary, broken: Int, unread: Int) -> String? {
         var parts: [String] = []

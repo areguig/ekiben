@@ -59,7 +59,7 @@ struct SummaryTests {
             .init(id: "b", title: "Feed", sample: .schemaError(["v"])),
             .init(id: "c", title: "API", sample: out(.error, state: "Down")),
         ])
-        #expect(summary.items.map(\.detail) == ["can't be read", "Down", "needs your OK"])
+        #expect(summary.items.map(\.detail) == ["can't be read", "Down", "needs approval"])
     }
 
     @Test func hiddenGroupsAreCountedButNeverNamed() {
