@@ -16,7 +16,7 @@ jobs:
         run: scripts/e2e.sh "$RUNNER_TEMP/snapshots"
       - name: Snapshots
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: snapshots
           path: ${{ runner.temp }}/snapshots
