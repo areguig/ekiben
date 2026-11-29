@@ -377,14 +377,40 @@ struct HalfSlots: Equatable {
 struct StateLine: View {
     let output: Output
     var dimmed = false
+    var lineLimit: Int? = 1
 
     var body: some View {
         if let state = output.state {
             HStack(spacing: 6) {
                 if let status = output.status { StatusDot(status: status, size: 8, dimmed: dimmed) }
-                Text(state).font(.callout.weight(.medium)).lineLimit(1)
+                Text(state).font(.callout.weight(.medium)).lineLimit(lineLimit)
                     .foregroundStyle(OutputView.textStyle(output.status, dimmed: dimmed))
             }
+        }
+    }
+}
+
+/// The same value and unit in half and full widgets; only wrapping and scaling differ.
+struct ValueLine: View {
+    let output: Output
+    var dimmed = false
+    var singleLine = false
+
+    var body: some View {
+        if let value = output.value {
+            HStack(alignment: .lastTextBaseline, spacing: 4) {
+                Text(value).font(.system(.title, design: .rounded, weight: .bold)).monospacedDigit()
+                    .lineLimit(singleLine ? 1 : nil)
+                    .minimumScaleFactor(singleLine ? 0.6 : 1)
+                    .foregroundStyle(dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                    .contentTransition(.numericText())
+                if let unit = output.unit {
+                    Text(unit).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                        .lineLimit(singleLine ? 1 : nil)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(output.valueText ?? value)
         }
     }
 }
@@ -400,17 +426,8 @@ struct HalfValue: View, Equatable {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            if let value = output.value {
-                HStack(alignment: .lastTextBaseline, spacing: 4) {
-                    Text(value).font(.system(.title, design: .rounded, weight: .bold)).monospacedDigit().lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .foregroundStyle(dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-                        .contentTransition(.numericText())
-                    if let unit = output.unit { Text(unit).font(.callout.weight(.medium)).foregroundStyle(.secondary).lineLimit(1) }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(output.valueText ?? value)
-                .layoutPriority(1)
+            if output.value != nil {
+                ValueLine(output: output, dimmed: dimmed, singleLine: true).layoutPriority(1)
             } else {
                 StateLine(output: output, dimmed: dimmed)
             }
@@ -460,23 +477,9 @@ struct OutputView: View, Equatable {
             if shownState != nil || output.value != nil || output.spark != nil {
                 HStack(alignment: .bottom, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        if let state = shownState {
-                            HStack(spacing: 6) {
-                                if let status = output.status { StatusDot(status: status, size: 8, dimmed: dimmed) }
-                                Text(state).font(.callout.weight(.medium))
-                                    .foregroundStyle(Self.textStyle(output.status, dimmed: dimmed))
-                            }
-                        }
-                        if let value = output.value {
-                            HStack(alignment: .lastTextBaseline, spacing: 4) {
-                                Text(value).font(.system(.title, design: .rounded, weight: .bold)).monospacedDigit()
-                                    .foregroundStyle(valueStyle)
-                                    .contentTransition(.numericText())
-                                if let unit = output.unit { Text(unit).font(.callout.weight(.medium)).foregroundStyle(.secondary) }
-                            }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(output.valueText ?? value)
-                        }
+                        if shownState != nil { StateLine(output: output, dimmed: dimmed, lineLimit: nil) }
+                        ValueLine(output: output, dimmed: dimmed)
+
                     }
                     if let spark = output.spark, spark.count > 1 {
                         Spacer(minLength: 0)
