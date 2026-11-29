@@ -201,7 +201,7 @@ struct PanelView: View {
                         let rows = rows(section)
                         BentoGrid(rows: rows, columns: 2, width: Metrics.panelWidth - 28, spacing: compact ? 6 : Bento.spacing) { id in
                             if let widget = section.widgets.first(where: { $0.id == id }) {
-                                card(widget, half: rows.contains { $0.contains { $0.id == id && $0.span == 1 } }, proxy: proxy)
+                                card(widget, half: Bento.isHalf(id, in: rows, columns: 2), proxy: proxy)
                             }
                         }
                     }

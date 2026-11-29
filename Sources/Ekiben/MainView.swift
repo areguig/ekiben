@@ -169,7 +169,7 @@ struct WidgetsPage: View {
                                 let rows = rows(section)
                                 BentoGrid(rows: rows, columns: columns, width: gridWidth, spacing: 14) { id in
                                     if let widget = section.widgets.first(where: { $0.id == id }) {
-                                        tile(widget, half: rows.contains { $0.contains { $0.id == id && $0.span == 1 } })
+                                        tile(widget, half: Bento.isHalf(id, in: rows, columns: columns))
                                     }
                                 }
                             }

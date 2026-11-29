@@ -51,6 +51,12 @@ enum Bento {
         return rows
     }
 
+    /// Whether a card takes the half layout: it shares its row, so only with two columns or more. In one column every
+    /// card takes the row and the full layout, the way a lone half does, so nothing it says is left out.
+    nonisolated static func isHalf(_ id: String, in rows: [[Cell]], columns: Int) -> Bool {
+        columns > 1 && rows.contains { $0.contains { $0.id == id && $0.span == 1 } }
+    }
+
     /// The card an arrow key leads to, over the rows of every visible group in order. Left and right follow the card
     /// order; up and down go to the card above or below the current card's first column.
     nonisolated static func move(from id: String, _ step: CardGrid.Step, in rows: [[Cell]]) -> String? {

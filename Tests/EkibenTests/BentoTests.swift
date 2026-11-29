@@ -48,6 +48,16 @@ struct BentoTests {
         #expect(rows.map { $0.map(\.span) } == [[1], [1]])
     }
 
+    @Test func onlyCardsSharingARowTakeTheHalfLayout() {
+        let items: [(id: String, width: CardWidth)] = [("a", .half), ("b", .half), ("c", .half), ("d", .full)]
+        let two = Bento.rows(items, columns: 2)
+        #expect(["a", "b"].allSatisfy { Bento.isHalf($0, in: two, columns: 2) })
+        #expect(!Bento.isHalf("c", in: two, columns: 2) && !Bento.isHalf("d", in: two, columns: 2))
+        // One column, as with the details inspector open: every card spans one, and none may lose its content.
+        let one = Bento.rows(items, columns: 1)
+        #expect(items.allSatisfy { !Bento.isHalf($0.id, in: one, columns: 1) })
+    }
+
     @Test func columnsFollowTheWidth() {
         #expect(Bento.columns(width: 344) == 1)
         #expect(Bento.columns(width: 344, minimum: 150) == 2)
