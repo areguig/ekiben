@@ -16,10 +16,14 @@ public struct NotificationEdges: Sendable {
         return state.widgets.compactMap { widget in
             guard widget.notify != false, widget.paused != true,
                   let sample = state.samples[widget.id], let old = previous[widget.id], sample != old else { return nil }
-            if Self.isError(sample), !Self.isError(old) {
+            let attention = WidgetAttention(sample, alerts: widget.alertLevel)
+            let beforeAttention = WidgetAttention(old, alerts: widget.alertLevel)
+            if let attention, beforeAttention == nil || beforeAttention?.origin != attention.origin
+                || (attention.status == .error && beforeAttention?.status == .warn) {
                 return Event(widget: widget.id, title: "\(widget.title) needs attention", body: Self.message(sample))
             }
-            guard let output = sample.output, let before = old.output, !Self.isError(sample) else { return nil }
+            guard widget.alertLevel == .all, attention == nil,
+                  let output = sample.output, let before = old.output else { return nil }
             let completedStatus = before.status == .busy && output.status == .ok
             let completedProgress = before.progress.map { $0 < 1 } == true && output.progress == 1
             guard completedStatus || completedProgress else { return nil }
@@ -27,19 +31,12 @@ public struct NotificationEdges: Sendable {
         }
     }
 
-    private static func isError(_ sample: Sample) -> Bool {
-        switch sample {
-        case .failed, .schemaError: true
-        case let .output(output): output.status == .error
-        default: false
-        }
-    }
-
     private static func message(_ sample: Sample) -> String {
         switch sample {
         case let .failed(text): text
         case let .schemaError(problems): problems.first ?? "Invalid widget output"
-        case let .output(output): output.state ?? output.subtitle ?? "Widget reported an error"
+        case let .output(output): output.state ?? output.subtitle ?? "Widget reported \(output.status == .warn ? "a warning" : "an error")"
+        case let .needsApproval(_, changed, _): changed ? "The script changed and needs your approval" : "The script needs your approval"
         default: "Widget needs attention"
         }
     }

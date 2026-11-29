@@ -297,6 +297,7 @@ public struct Tools: Sendable {
         // Whether agents may read a card is the user's choice: agents can't set it, and changes keep the user's value.
         var widget = proposed
         widget.agents = widgets.get(widget.id)?.agents
+        widget.alerts = widgets.get(widget.id)?.alerts
         do { try widgets.save(widget) } catch { return (error.localizedDescription, true) }
         await control.reload()
         var text = "\(verb) \(widget.id); it shows now."
@@ -308,6 +309,7 @@ public struct Tools: Sendable {
         case nil: break
         }
         if widget.actions?.isEmpty == false { text += " Its buttons need approval too, on first use." }
+        if proposed.alerts != widget.alerts { text += " Note: \"alerts\" is set by the user in Ekiben, so it was left unchanged." }
         if proposed.agents != widget.agents { text += " Note: \"agents\" is set by the user in Ekiben, so it was left unchanged." }
         return (text + " Check its health with get_widget after its first run.", false)
     }
