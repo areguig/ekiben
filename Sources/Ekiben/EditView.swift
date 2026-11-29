@@ -72,6 +72,13 @@ struct WidgetEditor: View {
                             }
                         }
                     }
+                    Picker("Size", selection: sizeBinding) {
+                        Text("Automatic").tag(WidgetSize.auto)
+                        Text("Small").tag(WidgetSize.small)
+                        Text("Wide").tag(WidgetSize.wide)
+                    }
+                    .pickerStyle(.segmented)
+                    .help("Automatic takes half the row unless the card needs more room. Small shows only its value and one line. Wide takes the whole row.")
                 } header: {
                     Text("Widget")
                 }
@@ -195,6 +202,11 @@ struct WidgetEditor: View {
     }
 
     private var groupNames: [String] { Array(Set(model.widgets.compactMap(\.group))).sorted() }
+
+    /// Automatic is stored as no size, so files only say it when the owner picked one.
+    private var sizeBinding: Binding<WidgetSize> {
+        Binding(get: { widget.size ?? .auto }, set: { widget.size = $0 == .auto ? nil : $0 })
+    }
 
     private var groupBinding: Binding<String> {
         Binding(get: { widget.group ?? "" }, set: { text in
