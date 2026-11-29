@@ -145,4 +145,10 @@ struct ViewLogicTests {
             #expect(outcome.next == .retry && outcome.ran)
         }
     }
+
+    @Test func detailsShowTheProgramOnlyWhenItSaysMoreThanTheCommand() {
+        #expect(RunReport.program("/tmp/script.sh", command: ["/tmp/script.sh"]) == nil)
+        #expect(RunReport.program("/opt/homebrew/bin/gh", command: ["gh", "issue", "list"]) == "/opt/homebrew/bin/gh")
+        #expect(RunReport.program(nil, command: ["gh"]) == nil)
+    }
 }

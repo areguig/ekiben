@@ -74,7 +74,7 @@ struct DetailsView: View {
             if let command = report.command {
                 LabeledContent("Command") { mono(Argv.join(command)) }
             }
-            if let executable = report.executable { LabeledContent("Program") { mono(executable) } }
+            if let executable = RunReport.program(report.executable, command: report.command) { LabeledContent("Program") { mono(executable) } }
             if let endpoint = report.endpoint { LabeledContent("Address") { mono(endpoint) } }
             LabeledContent("Approval") { Text(report.approval.text) }
         }
@@ -182,6 +182,15 @@ extension RunReport.Outcome {
         case .needsApproval: .warn
         case .cancelled, .waiting: .muted
         }
+    }
+}
+
+extension RunReport {
+    /// The program that ran, when it isn't already the command's first word as written (`gh` found at
+    /// /opt/homebrew/bin/gh): the same path twice says nothing.
+    nonisolated static func program(_ executable: String?, command: [String]?) -> String? {
+        guard let executable, executable != command?.first else { return nil }
+        return executable
     }
 }
 
