@@ -88,30 +88,55 @@ enum PanelKeys {
     }
 }
 
-/// Lays out rows of cells at a given width; cards in a row share its height.
+/// Lays out rows of cells; cards in a row share its height.
 struct BentoGrid<Content: View>: View {
     let rows: [[Bento.Cell]]
     let columns: Int
-    let width: CGFloat
     var spacing: CGFloat = Bento.spacing
     @ViewBuilder let content: (String) -> Content
-
-    private var column: CGFloat { max(0, (width - CGFloat(columns - 1) * spacing) / CGFloat(max(columns, 1))) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(rows, id: \.first?.id) { row in
-                HStack(alignment: .top, spacing: spacing) {
+                BentoRow(spans: row.map(\.span), columns: columns, spacing: spacing) {
                     ForEach(row, id: \.id) { cell in
-                        content(cell.id)
-                            .environment(\.cardFillsHeight, true)
-                            .frame(width: CGFloat(cell.span) * column + CGFloat(cell.span - 1) * spacing)
-                            .frame(maxHeight: .infinity, alignment: .top)
+                        content(cell.id).environment(\.cardFillsHeight, true)
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+/// One bento row: splits the width it is offered by span, so cards narrow with the window (and the inspector) instead
+/// of holding a width measured earlier, and gives every card the row's height.
+struct BentoRow: Layout {
+    let spans: [Int]
+    let columns: Int
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        // Any offered width is taken, down to zero, so the row never sets a minimum width on the window. Asked for its
+        // ideal size, it reports the cards' own.
+        let width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.reduce(0, +)
+            + CGFloat(max(subviews.count - 1, 0)) * spacing
+        let height = zip(subviews, widths(width)).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths(bounds.width)) {
+            subview.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + spacing
+        }
+    }
+
+    func widths(_ total: CGFloat) -> [CGFloat] {
+        let columns = max(columns, 1)
+        let column = max(0, (total - CGFloat(columns - 1) * spacing) / CGFloat(columns))
+        return spans.map { CGFloat($0) * column + CGFloat($0 - 1) * spacing }
     }
 }
 

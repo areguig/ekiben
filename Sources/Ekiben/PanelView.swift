@@ -199,7 +199,7 @@ struct PanelView: View {
                     if section.name.map({ !groups.collapsed.contains($0) }) ?? true {
                         // Two columns: single values pack two to a row, rich cards and cards that need you take it.
                         let rows = rows(section)
-                        BentoGrid(rows: rows, columns: 2, width: Metrics.panelWidth - 28, spacing: compact ? 6 : Bento.spacing) { id in
+                        BentoGrid(rows: rows, columns: 2, spacing: compact ? 6 : Bento.spacing) { id in
                             if let widget = section.widgets.first(where: { $0.id == id }) {
                                 card(widget, half: Bento.isHalf(id, in: rows, columns: 2), proxy: proxy)
                             }

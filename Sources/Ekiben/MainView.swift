@@ -167,7 +167,7 @@ struct WidgetsPage: View {
                             }
                             if section.name.map({ !groups.collapsed.contains($0) }) ?? true {
                                 let rows = rows(section)
-                                BentoGrid(rows: rows, columns: columns, width: gridWidth, spacing: 14) { id in
+                                BentoGrid(rows: rows, columns: columns, spacing: 14) { id in
                                     if let widget = section.widgets.first(where: { $0.id == id }) {
                                         tile(widget, half: Bento.isHalf(id, in: rows, columns: columns))
                                     }
@@ -177,8 +177,7 @@ struct WidgetsPage: View {
                     }
                     .padding(20)
                 }
-                // Measure the scroll view, which follows the window and the inspector, not the cards it sizes:
-                // measuring the cards fed their own width back and kept them wide when details opened.
+                // Only the column count comes from this width; the rows split whatever width they are offered.
                 .onGeometryChange(for: CGFloat.self) { $0.size.width - 40 } action: { gridWidth = $0 }
                 }
             }

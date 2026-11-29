@@ -1,5 +1,6 @@
 import EkibenCore
 import Foundation
+import SwiftUI
 import Testing
 @testable import Ekiben
 
@@ -64,6 +65,21 @@ struct BentoTests {
         #expect(Bento.columns(width: 500) == 2)
         #expect(Bento.columns(width: 700) == 3)
         #expect(Bento.columns(width: 2000) == 3)
+    }
+
+    @Test func aRowSplitsTheWidthItIsOffered() {
+        let row = BentoRow(spans: [2, 1], columns: 3, spacing: 14)
+        #expect(row.widths(328) == [214, 100])
+        #expect(BentoRow(spans: [1], columns: 1, spacing: 14).widths(500) == [500])
+    }
+
+    /// The window's minimum size comes from the content's: a grid that holds its width keeps the window from making
+    /// room for the inspector, so it widens past the screen or, in Full Screen, pushes the inspector off it.
+    @MainActor @Test func aGridHasNoMinimumWidth() {
+        let rows = Bento.rows([("a", .full), ("b", .half), ("c", .half)], columns: 3)
+        let host = NSHostingController(rootView: BentoGrid(rows: rows, columns: 3, spacing: 14) { _ in Color.red.frame(height: 40) })
+        #expect(host.sizeThatFits(in: CGSize(width: 0, height: 1000)).width == 0)
+        #expect(host.sizeThatFits(in: CGSize(width: 900, height: 1000)).width == 900)
     }
 
     @Test func arrowsMoveThroughTheBento() {
