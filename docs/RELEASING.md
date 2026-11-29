@@ -2,11 +2,9 @@
 
 Push a stable tag `vX.Y.Z` after reviewing the release commit. The Release workflow tests the code, builds `Ekiben-vX.Y.Z.dmg`, and publishes it with generated notes, a SHA-256 digest and a matching `.sha256` asset. It marks that release Latest, which is what Ekiben's daily version check reads. No Sparkle feed or automatic installer is involved.
 
-The release runner is the same `xcode-27` Apple silicon runner as lair, with Xcode 27 / Apple Swift 6.4 or newer and GitHub CLI. Swift 6.4's resource accessor locates the bundled templates after installation; packaging rejects older toolchains. The shipped binary targets macOS 15 or newer. `ci.yml` remains the independent push/PR test workflow. Checkout fetches full history so `CFBundleVersion` remains the commit count; `EKIBEN_VERSION` supplies the three-part marketing version, without the tag's `v`.
+The release runner is GitHub's hosted `xcode-27` Apple silicon image, the same as lair's, with Xcode 27 / Apple Swift 6.4 or newer and GitHub CLI. Swift 6.4's resource accessor locates the bundled templates after installation; packaging rejects older toolchains. The shipped binary targets macOS 15 or newer. `ci.yml` remains the independent push/PR test workflow. Checkout fetches full history so `CFBundleVersion` remains the commit count; `EKIBEN_VERSION` supplies the three-part marketing version, without the tag's `v`.
 
 ## One-time Apple and GitHub setup
-
-Make the `xcode-27` runner available to this repository (register it for Ekiben or grant Ekiben access through its organization runner group). A runner registered only to lair is not automatically available here.
 
 Use the same certificate and team notary key as lair, or create equivalents for the same Apple Developer team. Secrets are repository-scoped unless an organization secret explicitly grants Ekiben access.
 
