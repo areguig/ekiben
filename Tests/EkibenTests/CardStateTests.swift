@@ -26,6 +26,10 @@ import Testing
         let model = AppModel(paths: paths, serve: false)
         for _ in 0..<200 where model.widgets.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(model.widgets.map(\.id) == ["a", "b"])
+        // The test feeds states by hand: stop the engine and let a publish already on its way land first,
+        // or it can arrive after `apply` below and change card B.
+        await model.engine.suspend()
+        try await Task.sleep(for: .milliseconds(200))
 
         var state = model.state
         var out = Output(); out.value = "1"
@@ -56,7 +60,6 @@ import Testing
         watch(cardA) { aChanged.on = true }
         model.apply(state)
         #expect(!aChanged.on && !pageChanged.on)
-        await model.engine.suspend()
     }
 
     @Test func aRemovedWidgetsCardIsDropped() async throws {
@@ -67,13 +70,14 @@ import Testing
         try WidgetStore(folder: paths.widgets).save(a)
         let model = AppModel(paths: paths, serve: false)
         for _ in 0..<200 where model.widgets.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        await model.engine.suspend()
+        try await Task.sleep(for: .milliseconds(200))
         let card = model.card(a)
         var state = model.state
         state.widgets = []
         model.apply(state)
         #expect(model.widgets.isEmpty)
         #expect(model.card(a) !== card)
-        await model.engine.suspend()
     }
 
     @Test func aCardWakesOnItsOwnOnlyWhenItsLookChangesWithTime() {
