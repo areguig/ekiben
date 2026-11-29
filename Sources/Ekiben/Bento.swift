@@ -1,17 +1,40 @@
+import AppKit
 import EkibenCore
 import SwiftUI
 
-/// How much room a card takes: a single value or state packs two to a row; anything rich, and any card that needs
-/// you, takes the row.
+/// How much room a card takes: its size when the owner set one, else half unless what it shows needs the row
+/// (`AutoSize`). A card that needs you (approval, a failure, an error) takes the row to show it, whatever its size,
+/// and goes back once it recovers; a warning keeps its size and says itself on the card.
 enum CardWidth: Equatable {
     case half, full
 
-    nonisolated static func of(_ widget: Widget, _ sample: Sample?) -> CardWidth {
-        if CardAlert(sample) != nil || !(widget.actions ?? []).isEmpty { return .full }
-        guard case let .output(out)? = sample else { return .half }
-        let rich = out.progress != nil || out.subtitle != nil || out.status == .busy
-            || !(out.gauges ?? []).isEmpty || !(out.rows ?? []).isEmpty || !(out.tiles ?? []).isEmpty
-        return rich ? .full : .half
+    /// `halfWidth` is the width of a half cell in the grid the card goes in, from the grid, never from the drawn card.
+    nonisolated static func of(_ widget: Widget, _ sample: Sample?, halfWidth: CGFloat? = nil,
+                               measure: ((String) -> Double)? = RowText.width) -> CardWidth {
+        if needsYou(sample) { return .full }
+        switch widget.size ?? .auto {
+        case .small: return .half
+        case .wide: return .full
+        case .auto:
+            guard case let .output(out)? = sample else { return .half }
+            return AutoSize.fitsHalf(out, halfWidth: halfWidth.map(Double.init), measure: measure) ? .half : .full
+        }
+    }
+
+    nonisolated static func needsYou(_ sample: Sample?) -> Bool {
+        switch sample {
+        case .needsApproval?, .failed?, .schemaError?: true
+        case let .output(out)?: out.status == .error
+        default: false
+        }
+    }
+}
+
+/// The width of text in a card's rows (caption), as the Automatic rule measures it.
+enum RowText {
+    nonisolated static func width(_ text: String) -> Double {
+        let font = NSFont.preferredFont(forTextStyle: .caption1)
+        return Double((text as NSString).size(withAttributes: [.font: font]).width.rounded(.up))
     }
 }
 
@@ -30,6 +53,17 @@ enum Bento {
     /// `spacing` is the gap the grid is laid out with, so every column really gets `minimum`.
     nonisolated static func columns(width: CGFloat, spacing: CGFloat = spacing, minimum: CGFloat = 220) -> Int {
         max(1, min(3, Int((width + spacing) / (minimum + spacing))))
+    }
+
+    /// One column's width in a grid `width` wide: what a half cell gets, and what BentoRow gives each span.
+    nonisolated static func column(width: CGFloat, columns: Int, spacing: CGFloat = spacing) -> CGFloat {
+        let columns = max(columns, 1)
+        return max(0, (width - CGFloat(columns - 1) * spacing) / CGFloat(columns))
+    }
+
+    /// The half cell's width for the Automatic rule; nil with one column, where there are no half cells.
+    nonisolated static func halfWidth(width: CGFloat, columns: Int, spacing: CGFloat = spacing) -> CGFloat? {
+        columns > 1 ? column(width: width, columns: columns, spacing: spacing) : nil
     }
 
     /// Rows of one group. A full card spans two columns (all of them with fewer than three).
@@ -135,8 +169,7 @@ struct BentoRow: Layout {
     }
 
     func widths(_ total: CGFloat) -> [CGFloat] {
-        let columns = max(columns, 1)
-        let column = max(0, (total - CGFloat(columns - 1) * spacing) / CGFloat(columns))
+        let column = Bento.column(width: total, columns: columns, spacing: spacing)
         return spans.map { CGFloat($0) * column + CGFloat($0 - 1) * spacing }
     }
 }

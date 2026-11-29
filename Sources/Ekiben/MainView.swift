@@ -116,7 +116,9 @@ struct WidgetsPage: View {
     private var columns: Int { Bento.columns(width: gridWidth, spacing: spacing) }
 
     private func rows(_ section: WidgetSection) -> [[Bento.Cell]] {
-        Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.state.sample($0.id))) }, columns: columns)
+        // Measured against the grid's own half cell, never a drawn card, so a card's size can't feed back into the grid.
+        let half = Bento.halfWidth(width: gridWidth, columns: columns, spacing: spacing)
+        return Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.state.sample($0.id), halfWidth: half)) }, columns: columns)
     }
 
     /// The rows on screen, group after group, for the arrow keys.

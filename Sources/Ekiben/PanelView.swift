@@ -184,7 +184,9 @@ struct PanelView: View {
     }
 
     private func rows(_ section: WidgetSection) -> [[Bento.Cell]] {
-        Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.state.sample($0.id))) }, columns: 2)
+        // The panel's width is fixed: its cards area is the panel less its padding.
+        let half = Bento.halfWidth(width: Metrics.panelWidth - 28, columns: 2, spacing: compact ? 6 : Bento.spacing)
+        return Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.state.sample($0.id), halfWidth: half)) }, columns: 2)
     }
 
     private func cards(_ proxy: ScrollViewProxy) -> some View {

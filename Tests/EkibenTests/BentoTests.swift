@@ -14,21 +14,76 @@ struct BentoTests {
         return .output(out)
     }
 
-    @Test func singleValuesAreHalfAndRichOrTroubledCardsAreFull() {
-        #expect(CardWidth.of(widget, output { _ in }) == .half)
-        #expect(CardWidth.of(widget, output { $0.spark = [1, 2, 3] }) == .half)
-        #expect(CardWidth.of(widget, output { $0.state = "Ready"; $0.status = .ok }) == .half)
-        #expect(CardWidth.of(widget, .waiting) == .half)
-        #expect(CardWidth.of(widget, output { $0.progress = 0.5 }) == .full)
-        #expect(CardWidth.of(widget, output { $0.gauges = [Gauge(label: "CPU", value: 0.2)] }) == .full)
-        #expect(CardWidth.of(widget, output { $0.rows = [Row(label: "a", value: "b")] }) == .full)
-        #expect(CardWidth.of(widget, output { $0.status = .busy }) == .full)
-        #expect(CardWidth.of(widget, output { $0.status = .warn }) == .full)
-        #expect(CardWidth.of(widget, .failed("x")) == .full)
-        #expect(CardWidth.of(widget, .needsApproval(command: ["x"], changed: false)) == .full)
+    /// The half cells the app measures against: the panel's, and the window's at three columns.
+    private let panelHalf = Bento.halfWidth(width: Metrics.panelWidth - 28, columns: 2)!
+    private let windowHalf = Bento.halfWidth(width: 776, columns: 3, spacing: 14)!
+
+    private func width(_ widget: Widget, _ sample: Sample?, half: CGFloat? = nil) -> CardWidth {
+        CardWidth.of(widget, sample, halfWidth: half ?? panelHalf)
+    }
+
+    @Test func singleValuesAreHalfAndRichCardsAreFull() {
+        #expect(width(widget, output { _ in }) == .half)
+        #expect(width(widget, output { $0.spark = [1, 2, 3] }) == .half)
+        #expect(width(widget, output { $0.state = "Ready"; $0.status = .ok }) == .half)
+        #expect(width(widget, output { $0.status = .busy }) == .half)
+        #expect(width(widget, .waiting) == .half)
+        #expect(width(widget, output { $0.progress = 0.5 }) == .full)
+        #expect(width(widget, output { $0.subtitle = "On main" }) == .full)
+        #expect(width(widget, output { $0.tiles = [Row(label: "RAM", value: "4 GB")] }) == .full)
+        #expect(width(widget, output { $0.gauges = [Gauge(label: "CPU", value: 0.2)] }) == .half)
+        #expect(width(widget, output { $0.rows = [Row(label: "Open", value: "3")] }) == .half)
+    }
+
+    /// Approval, failure and error widen any card, Small too, until it recovers; a warning keeps its size.
+    @Test func onlyACardThatNeedsYouWidens() {
+        var small = widget
+        small.size = .small
+        for w in [widget, small] {
+            #expect(width(w, .failed("x")) == .full)
+            #expect(width(w, .schemaError(["x"])) == .full)
+            #expect(width(w, .needsApproval(command: ["x"], changed: false)) == .full)
+            #expect(width(w, output { $0.status = .error }) == .full)
+            #expect(width(w, output { $0.status = .warn }) == .half)
+            #expect(width(w, output { $0.status = .ok }) == .half)
+        }
+    }
+
+    @Test func smallAndWideOverrideTheRule() {
+        var small = widget, wide = widget
+        small.size = .small
+        wide.size = .wide
+        #expect(width(small, .output(Fixture.myMRs)) == .half)
+        #expect(width(small, .output(Fixture.aiUsage)) == .half)
+        #expect(width(wide, output { _ in }) == .full)
+        #expect(width(wide, .waiting) == .full)
+    }
+
+    @Test func buttonsAloneDontTakeTheRow() {
         var withActions = widget
-        withActions.actions = [Action(id: "a", label: "Go", command: ["x"])]
-        #expect(CardWidth.of(withActions, output { _ in }) == .full)
+        withActions.actions = [Action(id: "a", label: "Restart", command: ["x"]), Action(id: "b", label: "Stop", command: ["x"]),
+                               Action(id: "c", label: "Open Log", command: ["x"])]
+        #expect(width(withActions, output { _ in }) == .half)
+    }
+
+    /// Outputs shaped like the owner's real widgets, measured in the real row font.
+    @Test func realWidgetsGetTheSizeTheyNeed() {
+        for half in [panelHalf, windowHalf] {
+            #expect(width(widget, .output(Fixture.myMRs), half: half) == .full)
+            #expect(width(widget, .output(Fixture.aiUsage), half: half) == .full)
+            #expect(width(widget, .output(Fixture.kuma), half: half) == .half)
+            #expect(width(widget, .output(Fixture.ci), half: half) == .half)
+            #expect(width(widget, .output(Fixture.ciFailing), half: half) == .full)
+        }
+        // Otto's rows need about 176 pt: they fit the window's half cell, not the panel's, where they'd be cut off.
+        #expect(width(widget, .output(Fixture.otto), half: windowHalf) == .half)
+        #expect(width(widget, .output(Fixture.otto), half: panelHalf) == .full)
+    }
+
+    @Test func halfCellsComeFromTheGridNotTheCard() {
+        #expect(panelHalf == 167)
+        #expect(Bento.halfWidth(width: 776, columns: 1, spacing: 14) == nil)
+        #expect(Bento.column(width: 328, columns: 3, spacing: 14) == 100)
     }
 
     @Test func halvesPairInOrderAndALoneHalfWidensInsteadOfMoving() {
@@ -104,6 +159,52 @@ struct BentoTests {
         #expect(Bento.move(from: "e", .down, in: rows) == nil)
         #expect(Bento.move(from: "e", .up, in: rows) == "c")
     }
+}
+
+/// Outputs shaped like the owner's widgets (their own content changed where it was private).
+enum Fixture {
+    static let myMRs: Output = {
+        var out = Output()
+        out.status = .warn; out.value = "15"; out.unit = "open"
+        out.rows = (1...15).map { Row(label: "Fix the login redirect \($0)", value: "Ready to merge · web!\($0)", status: .ok) }
+        return out
+    }()
+    static let aiUsage: Output = {
+        var out = Output()
+        out.status = .warn; out.state = "Peak 90%"
+        out.gauges = [Gauge(label: "Claude", value: 0.73, status: .ok), Gauge(label: "Codex", value: 0.19, status: .ok),
+                      Gauge(label: "Copilot", value: 0.897, status: .warn)]
+        out.rows = [Row(label: "Claude session", value: "73% · resets in 2h 54m", status: .ok),
+                    Row(label: "Claude weekly", value: "50% · resets in 4d 14h", status: .ok),
+                    Row(label: "Codex session", value: "19% · resets in 2h 04m", status: .ok),
+                    Row(label: "Codex weekly", value: "14% · resets in 6d 4h", status: .ok),
+                    Row(label: "Copilot monthly", value: "90% · resets in 1d 13h", status: .warn)]
+        return out
+    }()
+    static let otto: Output = {
+        var out = Output()
+        out.status = .warn; out.state = "Paused"
+        out.rows = [Row(label: "GitLab to-dos", value: "Skipped · 4 d ago", status: .ok),
+                    Row(label: "Teams replies", value: "Finished · 3 d ago", status: .ok)]
+        return out
+    }()
+    static let kuma: Output = {
+        var out = Output()
+        out.status = .ok; out.state = "All up"; out.value = "21/21"; out.unit = "up"; out.rows = []
+        return out
+    }()
+    static let ci: Output = {
+        var out = Output()
+        out.status = .ok; out.state = "Passing"
+        out.rows = [Row(label: "Last run", value: "Fix the build"), Row(label: "Open issues", value: "0"),
+                    Row(label: "Open pull requests", value: "0")]
+        return out
+    }()
+    static let ciFailing: Output = {
+        var out = ci
+        out.status = .error; out.state = "Failing"
+        return out
+    }()
 }
 
 struct HalfSlotTests {
