@@ -43,7 +43,8 @@ public struct Sampler: Sendable {
         var result: Runner.Result?
         var captured: Data?
         var environment: [String: String] = [:]
-        let sample: Sample
+        var shortened: [String] = []
+        var sample: Sample
         switch widget.source {
         case let .command(argv, timeout):
             executable = argv.first.flatMap { Runner.resolve($0, path: path) }
@@ -73,17 +74,19 @@ public struct Sampler: Sendable {
             else if run.status != 0 {
                 sample = .failed("exit \(run.status)" + (safeError.isEmpty ? "" : ": \(safeError.prefix(200))"))
             } else {
-                if case let .schemaError(problems) = Self.parsed(Output.parse(run.stdout)) {
+                (sample, shortened) = Self.parsed(Output.check(run.stdout))
+                // An unknown key is echoed back by name; keep credential values out of it all the same.
+                if case let .schemaError(problems) = sample {
                     sample = .schemaError(problems.map { DiagnosticText.scrub($0, secrets: Array(environment.values)) })
-                } else { sample = Self.parsed(Output.parse(run.stdout)) }
+                }
             }
         case let .http(url, map):
             if let url = URL(string: url), let data = await fetch.data(url) {
                 captured = data
                 if let map {
-                    if let document = try? JSONSerialization.jsonObject(with: data) { sample = Self.parsed(Self.mapped(map, document)) }
+                    if let document = try? JSONSerialization.jsonObject(with: data) { (sample, shortened) = Self.parsed(Self.mapped(map, document)) }
                     else { sample = .schemaError(["$: the URL didn't return JSON"]) }
-                } else { sample = Self.parsed(Output.parse(data)) }
+                } else { (sample, shortened) = Self.parsed(Output.check(data)) }
             } else { sample = .failed("no answer from \(url)") }
         case .push:
             sample = states.load(widget.id).map(Sample.output) ?? .waiting
@@ -91,11 +94,11 @@ public struct Sampler: Sendable {
         case let .openai(url): sample = .output(await ModelServer(url: url, fetch: fetch).output())
         }
         return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: started, sample: sample,
-            approval: approval, executable: executable, result: result, output: captured, secrets: Array(environment.values)))
+            approval: approval, executable: executable, result: result, output: captured, shortened: shortened, secrets: Array(environment.values)))
     }
 
     /// Builds schema-v1 output from `field → expression` over any JSON document.
-    static func mapped(_ map: [String: String], _ document: Any) -> Result<Output, SchemaErrors> {
+    static func mapped(_ map: [String: String], _ document: Any) -> Result<CheckedOutput, SchemaErrors> {
         var object: [String: Any] = ["v": 1]
         var missing: [String] = []
         for (field, expression) in map {
@@ -103,15 +106,16 @@ public struct Sampler: Sendable {
                 missing.append("map.\(field): nothing at \(expression)")
             }
         }
-        let result = Output.from(object)
+        let result = Output.check(object)
         if case let .failure(errors) = result { return .failure(SchemaErrors(missing + errors.problems)) }
         return missing.isEmpty ? result : .failure(SchemaErrors(missing))
     }
 
-    static func parsed(_ result: Result<Output, SchemaErrors>) -> Sample {
+    /// Problems name paths and limits, never the printed values, so they are safe to show agents.
+    static func parsed(_ result: Result<CheckedOutput, SchemaErrors>) -> (Sample, shortened: [String]) {
         switch result {
-        case let .success(output): .output(output)
-        case let .failure(errors): .schemaError(errors.problems)
+        case let .success(checked): (.output(checked.output), checked.shortened)
+        case let .failure(errors): (.schemaError(errors.problems), [])
         }
     }
 }

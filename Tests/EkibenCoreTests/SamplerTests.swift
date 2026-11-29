@@ -74,7 +74,7 @@ import Testing
 
     @Test func mapsAnyJSON() throws {
         let document: [String: Any] = ["queue": ["length": 12, "name": "builds"], "health": "warn"]
-        let out = try Sampler.mapped(["value": "$.queue.length", "state": "{$.queue.name} queue", "status": "$.health"], document).get()
+        let out = try Sampler.mapped(["value": "$.queue.length", "state": "{$.queue.name} queue", "status": "$.health"], document).get().output
         #expect(out.value == "12")
         #expect(out.state == "builds queue")
         #expect(out.status == .warn)

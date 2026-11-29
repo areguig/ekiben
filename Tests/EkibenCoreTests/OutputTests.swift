@@ -56,4 +56,49 @@ import Testing
         out.unit = "% used"
         #expect(out.pinText == "61% used")
     }
+
+    @Test func fitsOverLongTextAndListsAndSaysWhat() throws {
+        let rows = (0..<15).map { #"{"label":"\#(String(repeating: "m", count: 50)) \#($0)","value":"x"}"# }.joined(separator: ",")
+        let json = #"{"v":1,"title":"\#(String(repeating: "t", count: 70))","rows":[\#(rows)],"spark":[\#((0..<130).map(String.init).joined(separator: ","))]}"#
+        let checked = try Output.check(Data(json.utf8)).get()
+        #expect(checked.output.title?.count == 60 && checked.output.title?.hasSuffix("…") == true)
+        #expect(checked.output.rows?.count == 12)
+        #expect(checked.output.rows?.allSatisfy { $0.label.count == 40 } == true)
+        #expect(checked.output.spark?.first == 10 && checked.output.spark?.count == 120, "spark keeps the newest")
+        #expect(checked.shortened == ["Shortened the title to 60 characters", "Kept the last 120 of 130 spark values",
+                                      "Kept the first 12 of 15 rows", "Shortened 12 row labels to 40 characters"])
+    }
+
+    @Test func structureIsStillAnError() {
+        for bad in [#"{"v":1,"title":5}"#, #"{"title":"x"}"#, #"{"v":1,"status":"green"}"#, #"{"v":1,"rows":"x"}"#, "nope"] {
+            guard case .failure = parse(bad) else { Issue.record("\(bad) should fail"); continue }
+        }
+    }
+
+    /// The table is the reader's truth: every limit is applied exactly at its number, and the guide prints each one.
+    @Test func everyLimitIsAppliedAndDocumented() throws {
+        for limit in Limits.text {
+            let long = String(repeating: "a", count: limit.max + 5)
+            var object: [String: Any] = ["v": 1]
+            let parts = limit.field.components(separatedBy: "[].")
+            if parts.count == 2 {
+                var item: [String: Any] = parts[0] == "gauges" ? ["label": "g", "value": 0.5] : ["label": "l", "value": "v"]
+                item[parts[1]] = long
+                object[parts[0]] = [item]
+            } else { object[limit.field] = long }
+            let checked = try Output.check(object).get()
+            let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(checked.output)) as! [String: Any]
+            let text = parts.count == 2 ? ((encoded[parts[0]] as! [[String: Any]])[0][parts[1]] as! String) : encoded[limit.field] as! String
+            #expect(text.count == limit.max, "\(limit.field)")
+            #expect(checked.shortened.count == 1, "\(limit.field)")
+            #expect(Guide.reference.contains("\(limit.field) \(limit.max)"), "\(limit.field) missing from the guide")
+        }
+        for limit in Limits.lists where limit.field != "spark" {
+            let item: [String: Any] = limit.field == "gauges" ? ["label": "g", "value": 0.5] : ["label": "l", "value": "v"]
+            let checked = try Output.check(["v": 1, limit.field: Array(repeating: item, count: limit.max + 1)]).get()
+            #expect(checked.shortened == ["Kept the first \(limit.max) of \(limit.max + 1) \(limit.field)"])
+            #expect(Guide.reference.contains("\(limit.field) \(limit.max)"))
+        }
+        #expect(Guide.reference.contains("spark keeps its last \(Limits.list("spark"))"))
+    }
 }

@@ -78,9 +78,11 @@ public enum Guide {
         HTTP/openai sources allow this Mac (.local, localhost, 127.0.0.1) and tailnet (*.ts.net, 100.64/10) only.
         Public-provider requests belong in approved scripts/templates, never a relaxed HTTP source.
         Output, schema v1: {"v":1,"status":"ok","value":42,"unit":"items"}.
-        Only v is required. status: ok/busy/warn/error/muted; state ≤60 chars; value number or ≤24-char string;
-        unit ≤16; title ≤60; subtitle ≤120; progress 0…1; progressLabel ≤60; pin ≤24; icon SF Symbol.
-        Optional spark: ≤120 numbers; rows: ≤12 {label,value,status?}; tiles/gauges: ≤4 (gauge value 0…1).
+        Only v is required. status: ok/busy/warn/error/muted; value is a number or a string; progress and gauge
+        values are 0…1; icon is an SF Symbol name; rows/tiles items are {label,value,status?}.
+        \(Limits.summary)
+        What was shortened is listed by validate_output and get_widget; shorten it in the script.
+        Wrong types, a missing v, an unknown status or field, or anything that isn't one JSON object is an error.
         Freshness is last successful sample time. A failed run retains old data labelled with its real age.
         Push cards have no automatic stale deadline unless staleAfter is set. Paused cards still refresh manually.
         run_action only when the user asks; its first execution also needs the user's approval.

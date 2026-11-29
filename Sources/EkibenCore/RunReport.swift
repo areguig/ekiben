@@ -25,9 +25,11 @@ public struct RunReport: Sendable, Equatable, Identifiable {
     public let stdout: String
     public let stderr: String
     public let truncated: Bool
+    /// What was fitted to the schema's limits: "Shortened 3 row labels to 40 characters".
+    public let shortened: [String]
 
     init(widget: Widget, startedAt: Date, sample: Sample, approval: Approval,
-         executable: String? = nil, result: Runner.Result? = nil, output: Data? = nil, secrets: [String] = []) {
+         executable: String? = nil, result: Runner.Result? = nil, output: Data? = nil, shortened: [String] = [], secrets: [String] = []) {
         id = UUID(); widgetID = widget.id; sourceType = widget.source.type
         self.startedAt = startedAt; finishedAt = Date(); self.approval = approval
         if case let .command(argv, _) = widget.source { command = DiagnosticText.command(argv) } else { command = nil }
@@ -37,6 +39,7 @@ public struct RunReport: Sendable, Equatable, Identifiable {
         default: endpoint = nil
         }
         exitCode = result?.status
+        self.shortened = shortened
         let rawOut = String(decoding: result?.stdout ?? output ?? Data(), as: UTF8.self)
         let rawErr = result?.stderr ?? ""
         stdout = String(DiagnosticText.scrub(rawOut, secrets: secrets).prefix(8192))
@@ -64,6 +67,7 @@ public struct RunReport: Sendable, Equatable, Identifiable {
         if let endpoint { lines.append("Endpoint: \(endpoint)") }
         if let exitCode { lines.append("Exit: \(exitCode)") }
         if let message { lines.append("Reason: \(message)") }
+        lines += shortened.map { "Warning: \($0)" }
         if truncated { lines.append("Captured output was truncated") }
         if includeOutput {
             if !stdout.isEmpty { lines.append("stdout:\n" + stdout) }

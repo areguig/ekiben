@@ -105,7 +105,7 @@ Output, schema v1. Every field is optional except `v`:
 }
 ```
 
-`status` is one of `ok`, `warn`, `error`, `busy`, `muted`. The `guide` MCP tool has the full reference.
+`status` is one of `ok`, `warn`, `error`, `busy`, `muted`. Text that's too long is shortened with "…" and lists that are too long keep their first items (spark keeps its newest), so a long title never blanks a card; Details and `validate_output` say what was shortened. Wrong types, a missing `v` or an unknown status or field are still errors. The `guide` MCP tool (`{"topic":"reference"}`) lists every limit.
 
 ### Templates
 

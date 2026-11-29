@@ -160,17 +160,18 @@ public struct Tools: Sendable {
             return ("Removed \(id)", false)
         case "validate_output":
             switch Self.output(arguments["output"]) {
-            case .success: return ("Valid schema-v1 output.", false)
+            case let .success(checked):
+                return ("Valid schema-v1 output." + Self.shortened(checked.shortened), false)
             case let .failure(errors): return (errors.description, true)
             }
         case "set_state":
             guard let widget = widgets.get(id) else { return ("No widget \(id)", true) }
             guard widget.source == .push else { return ("\(id) is not a push widget (its source is \(widget.source.type))", true) }
             switch Self.output(arguments["output"]) {
-            case let .success(out):
-                states.save(id, out)
+            case let .success(checked):
+                states.save(id, checked.output)
                 await control.reload()
-                return ("\(id) updated", false)
+                return ("\(id) updated." + Self.shortened(checked.shortened), false)
             case let .failure(errors):
                 return (errors.description, true)
             }
@@ -298,14 +299,19 @@ public struct Tools: Sendable {
         return Self.untrusted + "\nCard: " + (await shown(widget.id))
     }
 
-    static func output(_ value: Value?) -> Result<Output, SchemaErrors> {
+    /// Shortening is not an error: the card shows. Said so the agent can trim it at the source.
+    static func shortened(_ notes: [String]) -> String {
+        notes.isEmpty ? "" : " It shows, with warnings: " + notes.joined(separator: "; ") + ". Shorten these in the source to show them in full."
+    }
+
+    static func output(_ value: Value?) -> Result<CheckedOutput, SchemaErrors> {
         switch value {
-        case let .string(text)?: return Output.parse(Data(text.utf8))
+        case let .string(text)?: return Output.check(Data(text.utf8))
         case let value?:
             guard let data = try? JSONEncoder().encode(value), let any = try? JSONSerialization.jsonObject(with: data) else {
                 return .failure(SchemaErrors(["$: not JSON"]))
             }
-            return Output.from(any)
+            return Output.check(any)
         case nil: return .failure(SchemaErrors(["output: missing"]))
         }
     }

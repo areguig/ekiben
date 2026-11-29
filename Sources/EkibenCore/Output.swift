@@ -71,79 +71,96 @@ public struct Output: Codable, Sendable, Equatable {
     }
 }
 
+/// Every length and count schema v1 allows, in one place: the reader applies these and the guide prints them.
+public enum Limits {
+    public struct Limit: Sendable, Equatable {
+        /// The field's path in the output, `[]` standing for any item of a list: "rows[].label".
+        public let field: String
+        public let max: Int
+    }
+    /// Longer text is shortened to `max` characters, ending in "…".
+    public static let text: [Limit] = [
+        .init(field: "state", max: 60), .init(field: "title", max: 60), .init(field: "subtitle", max: 120),
+        .init(field: "value", max: 24), .init(field: "unit", max: 16), .init(field: "icon", max: 60),
+        .init(field: "pin", max: 24), .init(field: "progressLabel", max: 60),
+        .init(field: "rows[].label", max: 40), .init(field: "rows[].value", max: 60),
+        .init(field: "tiles[].label", max: 40), .init(field: "tiles[].value", max: 60),
+        .init(field: "gauges[].label", max: 20),
+    ]
+    /// Longer lists keep their first `max` items; spark keeps its last (newest) ones.
+    public static let lists: [Limit] = [
+        .init(field: "spark", max: 120), .init(field: "rows", max: 12), .init(field: "tiles", max: 4), .init(field: "gauges", max: 4),
+    ]
+
+    public static func text(_ field: String) -> Int { text.first { $0.field == field }!.max }
+    public static func list(_ field: String) -> Int { lists.first { $0.field == field }!.max }
+
+    /// One line for the guide: "state 60, title 60, …".
+    public static var summary: String {
+        "Text is shortened with … beyond: " + text.map { "\($0.field) \($0.max)" }.joined(separator: ", ")
+            + ". Lists keep their first items: " + lists.filter { $0.field != "spark" }.map { "\($0.field) \($0.max)" }.joined(separator: ", ")
+            + "; spark keeps its last \(list("spark")) numbers."
+    }
+}
+
+/// Output that was read, and what was shortened to fit, said once per field: "Shortened 3 row labels to 40 characters".
+public struct CheckedOutput: Sendable, Equatable {
+    public var output: Output
+    public var shortened: [String]
+}
+
 public extension Output {
     /// Reads and checks schema v1 output. Every problem is listed with its JSON path, so an agent can fix them all at once.
-    static func parse(_ data: Data) -> Result<Output, SchemaErrors> {
+    static func parse(_ data: Data) -> Result<Output, SchemaErrors> { check(data).map(\.output) }
+    static func from(_ any: Any) -> Result<Output, SchemaErrors> { check(any).map(\.output) }
+
+    /// Like `parse`, keeping what was shortened. Too-long text and lists are fitted, not refused: a long merge-request
+    /// title must not blank a card. Structure (not JSON, wrong types, missing v, unknown status) is still an error.
+    static func check(_ data: Data) -> Result<CheckedOutput, SchemaErrors> {
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return .failure(SchemaErrors(["$: the output is empty; print one JSON object"])) }
         guard let any = try? JSONSerialization.jsonObject(with: Data(text.utf8)) else {
-            let start = String(text.prefix(60)).replacingOccurrences(of: "\n", with: " ")
-            return .failure(SchemaErrors(["$: not JSON (starts with \"\(start)\")"]))
+            return .failure(SchemaErrors(["$: not JSON; print exactly one JSON object and nothing else on stdout"]))
         }
-        return from(any)
+        return check(any)
     }
 
-    static func from(_ any: Any) -> Result<Output, SchemaErrors> {
+    static func check(_ any: Any) -> Result<CheckedOutput, SchemaErrors> {
         guard let object = any as? [String: Any] else { return .failure(SchemaErrors(["$: must be a JSON object"])) }
-        var problems: [String] = []
+        var reader = Reader()
         var out = Output()
 
         for key in object.keys.sorted() where !fields.contains(key) {
-            problems.append("$.\(key): unknown field (allowed: \(fields.sorted().joined(separator: ", ")))")
+            reader.problems.append("$.\(key): unknown field (allowed: \(fields.sorted().joined(separator: ", ")))")
         }
         switch object["v"] {
         case let n as NSNumber where !isBool(n) && n.intValue == 1: out.v = 1
-        case nil: problems.append("$.v: missing; set \"v\": 1")
-        default: problems.append("$.v: must be 1")
+        case nil: reader.problems.append("$.v: missing; set \"v\": 1")
+        default: reader.problems.append("$.v: must be 1")
         }
-        out.status = status(object["status"], at: "$.status", &problems)
-        out.state = string(object["state"], at: "$.state", max: 60, &problems)
-        out.title = string(object["title"], at: "$.title", max: 60, &problems)
-        out.subtitle = string(object["subtitle"], at: "$.subtitle", max: 120, &problems)
-        out.unit = string(object["unit"], at: "$.unit", max: 16, &problems)
-        out.icon = string(object["icon"], at: "$.icon", max: 60, &problems)
-        out.pin = string(object["pin"], at: "$.pin", max: 24, &problems)
-        out.progressLabel = string(object["progressLabel"], at: "$.progressLabel", max: 60, &problems)
-
-        switch object["value"] {
-        case nil, is NSNull: break
-        case let n as NSNumber where !isBool(n): out.value = format(n.doubleValue)
-        case let s as String where s.count <= 24: out.value = s
-        case is String: problems.append("$.value: at most 24 characters")
-        default: problems.append("$.value: must be a number or a string")
-        }
+        out.status = reader.status(object["status"], at: "$.status")
+        out.state = reader.string(object["state"], field: "state")
+        out.title = reader.string(object["title"], field: "title")
+        out.subtitle = reader.string(object["subtitle"], field: "subtitle")
+        out.unit = reader.string(object["unit"], field: "unit")
+        out.icon = reader.string(object["icon"], field: "icon")
+        out.pin = reader.string(object["pin"], field: "pin")
+        out.progressLabel = reader.string(object["progressLabel"], field: "progressLabel")
+        out.value = reader.value(object["value"], at: "$.value", field: "value")
         if let raw = object["progress"] {
-            if let p = number(raw), (0...1).contains(p) { out.progress = p } else { problems.append("$.progress: must be a number from 0 to 1") }
+            if let p = number(raw), (0...1).contains(p) { out.progress = p } else { reader.problems.append("$.progress: must be a number from 0 to 1") }
         }
         if let raw = object["spark"] {
-            if let list = raw as? [Any], list.count <= 120, case let values = list.compactMap(number), values.count == list.count {
-                out.spark = values
+            if let list = raw as? [Any], case let values = list.compactMap(number), values.count == list.count {
+                out.spark = Array(values.suffix(reader.fit(list.count, field: "spark")))
             } else {
-                problems.append("$.spark: must be a list of at most 120 numbers")
+                reader.problems.append("$.spark: must be a list of numbers")
             }
         }
-        if let raw = object["rows"] {
-            if let list = raw as? [Any], list.count <= 12 {
-                out.rows = list.enumerated().compactMap { i, item in row(item, at: "$.rows[\(i)]", &problems) }
-            } else {
-                problems.append("$.rows: must be a list of at most 12 {label, value, status?}")
-            }
-        }
-        if let raw = object["tiles"] {
-            if let list = raw as? [Any], list.count <= 4 {
-                out.tiles = list.enumerated().compactMap { i, item in row(item, at: "$.tiles[\(i)]", &problems) }
-            } else {
-                problems.append("$.tiles: must be a list of at most 4 {label, value, status?}")
-            }
-        }
-        if let raw = object["gauges"] {
-            if let list = raw as? [Any], list.count <= 4 {
-                out.gauges = list.enumerated().compactMap { i, item in gauge(item, at: "$.gauges[\(i)]", &problems) }
-            } else {
-                problems.append("$.gauges: must be a list of at most 4 {label, value 0…1, status?}")
-            }
-        }
-        return problems.isEmpty ? .success(out) : .failure(SchemaErrors(problems))
+        out.rows = reader.list(object["rows"], field: "rows", shape: "{label, value, status?}") { reader, item, path in reader.row(item, at: path, list: "rows") }
+        out.tiles = reader.list(object["tiles"], field: "tiles", shape: "{label, value, status?}") { reader, item, path in reader.row(item, at: path, list: "tiles") }
+        out.gauges = reader.list(object["gauges"], field: "gauges", shape: "{label, value 0…1, status?}") { reader, item, path in reader.gauge(item, at: path) }
+        return reader.problems.isEmpty ? .success(CheckedOutput(output: out, shortened: reader.notes)) : .failure(SchemaErrors(reader.problems))
     }
 
     /// 28.364 → "28.4", 50836 → "50836", 3.0 → "3".
@@ -152,56 +169,114 @@ public extension Output {
         return String(format: abs(x) >= 100 ? "%.0f" : "%.1f", x)
     }
 
-    private static func isBool(_ n: NSNumber) -> Bool { CFGetTypeID(n) == CFBooleanGetTypeID() }
+    static func isBool(_ n: NSNumber) -> Bool { CFGetTypeID(n) == CFBooleanGetTypeID() }
 
-    private static func number(_ any: Any) -> Double? {
+    static func number(_ any: Any) -> Double? {
         guard let n = any as? NSNumber, !isBool(n) else { return nil }
         return n.doubleValue
     }
+}
 
-    private static func string(_ any: Any?, at path: String, max: Int, _ problems: inout [String]) -> String? {
-        switch any {
-        case nil, is NSNull: return nil
-        case let s as String where s.count <= max: return s
-        case is String: problems.append("\(path): at most \(max) characters"); return nil
-        default: problems.append("\(path): must be a string"); return nil
+/// Reads one output, collecting problems and what it shortened.
+private struct Reader {
+    var problems: [String] = []
+    /// Field → how many values were shortened; in first-seen order.
+    private var counts: [(field: String, count: Int)] = []
+
+    var notes: [String] {
+        counts.map { field, count in
+            if let limit = Limits.lists.first(where: { $0.field == field }) {
+                return field == "spark" ? "Kept the last \(limit.max) of \(count) spark values" : "Kept the first \(limit.max) of \(count) \(field)"
+            }
+            return "Shortened \(Self.name(field, count)) to \(Limits.text(field)) characters"
         }
     }
 
-    private static func status(_ any: Any?, at path: String, _ problems: inout [String]) -> Status? {
+    /// "rows[].label", 3 → "3 row labels"; "title", 1 → "the title".
+    static func name(_ field: String, _ count: Int) -> String {
+        let parts = field.components(separatedBy: "[].")
+        guard parts.count == 2 else { return "the \(field)" }
+        let item = "\(parts[0].dropLast()) \(parts[1])"
+        return "\(count) \(item)\(count == 1 ? "" : "s")"
+    }
+
+    private mutating func note(_ field: String, count: Int = 1, replacing: Bool = false) {
+        if let i = counts.firstIndex(where: { $0.field == field }) { counts[i].count = replacing ? count : counts[i].count + count }
+        else { counts.append((field, count)) }
+    }
+
+    /// How many items of a list of `count` to keep.
+    mutating func fit(_ count: Int, field: String) -> Int {
+        let max = Limits.list(field)
+        if count > max { note(field, count: count, replacing: true) }
+        return min(count, max)
+    }
+
+    func shorten(_ text: String, field: String) -> String {
+        let max = Limits.text(field)
+        return text.count <= max ? text : String(text.prefix(max - 1)) + "…"
+    }
+
+    mutating func fitted(_ text: String, field: String) -> String {
+        let short = shorten(text, field: field)
+        if short != text { note(field) }
+        return short
+    }
+
+    mutating func string(_ any: Any?, field: String, at path: String? = nil) -> String? {
+        switch any {
+        case nil, is NSNull: return nil
+        case let s as String: return fitted(s, field: field)
+        default: problems.append("\(path ?? "$.\(field)"): must be a string"); return nil
+        }
+    }
+
+    /// A number (formatted) or a string.
+    mutating func value(_ any: Any?, at path: String, field: String) -> String? {
+        switch any {
+        case nil, is NSNull: return nil
+        case let n as NSNumber where !Output.isBool(n): return Output.format(n.doubleValue)
+        case let s as String: return fitted(s, field: field)
+        default: problems.append("\(path): must be a number or a string"); return nil
+        }
+    }
+
+    mutating func status(_ any: Any?, at path: String) -> Status? {
         guard let any, !(any is NSNull) else { return nil }
         if let s = any as? String, let status = Status(rawValue: s) { return status }
         problems.append("\(path): must be one of \(Status.allCases.map(\.rawValue).joined(separator: ", "))")
         return nil
     }
 
-    private static func row(_ any: Any, at path: String, _ problems: inout [String]) -> Row? {
+    mutating func list<T>(_ any: Any?, field: String, shape: String, item: (inout Reader, Any, String) -> T?) -> [T]? {
+        guard let any else { return nil }
+        guard let list = any as? [Any] else { problems.append("$.\(field): must be a list of \(shape)"); return nil }
+        let kept = list.prefix(fit(list.count, field: field))
+        return kept.enumerated().compactMap { i, value in item(&self, value, "$.\(field)[\(i)]") }
+    }
+
+    mutating func row(_ any: Any, at path: String, list: String) -> Row? {
         guard let o = any as? [String: Any] else { problems.append("\(path): must be an object"); return nil }
-        let label = string(o["label"], at: "\(path).label", max: 40, &problems)
-        var value: String?
+        let label = string(o["label"], field: "\(list)[].label", at: "\(path).label")
+        let value: String?
         switch o["value"] {
-        case let n as NSNumber where !isBool(n): value = format(n.doubleValue)
-        case let s as String where s.count <= 60: value = s
-        default: problems.append("\(path).value: must be a number or a string of at most 60 characters")
+        case nil, is NSNull: problems.append("\(path).value: missing; a number or a string"); value = nil
+        default: value = self.value(o["value"], at: "\(path).value", field: "\(list)[].value")
         }
-        let status = status(o["status"], at: "\(path).status", &problems)
-        guard let label, let value else {
-            if label == nil, o["label"] == nil { problems.append("\(path).label: missing") }
-            return nil
-        }
+        let status = status(o["status"], at: "\(path).status")
+        if o["label"] == nil { problems.append("\(path).label: missing") }
+        guard let label, let value else { return nil }
         return Row(label: label, value: value, status: status)
     }
 
-    private static func gauge(_ any: Any, at path: String, _ problems: inout [String]) -> Gauge? {
+    mutating func gauge(_ any: Any, at path: String) -> Gauge? {
         guard let o = any as? [String: Any] else { problems.append("\(path): must be an object"); return nil }
-        let label = string(o["label"], at: "\(path).label", max: 20, &problems)
-        let value = o["value"].flatMap(number)
+        let label = string(o["label"], field: "gauges[].label", at: "\(path).label")
+        let value = o["value"].flatMap(Output.number)
         if value == nil || !(0...1).contains(value!) { problems.append("\(path).value: must be a number from 0 to 1") }
-        let status = status(o["status"], at: "\(path).status", &problems)
-        guard let label, let value, (0...1).contains(value) else {
-            if o["label"] == nil { problems.append("\(path).label: missing") }
-            return nil
-        }
+        let status = status(o["status"], at: "\(path).status")
+        if o["label"] == nil { problems.append("\(path).label: missing") }
+        guard let label, let value, (0...1).contains(value) else { return nil }
         return Gauge(label: label, value: value, status: status)
     }
 }
