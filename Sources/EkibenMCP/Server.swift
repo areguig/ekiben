@@ -2,6 +2,7 @@ import EkibenCore
 import Foundation
 import Hummingbird
 import MCP
+import NIOCore
 
 /// Ekiben on 127.0.0.1 only: MCP at /mcp and pushed state at POST /state/<id>, both with the bearer token,
 /// and GET /health. One MCP server per session, since an MCP server is initialized once per client.
@@ -21,8 +22,32 @@ public actor EkibenServer {
         (self.tools, self.token) = (tools, token)
     }
 
+    /// Serves until cancelled. When the port can't be bound, often because the previous Ekiben is still quitting,
+    /// reports why and tries again, so the server comes up as soon as the port frees. `status` gets nil once listening.
+    public func serve(port: Int, retryEvery delay: Duration = .seconds(2),
+                      status: @escaping @Sendable (String?) async -> Void) async {
+        while !Task.isCancelled {
+            do {
+                try await run(port: port) { await status(nil) }
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                await status(Self.problem(error, port: port))
+                try? await Task.sleep(for: delay)
+            }
+        }
+    }
+
+    /// Why the server isn't listening, in a line for settings. Only "address in use" says the port is taken.
+    static func problem(_ error: any Error, port: Int) -> String {
+        if let error = error as? IOError, error.errnoCode == EADDRINUSE {
+            return "Port \(port) is used by another app; retrying"
+        }
+        return "Can't listen on port \(port): \(error); retrying"
+    }
+
     /// Serves until cancelled.
-    public func run(port: Int) async throws {
+    func run(port: Int, onRunning: @escaping @Sendable () async -> Void = {}) async throws {
         let router = Router()
         for method in [HTTPRequest.Method.post, .get, .delete] {
             router.on("mcp", method: method) { request, _ in try await self.mcp(request) }
@@ -37,7 +62,8 @@ public actor EkibenServer {
             return Response(status: .ok, headers: headers, body: .init(byteBuffer: ByteBuffer(string: Guide.text)))
         }
         router.get("health") { _, _ in "ok" }
-        let app = Application(router: router, configuration: .init(address: .hostname("127.0.0.1", port: port)))
+        let app = Application(router: router, configuration: .init(address: .hostname("127.0.0.1", port: port)),
+                              onServerRunning: { _ in await onRunning() })
         try await app.runService(gracefulShutdownSignals: [])
     }
 

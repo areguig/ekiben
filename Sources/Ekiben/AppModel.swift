@@ -116,8 +116,10 @@ final class AppModel {
         self.server = server
         let port = port
         Task { [weak self] in
-            do { try await server.run(port: port) } catch {
-                self?.serverProblem = "Port \(port) is busy (\(error.localizedDescription))"
+            await server.serve(port: port) { [weak self] problem in
+                await MainActor.run {
+                    if self?.serverProblem != problem { self?.serverProblem = problem }
+                }
             }
         }
         Task { [weak self] in
@@ -132,7 +134,7 @@ final class AppModel {
 
     /// "MCP on · Claude Code connected".
     var mcpStatus: String {
-        if serverProblem != nil { return "MCP off · port \(port) busy" }
+        if serverProblem != nil { return "MCP off · can't listen on port \(port)" }
         if connected.isEmpty { return "MCP on · no agent connected yet" }
         return "MCP on · \(ListFormatter.localizedString(byJoining: connected)) connected"
     }

@@ -11,6 +11,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.9.0"),
         .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.28.0"),
+        .package(url: "https://github.com/apple/swift-nio.git", from: "2.105.0"),
     ],
     targets: [
         .target(name: "EkibenCore", resources: [.copy("Resources/Templates")]),
@@ -18,6 +19,7 @@ let package = Package(
             "EkibenCore",
             .product(name: "MCP", package: "swift-sdk"),
             .product(name: "Hummingbird", package: "hummingbird"),
+            .product(name: "NIOCore", package: "swift-nio"),
         ]),
         .executableTarget(name: "EkibenCLI", dependencies: ["EkibenCore", .product(name: "MCP", package: "swift-sdk")]),
         .executableTarget(name: "Ekiben", dependencies: ["EkibenCore", "EkibenMCP"]),
