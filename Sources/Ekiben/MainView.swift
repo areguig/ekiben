@@ -230,10 +230,10 @@ enum CardGrid {
 }
 
 extension AppModel {
-    /// A card that needs you: the same set the cards' status edges and the summary line mark (`CardAlert`).
+    /// Owner-filtered attention: the same policy the summary, group badges and widget edges use.
     func needsUser(_ widget: Widget) -> Bool { alert(widget) != nil }
 
     func alert(_ widget: Widget) -> CardAlert? {
-        WidgetPresentation(sample: state.sample(widget.id), paused: widget.isPaused).alert
+        WidgetPresentation(sample: state.sample(widget.id), paused: widget.isPaused, alerts: widget.alertLevel).alert
     }
 }

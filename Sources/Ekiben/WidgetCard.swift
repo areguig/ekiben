@@ -77,7 +77,7 @@ struct WidgetCard: View {
     private var output: Output? { sample?.output }
     private var small: Bool { widget.size == .small }
     /// A Small card keeps its two slots even alone on a row or in one column, unless it needs you.
-    private var halfLayout: Bool { half || (small && !CardWidth.needsYou(sample)) }
+    private var halfLayout: Bool { half || (small && !CardWidth.needsYou(sample, widget: widget)) }
 
     /// Buttons go in the card's footer, except on a Small card, in compact mode, or when more than two would crowd a
     /// half cell: then they're in its menus.
@@ -85,7 +85,8 @@ struct WidgetCard: View {
     private var menuActions: [Action] { buttonsInMenu ? actions : [] }
 
     /// When the card needs you, its status overrides its own colour (icon, marks, edge) and is said in words.
-    private var alert: CardAlert? { WidgetPresentation(sample: sample, paused: widget.isPaused).alert }
+    private var alert: CardAlert? { WidgetPresentation(sample: sample, paused: widget.isPaused, alerts: widget.alertLevel).alert }
+    private var reportedAlert: CardAlert? { widget.isPaused ? nil : CardAlert(sample) }
     private var tint: Color { alert?.status.color ?? widget.tint }
 
     /// Approval and errors show even in compact mode: they need the user.
@@ -112,12 +113,12 @@ struct WidgetCard: View {
                 .frame(width: 18)
                 .accessibilityHidden(true)
             Text(output?.title ?? widget.title).font(.headline).lineLimit(1)
-            if !widget.isPaused, alert == nil, output?.state == nil, let status = output?.status, status != .ok {
+            if !widget.isPaused, reportedAlert == nil, output?.state == nil, let status = output?.status, status != .ok {
                 StatusDot(status: status, dimmed: tick.stale)
             }
             Spacer(minLength: 4)
             // A half cell says it in its slots instead, where the state goes.
-            if let alert, !halfLayout || compact {
+            if let alert = reportedAlert, !halfLayout || compact {
                 // Said in words, with the dot: never colour alone.
                 HStack(spacing: 5) {
                     StatusDot(status: alert.status)
@@ -204,7 +205,7 @@ struct WidgetCard: View {
             Text(widget.isPaused ? "Paused" : "Loading…").font(.callout).foregroundStyle(.secondary)
         case let .output(out):
             // Stale data stays readable but steps back, so it's never taken for live.
-            OutputView(output: out, tint: tint, dimmed: tick.stale, stateInHeader: alert != nil)
+            OutputView(output: out, tint: tint, dimmed: tick.stale, stateInHeader: reportedAlert != nil)
                 .equatable()
         case let .needsApproval(command, changed, what):
             if interactive {
@@ -277,22 +278,7 @@ struct WidgetCard: View {
 }
 
 /// A card that needs you: the status that takes over its colour, and the word that says why.
-struct CardAlert: Equatable {
-    let status: Status
-    let word: String
-
-    nonisolated init?(_ sample: Sample?) {
-        switch sample {
-        case .needsApproval?: (status, word) = (.warn, "Needs approval")
-        case .failed?: (status, word) = (.error, "Failed")
-        case .schemaError?: (status, word) = (.error, "Can't be read")
-        // The source's own words when it gave some ("Almost full"); they then leave the state line, so one dot says it.
-        case let .output(out)? where out.status == .error: (status, word) = (.error, out.state ?? Status.error.name)
-        case let .output(out)? where out.status == .warn: (status, word) = (.warn, out.state ?? Status.warn.name)
-        default: return nil
-        }
-    }
-}
+typealias CardAlert = WidgetAttention
 
 /// Everything you can do with a card: the same list in its "…" menu and its context menu.
 struct CardMenu: View {

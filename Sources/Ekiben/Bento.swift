@@ -11,7 +11,7 @@ enum CardWidth: Equatable {
     /// `halfWidth` is the width of a half cell in the grid the card goes in, from the grid, never from the drawn card.
     nonisolated static func of(_ widget: Widget, _ sample: Sample?, halfWidth: CGFloat? = nil,
                                measure: ((String) -> Double)? = RowText.width) -> CardWidth {
-        if needsYou(sample) { return .full }
+        if needsYou(sample, widget: widget) { return .full }
         switch widget.size ?? .auto {
         case .small: return .half
         case .wide: return .full
@@ -21,12 +21,12 @@ enum CardWidth: Equatable {
         }
     }
 
-    nonisolated static func needsYou(_ sample: Sample?) -> Bool {
-        switch sample {
-        case .needsApproval?, .failed?, .schemaError?: true
-        case let .output(out)?: out.status == .error
-        default: false
-        }
+    nonisolated static func needsYou(_ sample: Sample?, widget: Widget? = nil) -> Bool {
+        // Intrinsic problem content must remain readable even while paused.
+        if let raw = WidgetAttention(sample, alerts: widget?.alertLevel ?? .all), raw.origin != .source { return true }
+        let presentation = WidgetPresentation(sample: sample, paused: widget?.isPaused ?? false, alerts: widget?.alertLevel ?? .all)
+        // Source warnings keep their chosen size; an actionable source error needs the row.
+        return presentation.alert?.status == .error
     }
 }
 

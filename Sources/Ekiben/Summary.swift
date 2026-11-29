@@ -4,7 +4,7 @@ import SwiftUI
 /// The one line on top of the panel and the Widgets page: what needs you, by name, then honest counts.
 /// "Fine" means live, current and without a warning; waiting, paused and out-of-date cards are counted apart.
 struct Summary: Equatable {
-    /// What a card counts as. A card that needs you is the same set R0's edges mark (`CardAlert`).
+    /// The owner-filtered classification used by widget edges and every attention count.
     typealias Kind = WidgetPresentation.Kind
 
     /// One card as the summary sees it.
@@ -15,6 +15,7 @@ struct Summary: Equatable {
         var stale = false
         var paused = false
         var hidden = false
+        var alerts: AlertLevel = .all
     }
 
     /// A card named in the line: "Build failed", "Disk 91 %".
@@ -28,15 +29,17 @@ struct Summary: Equatable {
     var items: [Item] = []
     /// Needs-you cards in hidden groups: counted, never named or shown.
     var hiddenNeeding = 0
+    var hiddenQuiet = 0
     var hidden = 0
     var fine = 0
+    var quiet = 0
     var running = 0
     var outOfDate = 0
     var paused = 0
     var waiting = 0
 
     nonisolated static func kind(_ card: Card) -> Kind {
-        WidgetPresentation(sample: card.sample, paused: card.paused, stale: card.stale).kind
+        WidgetPresentation(sample: card.sample, paused: card.paused, stale: card.stale, alerts: card.alerts).kind
     }
 
     nonisolated static func make(_ cards: [Card]) -> Summary {
@@ -47,6 +50,7 @@ struct Summary: Equatable {
             if card.hidden {
                 summary.hidden += 1
                 if case .needsYou = kind { summary.hiddenNeeding += 1 }
+                if kind == .quiet { summary.hiddenQuiet += 1 }
                 continue
             }
             switch kind {
@@ -55,6 +59,7 @@ struct Summary: Equatable {
                 if alert.status == .error { errors.append(item) } else { warnings.append(item) }
             case .running: summary.running += 1
             case .fine: summary.fine += 1
+            case .quiet: summary.quiet += 1
             case .outOfDate: summary.outOfDate += 1
             case .paused: summary.paused += 1
             case .waiting: summary.waiting += 1
@@ -79,7 +84,7 @@ struct Summary: Equatable {
     }
 
     var worst: Status? { items.first?.status ?? (hiddenNeeding > 0 ? .warn : nil) }
-    var visibleCount: Int { items.count + fine + running + outOfDate + paused + waiting }
+    var visibleCount: Int { items.count + fine + quiet + running + outOfDate + paused + waiting }
 
     /// The named items the line shows: two with what's wrong ("Build failed · Disk 91 %"), or past two, names only
     /// ("Build, Disk and 2 more").
@@ -89,7 +94,7 @@ struct Summary: Equatable {
 
     /// The left side when nothing needs you: "All 9 fine", or "6 fine".
     var calm: String {
-        if visibleCount > 0, fine == visibleCount { return "All \(fine) fine" }
+        if visibleCount > 0, fine == visibleCount, hiddenQuiet == 0 { return "All \(fine) fine" }
         return "\(fine) fine"
     }
 
@@ -97,13 +102,15 @@ struct Summary: Equatable {
     var rest: String {
         var parts: [String] = []
         if !items.isEmpty { parts.append("\(fine) fine") }
+        if quiet > 0 { parts.append("\(quiet) quiet") }
         if running > 0 { parts.append("\(running) running") }
         if outOfDate > 0 { parts.append("\(outOfDate) out of date") }
         if paused > 0 { parts.append("\(paused) paused") }
         if waiting > 0 { parts.append("\(waiting) waiting") }
         if hidden > 0 {
-            parts.append(hiddenNeeding > 0 ? "\(hidden) in hidden groups, \(hiddenNeeding) need\(hiddenNeeding == 1 ? "s" : "") you"
-                                           : "\(hidden) in hidden groups")
+            let needing = hiddenNeeding > 0 ? ", \(hiddenNeeding) need\(hiddenNeeding == 1 ? "s" : "") you" : ""
+            let quiet = hiddenQuiet > 0 ? ", \(hiddenQuiet) quiet" : ""
+            parts.append("\(hidden) in hidden groups" + needing + quiet)
         }
         return parts.joined(separator: " · ")
     }
@@ -111,7 +118,9 @@ struct Summary: Equatable {
     /// The short form for the window's subtitle: "2 need you · 6 fine".
     var short: String {
         let needing = items.count + hiddenNeeding
-        return needing > 0 ? "\(needing) need\(needing == 1 ? "s" : "") you · \(fine) fine" : calm
+        var parts = [needing > 0 ? "\(needing) need\(needing == 1 ? "s" : "") you · \(fine) fine" : calm]
+        if quiet + hiddenQuiet > 0 { parts.append("\(quiet + hiddenQuiet) quiet") }
+        return parts.joined(separator: " · ")
     }
 
     /// What the menu bar dot says: "Disk 91 % · Backup needs approval · 3 new reports", nil when nothing needs you.
@@ -147,7 +156,7 @@ extension AppModel {
             let group = widget.group?.trimmingCharacters(in: .whitespaces)
             return Summary.Card(id: widget.id, title: widget.title, sample: state.sample(widget.id),
                                 stale: state.isStale(widget.id, at: now), paused: widget.isPaused,
-                                hidden: group.map(hidden.contains) ?? false)
+                                hidden: group.map(hidden.contains) ?? false, alerts: widget.alertLevel)
         })
     }
 }

@@ -101,11 +101,17 @@ struct WidgetEditor: View {
                 }
 
                 Section {
+                    Picker("Alert me", selection: Binding(
+                        get: { widget.alertLevel }, set: { widget.alerts = $0 == .all ? nil : $0 })) {
+                        Text("Errors and warnings (default)").tag(AlertLevel.all)
+                        Text("Errors only").tag(AlertLevel.errors)
+                        Text("Never").tag(AlertLevel.never)
+                    }
                     Toggle("Pin to menu bar", isOn: flag(\.pinned, default: false))
                     PinValuePicker(selection: $widget.pinShows,
                                    output: model.state.sample(widget.id)?.output ?? model.state.lastGood[widget.id])
                         .disabled(widget.pinned != true)
-                    Toggle("Notify when it fails or finishes", isOn: flag(\.notify, default: true))
+                    Toggle("Send notifications", isOn: flag(\.notify, default: true))
                         .disabled(!(model.settings.notificationsEnabled ?? false))
                     if !(model.settings.notificationsEnabled ?? false) {
                         // The card keeps its own choice; it just can't apply while notifications are off for Ekiben.
@@ -118,6 +124,8 @@ struct WidgetEditor: View {
                     }
                 } header: {
                     Text("Attention")
+                } footer: {
+                    Text("Only statuses reported by the script can be quieted. Approval and execution problems still need you.").settingsFooter()
                 }
 
                 Section {

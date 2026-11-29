@@ -174,7 +174,7 @@ final class Pins: NSObject {
     nonisolated static func look(_ widget: Widget, _ sample: Sample?, stale: Bool = false) -> PinLook {
         let symbol = sample?.output?.icon ?? widget.symbol
         let label = shortLabel(widget.title)
-        let presentation = WidgetPresentation(sample: sample, paused: widget.isPaused, stale: stale)
+        let presentation = WidgetPresentation(sample: sample, paused: widget.isPaused, stale: stale, alerts: widget.alertLevel)
         if presentation.kind == .paused {
             return PinLook(symbol: symbol, text: sample?.output.flatMap { PinValues.resolve($0, showing: widget.pinShows)?.text } ?? label, said: "Paused", dimmed: true)
         }
@@ -185,10 +185,15 @@ final class Pins: NSObject {
             var pinOutput = out
             pinOutput.status = chosen?.status ?? out.status
             if pinOutput.status != out.status { pinOutput.state = nil }
-            let pinPresentation = WidgetPresentation(sample: .output(pinOutput), stale: stale)
+            let pinPresentation = WidgetPresentation(sample: .output(pinOutput), stale: stale, alerts: widget.alertLevel)
             if let alert = pinPresentation.alert {
                 return PinLook(symbol: symbol, mark: alert.status.symbol, markColor: alert.status.color, text: text,
                                said: stale ? "\(alert.word), Stale" : alert.word, dimmed: stale)
+            }
+            if let status = pinOutput.status, status == .warn || status == .error {
+                let word = CardAlert(.output(pinOutput))?.word ?? status.name
+                return PinLook(symbol: symbol, mark: status.symbol, text: text,
+                               said: stale ? "\(word), Stale" : word, dimmed: stale)
             }
             if stale { return PinLook(symbol: symbol, text: text, said: "Stale", dimmed: true) }
             switch pinOutput.status {
