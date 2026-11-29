@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<title>Ekiben: your menu bar shows what you want it to show</title>
+<meta name="description" content="Ekiben is a free, open-source Mac menu bar app: a bento box of your own cards. A stock, a baby-feed timer, a plant's soil, a build. Make them from a form, a script or any coding agent.">
+<meta name="color-scheme" content="light dark">
+<style>
+@font-face{font-family:"B612";font-weight:400;font-display:swap;src:url("fonts/b612-400-latin.woff2") format("woff2")}
+@font-face{font-family:"B612";font-weight:700;font-display:swap;src:url("fonts/b612-700-latin.woff2") format("woff2")}
+@font-face{font-family:"B612 Mono";font-weight:400;font-display:swap;src:url("fonts/b612-mono-400-latin.woff2") format("woff2")}
+@font-face{font-family:"B612 Mono";font-weight:700;font-display:swap;src:url("fonts/b612-mono-700-latin.woff2") format("woff2")}
+/* Ekiben card kit: the app's redesigned card anatomy (panel B), light and dark. */
+.ek{--bg:#f6f6f6;--mat:rgba(244,244,245,.97);--ply:#fff;--ply-line:rgba(0,0,0,.08);--line:rgba(0,0,0,.09);--t1:#1d1d1f;--t2:#6e6e73;--t3:#8e8e93;--fill:rgba(0,0,0,.05);--fill2:rgba(0,0,0,.08);--ok:#28a745;--warn:#c76a00;--err:#e0352b;--busy:#007aff;--acc:#007aff;--shadow:0 1px 2px rgba(0,0,0,.06);--bar:#fff;--menubar:rgba(246,246,246,.9);
+  font:13px/1.38 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;color:var(--t1);-webkit-font-smoothing:antialiased;letter-spacing:0;text-align:left}
+@media (prefers-color-scheme:dark){.ek{--bg:#1e1e20;--mat:rgba(40,40,42,.97);--ply:rgba(255,255,255,.07);--ply-line:rgba(255,255,255,.09);--line:rgba(255,255,255,.1);--t1:#f5f5f7;--t2:#a1a1a6;--t3:#8e8e93;--fill:rgba(255,255,255,.07);--fill2:rgba(255,255,255,.11);--ok:#30d158;--warn:#ff9f0a;--err:#ff453a;--busy:#0a84ff;--acc:#0a84ff;--shadow:0 1px 2px rgba(0,0,0,.3);--bar:#2a2a2c;--menubar:rgba(30,30,32,.86)}}
+.ek *{box-sizing:border-box}
+.ek svg.i{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ek svg.i.s{width:12px;height:12px}
+.ek .ac-blue{--a:#007aff}.ek .ac-green{--a:#34c759}.ek .ac-orange{--a:#ff9500}.ek .ac-purple{--a:#af52de}.ek .ac-pink{--a:#ff2d55}.ek .ac-teal{--a:#30b0c7}.ek .ac-gray{--a:#8e8e93}.ek .ac-indigo{--a:#5856d6}
+.ek .dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+.ek .d-ok{background:var(--ok)}.ek .d-warn{background:var(--warn)}.ek .d-err{background:var(--err)}.ek .d-busy{background:var(--busy)}.ek .d-muted{background:var(--t3)}
+/* panel */
+.ek.panel{width:100%;max-width:384px;background:var(--mat);border-radius:16px;padding:10px 10px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:0 18px 50px -10px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.25)}
+@media (prefers-color-scheme:dark){.ek.panel{box-shadow:0 18px 50px -10px rgba(0,0,0,.7),0 0 0 .5px rgba(255,255,255,.14)}}
+.ek .phead{display:flex;align-items:center;gap:4px;padding:2px 2px 2px 6px;height:28px}
+.ek .phead b{font-size:13px}
+.ek .phead .sp{flex:1}
+.ek .icb{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--t2)}
+.ek .inb{display:flex;align-items:center;gap:4px;color:var(--acc);font-size:12px;font-weight:500;padding:0 6px}
+.ek .sum{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:var(--fill);font-size:12.5px;min-height:34px}
+.ek .sum.err{background:color-mix(in srgb,var(--err) 11%,transparent)}
+.ek .sum.warn{background:color-mix(in srgb,var(--warn) 13%,transparent)}
+.ek .sum .msg{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ek .sum .msg u{text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:2px}
+.ek .sum .rest{margin-left:auto;color:var(--t2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ek .gh{display:flex;align-items:center;gap:5px;color:var(--t2);font-size:11.5px;font-weight:600;padding:8px 8px 3px}
+.ek .gh .c{font-weight:400}
+.ek .bento{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.ek .bento>.w{grid-column:span 2}
+/* compartment */
+.ek .cmp{background:var(--ply);border:1px solid var(--ply-line);border-radius:12px;padding:10px 11px;display:flex;flex-direction:column;gap:9px;box-shadow:var(--shadow);min-width:0}
+.ek .cmp.need{border-color:color-mix(in srgb,var(--st) 60%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--st) 25%,transparent),var(--shadow)}
+.ek .ctile{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--a) 16%,transparent);color:var(--a)}
+.ek .ctile svg.i{width:13px;height:13px}
+.ek .hd{display:flex;align-items:center;gap:8px;min-width:0}
+.ek .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ek .ctx{color:var(--t2);font-size:11.5px;white-space:nowrap}
+.ek .badge{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;color:var(--t2);white-space:nowrap}
+.ek .badge.st{color:var(--t1);font-size:12px}
+.ek .big{font-size:26px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.05;white-space:nowrap}
+.ek .big small{font-size:13px;font-weight:500;color:var(--t2);margin-left:3px;letter-spacing:0}
+.ek .vs{display:flex;align-items:flex-end;gap:10px}
+.ek .vs.col{flex-direction:column;align-items:stretch;gap:4px}
+.ek .sp2{flex:1;height:30px;min-width:50px}
+.ek .stt{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px}
+.ek .abar{height:5px;border-radius:3px;background:var(--fill2);overflow:hidden}.ek .abar i{display:block;height:100%;border-radius:3px;background:var(--a)}
+.ek .prow{display:flex;justify-content:space-between;font-size:11.5px;color:var(--t2);font-variant-numeric:tabular-nums}
+.ek .grid2{display:grid;grid-template-columns:auto 1fr;column-gap:12px;row-gap:3px;font-size:12px}
+.ek .grid2 span:nth-child(odd){color:var(--t2)}.ek .grid2 span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;display:flex;justify-content:flex-end;align-items:center;gap:5px}
+.ek .gauges{display:flex;justify-content:space-around}
+.ek .gauge{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--t2)}
+.ek .btns{display:flex;gap:6px;flex-wrap:wrap}
+.ek .btn{font-size:12px;padding:2px 10px;height:22px;display:inline-flex;align-items:center;border-radius:6px;background:var(--bar);border:.5px solid rgba(0,0,0,.18);box-shadow:0 .5px 1px rgba(0,0,0,.08);color:var(--t1);white-space:nowrap}
+@media (prefers-color-scheme:dark){.ek .btn{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.08)}}
+.ek .mono{font:11.5px ui-monospace,"SF Mono",Menlo,monospace;color:var(--t2)}
+.ek .src{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--t2);border-top:1px dashed var(--line);padding-top:7px;margin-top:auto}
+.ek .src b{font-weight:600;color:var(--t1)}
+/* menu bar */
+.ek.mbar{height:28px;background:var(--menubar);display:flex;align-items:center;gap:2px;padding:0 8px;font-size:13px;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);overflow:hidden;white-space:nowrap}
+.ek .mi{display:flex;align-items:center;gap:5px;padding:0 7px;height:22px;border-radius:5px;font-variant-numeric:tabular-nums}
+.ek .mi.on{background:var(--fill2)}
+.ek .mi.app{font-weight:700}
+.ek .mi .w{color:var(--warn)}.ek .mi .e{color:var(--err)}
+.ek .mbar .sp{flex:1}
+.ek .sample{font-size:10.5px;color:var(--t2);padding:2px 6px 0}
+@media (prefers-reduced-motion:no-preference){.ek .cmp.in{animation:ek-in .5s cubic-bezier(.16,1,.3,1) both}@keyframes ek-in{from{opacity:.001;transform:translateY(6px) scale(.985)}}}
+
+:root{
+  --panel:#d6d9dc; --panel2:#e3e6e8; --well:#c9ced2; --plac:#14171a; --plac2:#3a4047; --screw:#9aa1a7; --bezel:#ced2d5;
+  --lamp-amber:#8a4700; --lamp-red:#a51f17; --lamp-green:#0e6b3d; --glow:transparent; --sweep:#13804a;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --panel:#111314; --panel2:#0b0c0d; --well:#050606; --plac:#eef1ee; --plac2:#a9b1ad; --screw:#2b2f31; --bezel:#24282b;
+  --lamp-amber:#ffad33; --lamp-red:#ff5a4d; --lamp-green:#4dff9a; --glow:rgba(77,255,154,.18); --sweep:#4dff9a; color-scheme:dark}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--panel);color:var(--plac);font:17px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(rgba(0,0,0,.05) 1px,transparent 1.2px);background-size:5px 5px}
+@media (prefers-color-scheme:dark){body{background-image:radial-gradient(rgba(255,255,255,.025) 1px,transparent 1.2px)}}
+::selection{background:var(--sweep);color:#000}
+a{color:inherit;text-underline-offset:.18em}
+:focus-visible{outline:2.5px solid var(--sweep);outline-offset:3px;border-radius:4px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(14px,3vw,32px)}
+.plac{font:700 .74rem/1.2 "B612",system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--plac2)}
+h1,h2,h3{font-family:"B612",system-ui,sans-serif;font-weight:700;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:clamp(2.2rem,4.2vw,3.7rem);line-height:1.03}
+h2{font-size:clamp(1.8rem,3.2vw,2.7rem);line-height:1.08}
+h3{font-size:1.18rem;line-height:1.2}
+/* screws at the corners of a plate */
+.plate{position:relative;background:var(--panel2);border-radius:10px;padding:clamp(18px,2.6vw,34px);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.2),0 1px 0 rgba(255,255,255,.25)}
+@media (prefers-color-scheme:dark){.plate{box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 0 0 1px #000}}
+.plate::before,.plate::after{content:"";position:absolute;top:10px;width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 35%,rgba(255,255,255,.4),transparent 60%),var(--screw);box-shadow:inset 0 0 0 1px rgba(0,0,0,.35)}
+.plate::before{left:10px}.plate::after{right:10px}
+.well{background:var(--well);border-radius:14px;padding:8px;border:3px solid var(--bezel);box-shadow:inset 0 3px 8px rgba(0,0,0,.3),inset 0 0 0 1px rgba(0,0,0,.2),0 1px 0 rgba(255,255,255,.5);position:relative;min-width:0}
+@media (prefers-color-scheme:dark){.well{box-shadow:inset 0 4px 10px rgba(0,0,0,.9),inset 0 0 0 1px #000,0 1px 0 rgba(255,255,255,.06)}}
+.well .cmp{height:100%}
+.well::after{content:"";position:absolute;inset:-3px;border-radius:16px;border:2px solid var(--sweep);opacity:0;pointer-events:none;box-shadow:0 0 18px var(--glow)}
+.well.chk::after{animation:chk .9s cubic-bezier(.16,1,.3,1)}
+@keyframes chk{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+/* top: glare shield */
+.top{display:flex;align-items:center;gap:14px;padding:14px 0}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font:700 1.1rem/1 "B612",sans-serif}
+.brand .ic{width:30px;height:30px;border-radius:8px}
+.top nav{margin-left:auto;display:flex;gap:2px;flex-wrap:wrap}
+.top nav a{font:700 .78rem/1 "B612",sans-serif;letter-spacing:.1em;text-transform:uppercase;text-decoration:none;padding:9px 11px;border-radius:4px}
+.top nav a:hover{background:rgba(127,127,127,.2)}
+@media (max-width:760px){.top nav a:not(.gh){display:none}}
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,4.2fr) minmax(0,7.8fr);gap:clamp(14px,2vw,24px);align-items:stretch}
+@media (max-width:980px){.hero{grid-template-columns:minmax(0,1fr)}}
+.hero .copy{display:flex;flex-direction:column;gap:30px;justify-content:center}
+.lead{font-size:clamp(1.04rem,1.4vw,1.18rem);color:var(--plac2);max-width:40ch;margin:0;text-wrap:pretty}
+.cta{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center}
+/* the master switch: an illuminated push button */
+.dl{display:inline-flex;align-items:center;gap:14px;text-decoration:none;padding:12px 22px 12px 14px;border-radius:8px;background:linear-gradient(180deg,#2a2f33,#16191b);color:#fff;font:700 1rem/1.15 "B612",sans-serif;letter-spacing:.02em;
+  box-shadow:0 2px 0 #000,0 8px 18px -8px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.15);transition:transform .15s}
+.dl:active{transform:translateY(2px)}
+.dl .lamp{width:14px;height:14px;border-radius:50%;background:#4dff9a;box-shadow:0 0 10px #4dff9a,0 0 2px #fff inset}
+.dl small{display:block;font:500 .74rem/1.3 -apple-system,system-ui,sans-serif;opacity:.75;letter-spacing:0}
+.ghl{font:700 .82rem/1 "B612",sans-serif;letter-spacing:.1em;text-transform:uppercase}
+/* rotary selector */
+.selector{display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:8px}
+.dial{position:relative;width:340px;height:160px;max-width:100%;color:var(--plac2)}
+.dial .ticks{position:absolute;inset:0;width:100%;height:100%}
+.knob{width:76px;height:76px;border-radius:50%;position:absolute;left:112px;top:70px;background-image:repeating-conic-gradient(rgba(255,255,255,.07) 0 6deg,transparent 6deg 12deg);background:radial-gradient(circle at 40% 35%,#4a5055,#1c1f21 70%);box-shadow:0 4px 10px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.2);transition:transform .5s cubic-bezier(.16,1,.3,1)}
+.knob::after{content:"";position:absolute;left:50%;top:6px;width:4px;height:24px;margin-left:-2px;border-radius:2px;background:#fff}
+.positions{position:absolute;inset:0}
+.pos{position:absolute;white-space:nowrap;padding:6px 7px!important;font-size:.7rem!important;letter-spacing:.06em!important}
+.pos:nth-child(1){left:71px;top:122px;transform:translate(-100%,-50%)}.pos:nth-child(2){left:84px;top:62px;transform:translate(-100%,-50%)}.pos:nth-child(3){left:129px;top:31px;transform:translate(-100%,-50%)}.pos:nth-child(4){left:171px;top:31px;transform:translate(0,-50%)}.pos:nth-child(5){left:216px;top:62px;transform:translate(0,-50%)}.pos:nth-child(6){left:229px;top:122px;transform:translate(0,-50%)}
+.pos{appearance:none;border:0;cursor:pointer;background:none;color:var(--plac2);font:700 .74rem/1 "B612",sans-serif;letter-spacing:.1em;text-transform:uppercase;padding:9px 10px;border-radius:5px;display:flex;align-items:center;gap:7px;text-align:left}
+.pos i{width:8px;height:8px;border-radius:50%;background:var(--screw);flex:none}
+.pos[aria-pressed=true]{color:var(--plac);background:rgba(127,127,127,.18)}
+.pos[aria-pressed=true] i{background:var(--lamp-green);box-shadow:0 0 8px var(--glow)}
+.pos:hover{color:var(--plac)}
+/* instrument panel */
+.ip{display:flex;flex-direction:column;gap:12px}
+.ip .ek.mbar{border-radius:8px}
+.annun{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.lampbox{font:700 .72rem/1 "B612",sans-serif;letter-spacing:.1em;text-transform:uppercase;padding:9px 12px;border-radius:5px;background:#0c0d0e;color:#8a9095;border:1px solid #000}
+.lampbox.on.amber{color:#ffad33;text-shadow:0 0 8px rgba(255,173,51,.6)}
+.lampbox.on.red{color:#ff5a4d;text-shadow:0 0 8px rgba(255,90,77,.6)}
+.lampbox.on.green{color:#4dff9a;text-shadow:0 0 8px rgba(77,255,154,.5)}
+.six{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+.six .cmp{gap:12px}.six .ek .big,.six .big{font-size:30px}
+@media (max-width:640px){.six{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.six .well{padding:5px}.six .hd{flex-wrap:wrap;row-gap:2px}.six .sp2{display:none}.six .badge{margin-left:0;flex-basis:100%}.six .gauges svg{width:34px;height:34px}}
+.ip .foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ip .ek.sum{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:8px;background:#0c0d0e;color:#e6e8e6;font-size:13px;min-height:36px}
+.ip .ek.sum .msg{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ip .ek.sum .rest{margin-left:auto;white-space:nowrap}
+/* sections */
+section{padding-top:clamp(64px,9vw,112px)}
+.sh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px 40px;margin-bottom:22px}
+.sh p{margin:0;max-width:44ch;color:var(--plac2)}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.pb{appearance:none;cursor:pointer;font:700 .74rem/1 "B612",sans-serif;letter-spacing:.1em;text-transform:uppercase;padding:11px 14px;border-radius:6px;border:1px solid #000;background:linear-gradient(180deg,#2a2f33,#16191b);color:#9aa1a6;box-shadow:0 2px 0 #000,inset 0 1px 0 rgba(255,255,255,.12);display:inline-flex;align-items:center;gap:8px}
+.pb i{width:7px;height:7px;border-radius:50%;background:#3a3f43}
+.pb[aria-pressed=true]{color:#fff;transform:translateY(2px);box-shadow:0 0 0 #000,inset 0 2px 4px rgba(0,0,0,.6)}
+.pb[aria-pressed=true] i{background:#4dff9a;box-shadow:0 0 8px #4dff9a}
+.gallery .grp{display:flex;align-items:center;gap:12px;margin:26px 0 12px}
+.gallery .grp .plac{color:var(--plac)}
+.gallery .grp::after{content:"";flex:1;height:1px;background:color-mix(in srgb,var(--plac) 25%,transparent)}
+.gallery .bento{display:grid;grid-auto-flow:dense;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.gallery .bento>.well.w{grid-column:span 2}
+@media (max-width:1000px){.gallery .bento{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.gallery .bento{gap:8px}.gallery .well{padding:5px}}
+/* ways */
+.ways{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px}
+.ways .w3{grid-column:1/-1}
+@media (max-width:960px){.ways{grid-template-columns:minmax(0,1fr)}}
+.way{display:flex;flex-direction:column;gap:10px}
+.way p{margin:0;color:var(--plac2);max-width:54ch}
+.ek.sheet{max-width:420px;border-radius:12px;background:var(--bg);border:1px solid var(--ply-line);padding:14px;display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.sheet .fr{display:flex;align-items:center;gap:8px;min-height:32px;border-bottom:1px solid var(--line);font-size:12.5px}
+.sheet .fr:last-of-type{border-bottom:0}
+.sheet .fr .val{margin-left:auto;color:var(--t2);display:flex;gap:6px;align-items:center}
+.sheet .field{border:1px solid var(--line);border-radius:5px;height:22px;display:flex;align-items:center;padding:0 7px;font-size:12px;min-width:110px;background:var(--bar)}
+.sheet .sw{display:flex;gap:6px}.sheet .sw i{width:14px;height:14px;border-radius:50%;display:block}
+.sheet .sw i.on{box-shadow:0 0 0 2px var(--ply),0 0 0 3.5px var(--t2)}
+.sheet .foot{display:flex;justify-content:flex-end;gap:6px;padding-top:6px}
+.sheet .btn.p{background:var(--acc);color:#fff;border-color:transparent}
+.ek.prompt{display:flex;gap:10px;align-items:center;background:var(--bg);border:1px solid var(--ply-line);border-radius:12px;padding:12px 14px;font-size:14px;max-width:520px;margin-top:6px}
+.prompt .cur{width:2px;height:16px;background:var(--acc)}
+.agents{font-weight:600;color:var(--plac)!important}
+.proof{display:flex;gap:16px;align-items:baseline;margin-top:8px;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--plac) 30%,transparent)}
+.proof b{font:700 2.6rem/1 "B612 Mono",monospace;white-space:nowrap}
+.proof p{font-size:.95rem}
+.codes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:6px}
+@media (max-width:760px){.codes{grid-template-columns:minmax(0,1fr)}}
+pre{margin:0;font:12.5px/1.55 "B612 Mono",ui-monospace,Menlo,monospace;background:#050606;color:#d9e0dc;border-radius:8px;padding:14px 16px;overflow-x:auto;white-space:pre;box-shadow:inset 0 3px 8px rgba(0,0,0,.6)}
+pre .k{color:#ffad33}pre .s{color:#4dff9a}pre .c{color:#7d8682}
+/* trust: a checklist */
+.check{list-style:none;margin:0;padding:0;font:700 clamp(.84rem,1.2vw,.95rem)/1.3 "B612",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em}
+.check li{display:grid;grid-template-columns:auto minmax(12px,1fr) auto;gap:10px;align-items:baseline;padding:16px 0;border-top:1px solid color-mix(in srgb,var(--plac) 22%,transparent)}
+.check li:first-child{border-top:0}
+.check li::after{content:"";order:2;border-bottom:2px dotted color-mix(in srgb,var(--plac) 45%,transparent);transform:translateY(-4px)}
+.check .k{order:1}.check .v{order:3;color:var(--plac)}
+.check p{grid-column:1/-1;order:4;margin:2px 0 0;font:400 1rem/1.5 -apple-system,system-ui,sans-serif;text-transform:none;letter-spacing:0;color:var(--plac2);max-width:64ch}
+.mark{font-weight:700;background:#ffad33;color:#111;padding:0 .3em;border-radius:3px}
+.ph{border:2px dashed color-mix(in srgb,var(--plac) 50%,transparent);border-radius:12px;display:grid;place-items:center;text-align:center;padding:22px;min-height:280px;color:var(--plac2);font-size:.92rem}
+.ph b{display:block;font:700 1rem/1.3 "B612 Mono",monospace;color:var(--plac);margin-bottom:6px}
+.shot img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid color-mix(in srgb,var(--plac) 30%,transparent)}
+.shots{display:grid;align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px}
+@media (max-width:860px){.shots{grid-template-columns:minmax(0,1fr)}}
+.lower{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px;align-items:start}
+@media (max-width:960px){.lower{grid-template-columns:minmax(0,1fr)}}
+details{border-bottom:1px solid color-mix(in srgb,var(--plac) 22%,transparent);padding:14px 0}
+details:last-child{border-bottom:0}
+summary{cursor:pointer;font-weight:700;font-size:1.04rem;list-style:none;display:flex;justify-content:space-between;gap:12px}
+summary::-webkit-details-marker{display:none}
+
+details p{margin:8px 0 0;color:var(--plac2);max-width:60ch}
+.small{font-size:.85rem;color:var(--plac2)}
+footer{padding:clamp(60px,9vw,100px) 0 calc(36px + env(safe-area-inset-bottom));color:var(--plac2);font-size:.9rem}
+footer .row{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+footer .jp{font:700 2.2rem/1 -apple-system,"Hiragino Sans",sans-serif;color:var(--plac)}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+.skip{position:absolute;left:12px;top:-60px;z-index:10;background:var(--plac);color:var(--panel);padding:10px 14px;border-radius:6px;font-weight:700;text-decoration:none}
+.skip:focus{top:12px}
+/* borrowed from the type case: the card that needs you sits in a lit well */
+.well.lit{background:radial-gradient(130% 110% at 50% 100%,color-mix(in srgb,var(--litc) 34%,var(--well)),var(--well) 72%)}
+@media (prefers-color-scheme:dark){.well.lit{background:radial-gradient(130% 110% at 50% 100%,color-mix(in srgb,var(--litc) 26%,var(--well)),var(--well) 72%)}}
+.pos{min-height:40px}
+.pb{min-height:40px}
+.sampletag{margin:2px 0 0 10px;color:var(--lamp-amber)}
+@media (max-width:640px){.ip .selector{order:-1;padding-top:0}.ip .sampletag{order:-2}}
+@media (max-width:560px){.check li{grid-template-columns:minmax(0,1fr)}.check li::after{display:none}.check .v{order:2}}
+.selector{margin-top:18px}
+@media (max-width:640px){.gallery .hd{flex-wrap:wrap;row-gap:2px}.gallery .bento>.well:not(.w) .badge{margin-left:0;flex-basis:100%}}
+/* 6: cards keep their own height; the box packs instead of padding */
+.gallery .bento{align-items:start}.gallery .well .cmp{height:auto}
+/* 7: drawn disclosure chevron */
+summary::after{content:"";width:16px;height:16px;flex:none;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E") center/contain no-repeat;transition:transform .25s cubic-bezier(.16,1,.3,1);margin-top:4px}
+details[open] summary::after{content:"";transform:rotate(90deg)}
+/* 8: code fits a phone */
+@media (max-width:560px){pre{font-size:11.5px;padding:12px}}
+/* ceiling: a lit annunciator cap; placards lit from within at night */
+.lampbox.on.amber{background:linear-gradient(180deg,#ffbf5c,#e8900f);color:#2a1600;text-shadow:none;border-color:#7a4600;box-shadow:0 2px 12px rgba(255,165,40,.35)}
+.lampbox.on.red{background:linear-gradient(180deg,#ff7a6e,#d8322a);color:#2a0300;text-shadow:none;border-color:#7a1410;box-shadow:0 2px 12px rgba(255,80,60,.35)}
+.lampbox.on.green{background:#0c0d0e}
+@media (prefers-color-scheme:dark){.plac,h1,h2{text-shadow:0 0 14px rgba(238,241,238,.12)}}
+/* verdict pass: the card that needs you reads in full; badges sit on a second line in the wells */
+.six .hd{flex-wrap:wrap;row-gap:2px}.six .badge{margin-left:0;flex-basis:100%}
+@media (max-width:640px){.ip .ek.sum{flex-wrap:wrap;row-gap:2px}.ip .ek.sum .msg{white-space:normal}}
+</style>
+</head>
+<body>
+<a class="skip" href="#top">Skip to content</a>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#top">
+      <img class="ic" src="img/icon.png" width="30" height="30" alt="">
+      Ekiben
+    </a>
+    <nav aria-label="Page"><a href="#cards">Ideas</a><a href="#ways">Add a card</a><a href="#trust">You’re in charge</a><a href="#faq">FAQ</a><a class="gh" href="https://github.com/areguig/ekiben">GitHub</a></nav>
+  </header>
+
+  <main id="top">
+  <div class="hero">
+    <div class="plate copy">
+      <div>
+                <h1>Your menu bar shows what you want it to show.</h1>
+        <p class="lead" style="margin-top:20px">Ekiben puts the things you care about one glance away, in your Mac’s menu bar: the basil’s soil, the baby’s last feed, tonight’s train, a stock, a build. Pick a ready-made card and fill a short form, or ask the agent you already use.</p>
+      </div>
+      <div class="cta">
+        <a class="dl" href="https://github.com/areguig/ekiben/releases/latest"><span class="lamp" aria-hidden="true"></span><span>Download for macOS<small>macOS 15 or later · free, MIT</small></span></a>
+        <a class="ghl" href="https://github.com/areguig/ekiben">View on GitHub</a>
+      </div>
+    </div>
+    <div class="plate ip" aria-label="Sample cards">
+      <p class="plac sampletag">Sample data: all values made up</p>
+      <div class="ek mbar" id="bar" aria-hidden="true"></div>
+      <div class="annun"><div class="ek sum" id="sum" style="flex:1;min-width:240px"></div><span class="lampbox on amber" id="lamp">Needs you</span></div>
+      <div class="six ek" id="six"></div>
+      <div class="foot"><span class="plac">A card that needs you lights up</span><span class="plac">Sample data, drawn in the app’s new design</span></div>
+      <div class="selector">
+        <p class="plac" style="margin:0;color:var(--plac)">Whose menu bar? Pick one</p>
+        <div class="dial">
+          <svg class="ticks" viewBox="0 0 340 160" aria-hidden="true"><g stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="106.7" y1="115.6" x2="97.8" y2="117.2"/><line x1="114.0" y1="82.8" x2="106.6" y2="77.6"/><line x1="138.6" y1="65.5" x2="136.3" y2="56.8"/><line x1="161.4" y1="65.5" x2="163.7" y2="56.8"/><line x1="186.0" y1="82.8" x2="193.4" y2="77.6"/><line x1="193.3" y1="115.6" x2="202.2" y2="117.2"/></g></svg>
+          <div class="knob" id="knob" aria-hidden="true"></div>
+          <div class="positions" role="group" aria-label="Sample profiles">
+            <button class="pos" data-profile="home"><i></i>Home</button>
+            <button class="pos" data-profile="life"><i></i>Life</button>
+            <button class="pos" data-profile="money"><i></i>Money</button>
+            <button class="pos" data-profile="making"><i></i>Creators</button>
+            <button class="pos" data-profile="work"><i></i>Work</button>
+            <button class="pos" data-profile="dev"><i></i>Dev &amp; AI</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section id="cards" aria-labelledby="h-cards">
+    <div class="sh"><h2 id="h-cards">A card for anything you care about.</h2><p>Twenty-four ideas to start from, from a basil plant to a build. Each one is sample data in the format Ekiben really reads, and says how it was made.</p></div>
+    <div class="btnrow" role="group" aria-label="Filter cards">
+      <button class="pb" data-cat="All"><i></i>All</button><button class="pb" data-cat="Home"><i></i>Home</button><button class="pb" data-cat="Life"><i></i>Life</button><button class="pb" data-cat="Money"><i></i>Money</button><button class="pb" data-cat="Creators"><i></i>Creators</button><button class="pb" data-cat="Work"><i></i>Work</button><button class="pb" data-cat="Dev &amp; AI"><i></i>Dev &amp; AI</button>
+    </div>
+    <div class="ek gallery" id="gallery" aria-live="polite"></div>
+    <p class="small" style="margin-top:14px">All values are sample data.</p>
+  </section>
+
+  <section id="ways" aria-labelledby="h-ways">
+    <div class="sh"><h2 id="h-ways">Add a card your way, with no code at all.</h2><p>Start with a form. Bring in an agent or a script only when you want a card nobody has made yet.</p></div>
+    <div class="ways">
+      <div class="plate way">
+        <h3>No code: fill a short form.</h3>
+        <p>Stocks, GitHub, YouTube, Kubernetes and Claude usage come ready-made.</p>
+        <div class="ek sheet" aria-label="Sample Add Widget form">
+          <div class="hd"><span class="ctile" style="--a:#007aff"><svg class="i" viewBox="0 0 24 24"><path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/></svg></span><span class="nm">Stock quote</span></div>
+          <div class="fr">Symbol<span class="val"><span class="field">AAPL</span></span></div>
+          <div class="fr">Refresh<span class="val">every 5 min</span></div>
+          <div class="fr">Colour<span class="val sw"><i style="background:#007aff" class="on"></i><i style="background:#34c759"></i><i style="background:#ff9500"></i><i style="background:#af52de"></i><i style="background:#ff2d55"></i></span></div>
+          <div class="fr">Pin to menu bar<span class="val">On</span></div>
+          <div class="foot"><span class="btn">Cancel</span><span class="btn p">Add</span></div>
+        </div>
+      </div>
+      <div class="plate way">
+        <h3>Or ask an agent in one sentence.</h3>
+        <p>Connect the agent you already use in two clicks. Ekiben shows you the exact file it changes first.</p>
+        <div class="ek prompt" aria-label="Sample request"><span>Show my local model’s speed in Ekiben</span><span class="cur" aria-hidden="true"></span></div>
+        <p class="agents">Claude Code, Codex, Copilot CLI, omp, opencode, or any agent that can read a short local guide.</p>
+        <div class="proof"><b>6/6</b><p>tasks passed by a small, cheap model (DeepSeek V4.1 Flash), one fresh session per task, no help. One run per task: a good sign, not a promise.</p></div>
+      </div>
+      <div class="plate way w3">
+        <h3>Or script it: print one small JSON object.</h3>
+        <p>A script in any language, a URL on your Mac or tailnet, or a push from a cron job. Your jobs can also report into an Inbox.</p>
+        <div class="codes">
+<pre aria-label="A script's output"><span class="c"># any script prints this</span>
+{ <span class="k">"v"</span>: 1,
+  <span class="k">"status"</span>: <span class="s">"busy"</span>,
+  <span class="k">"state"</span>: <span class="s">"Rendering"</span>,
+  <span class="k">"progress"</span>: 0.75,
+  <span class="k">"progressLabel"</span>: <span class="s">"9 of 12"</span> }</pre>
+<pre aria-label="Report to the inbox"><span class="c"># a job reports when it is done</span>
+echo '{"title":"Backup finished",
+       "severity":"success"}' \
+  | ekiben-cli report --json -</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="trust" aria-labelledby="h-trust">
+    <div class="sh"><h2 id="h-trust">You stay in charge.</h2><p>Your cards are plain files on your Mac, and nothing runs until you say so, whoever made the card.</p></div>
+    <div class="plate">
+      <ul class="check">
+        <li><span class="k">Scripts</span><span class="v">Run only when you approve</span><p>A script runs only after you click Approve, and again after any change to it. Agents can’t approve.</p></li>
+        <li><span class="k">Agents</span><span class="v">See only what you share</span><p>This Mac’s system cards by default. Everything else only when you mark a card readable.</p></li>
+        <li><span class="k">Keys and passwords</span><span class="v">Stay in your Keychain</span><p>A card names a key, never contains it. It reaches only the commands you approved.</p></li>
+        <li><span class="k">A broken source</span><span class="v">Says so</span><p>A failing card keeps its last good value, says how old it is and why it failed. It never passes for healthy.</p></li>
+        <li><span class="k">The Ekiben server</span><span class="v">This Mac only</span><p>Its server listens on this Mac only. It stays light on CPU and pauses while the Mac sleeps; measured figures come with each release.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-shots">
+    <div class="sh"><h2 id="h-shots">See it on a real Mac.</h2><p>The panel and the window, with made-up sample widgets.</p></div>
+    <div class="shots">
+      <picture class="shot"><source srcset="img/panel-dark.png" media="(prefers-color-scheme: dark)"><img src="img/panel-light.png" width="372" alt="The Ekiben panel: a summary line saying Backup is 3 days overdue, then widgets grouped Home and Work: This Mac's CPU, memory and disk rings, Backup, Homelab 12 of 12 up, pull requests and CI." loading="lazy"></picture>
+      <picture class="shot"><source srcset="img/window-dark.png" media="(prefers-color-scheme: dark)"><img src="img/window-light.png" width="1000" alt="The Ekiben window: a sidebar with Widgets, Inbox, Add Widget and Settings, and the widgets laid out as a bento with the same summary line on top." loading="lazy"></picture>
+    </div>
+  </section>
+
+  <section id="faq" aria-labelledby="h-faq">
+    <div class="lower">
+      <div class="plate">
+        <h2 id="h-faq" style="margin-bottom:6px">Questions</h2>
+        <details><summary>Do I need an AI agent or any code?</summary><p>No. Ready-made cards come with a short form. Agents and scripts are there when you want a card nobody has made yet.</p></details>
+        <details><summary>Is this a system monitor?</summary><p>It can show your Mac’s CPU and disk, but that is one card among any you like: a plant, a train, a stock, a build.</p></details>
+        <details><summary>Where does the data come from?</summary><p>A script, a JSON URL on your Mac or tailnet, a push from a script or agent, built-in system stats, or a local AI model server.</p></details>
+        <details><summary>Is it free?</summary><p>Yes. Ekiben is free and open source under the MIT licence.</p></details>
+        <details><summary>What can a card show?</summary><p>A value with a unit, a state with a coloured dot, a progress bar, a sparkline, gauges, rows and buttons. Any card can sit in the menu bar on its own as a pin.</p></details>
+      </div>
+      <div class="plate">
+        <h3>Build it from source</h3>
+        <p class="small" style="margin:6px 0 14px">For developers. Needs Xcode 26 (Swift 6.2).</p>
+<pre>git clone \
+  https://github.com/areguig/ekiben
+cd ekiben
+scripts/build-app.sh
+open ~/Applications/Ekiben.app</pre>
+      </div>
+    </div>
+  </section>
+  </main>
+
+  <footer>
+    <div class="row"><span class="jp" lang="ja">駅弁</span><p style="margin:0;max-width:56ch"><b style="color:var(--plac)">Ekiben</b> is the bento sold at Japanese train stations: grab what you need on the way. This one rides in your menu bar.</p></div>
+    <p style="margin-top:18px">Free and open source, MIT licence · <a href="https://github.com/areguig/ekiben">github.com/areguig/ekiben</a> · Every card value on this page is sample data. No trackers, no cookies.</p>
+  </footer>
+</div>
+<script>
+/* Ekiben card kit. Every card below is sample data, written in Ekiben's own
+   widget output format (schema v1) and drawn with the redesigned panel's anatomy. */
+const EK = (() => {
+  const P = {
+    leaf: '<path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19l7-7"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+    washer: '<rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><circle cx="12" cy="13" r="4"/><path d="M7.5 6.5h2"/>',
+    bin: '<path d="M5 7h14M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
+    hammer: '<path d="M11 5.5h7.5a1 1 0 0 1 1 1V9a1 1 0 0 1-1 1H11z"/><path d="M11 6.5H8a3 3 0 0 0-3 2.5M14 10v9.5"/>',
+    cloud: '<path d="M7 18h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 10.5 3.75 3.75 0 0 0 7 18z"/>',
+    issue: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/>',
+    phone: '<path d="M6.5 4h3l1.5 4-2 1.5a10 10 0 0 0 5.5 5.5l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15 15 0 0 1 4.5 6a2 2 0 0 1 2-2z"/>',
+    play: '<rect x="3" y="5.5" width="18" height="13" rx="3.5"/><path d="M10.5 9.5v5l4.2-2.5z" fill="currentColor"/>',
+    pen: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
+    mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/>',
+    bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
+    chart: '<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>',
+    basket: '<path d="M3.5 10h17l-2 9.5h-13z"/><path d="M8 10l3-5.5M16 10l-3-5.5"/>',
+    receipt: '<path d="M6 3.5h12v17l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5z"/><path d="M9 8.5h6M9 12h6"/>',
+    train: '<rect x="6" y="3.5" width="12" height="13" rx="3"/><path d="M6 10.5h12M9 20l1.5-3.5M15 20l-1.5-3.5"/><circle cx="9.5" cy="13.5" r=".6" fill="currentColor"/><circle cx="14.5" cy="13.5" r=".6" fill="currentColor"/>',
+    wave: '<path d="M3 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 3 2"/><path d="M3 19c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 3 2"/><path d="M7 10a5 5 0 0 1 9-3"/>',
+    run: '<circle cx="14.5" cy="4.5" r="1.8"/><path d="M7 21l3.5-6 3 2.5V22M10.5 15l1.5-6 3.5 3h3.5M12 9l-4 1.5-1.5 3"/>',
+    wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/>',
+    spark: '<path d="M12 3.5l1.8 4.7 4.7 1.8-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8z"/><path d="M18 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+    gauge: '<path d="M4.5 16a8 8 0 1 1 15 0"/><path d="M12 13l3.5-4"/>',
+    download: '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8.5 12.5L12 16l3.5-3.5"/>',
+    meter: '<rect x="3.5" y="6" width="17" height="12" rx="2.5"/><path d="M7 14l3-4 3 2.5 4-4.5"/>',
+    inbox: '<path d="M3 13l2.5-7.5h13L21 13v5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    more: '<circle cx="12" cy="12" r="9"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="2.4"/>',
+    warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+    bento: '<path d="M3 7.5h18l-1.5 11a2 2 0 0 1-2 1.5h-11a2 2 0 0 1-2-1.5z"/><path d="M12 7.5V20M3.8 13h16.4"/><path d="M7 7.5c0-2 2.2-3.5 5-3.5s5 1.5 5 3.5"/>',
+    plant: '<path d="M12 20v-7"/><path d="M12 13c0-4 3-6 7-6 0 4-3 6-7 6zM12 15c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/><path d="M8 20h8"/>'
+  };
+  const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.gauge}</svg>`;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function spark(v, h = 30) {
+    const w = 120, mn = Math.min(...v), mx = Math.max(...v), sp = mx - mn || 1;
+    const pts = v.map((y, i) => `${(i * w / (v.length - 1)).toFixed(1)},${(h - 3 - (y - mn) / sp * (h - 6)).toFixed(1)}`).join(' ');
+    return `<svg class="sp2" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,${h} ${pts} ${w},${h}" fill="var(--a)" opacity=".14"/><polyline points="${pts}" fill="none" stroke="var(--a)" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+  }
+  function gauge(g) {
+    const c = 94.2, col = g.st ? `var(--${g.st})` : 'var(--a)';
+    return `<div class="gauge"><svg width="40" height="40" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="15" fill="none" stroke="var(--fill2)" stroke-width="4"/><circle cx="19" cy="19" r="15" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${(c * (1 - g.v)).toFixed(1)}" transform="rotate(-90 19 19)"/><text x="19" y="22.5" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--t1)" style="font-family:-apple-system,system-ui,sans-serif">${Math.round(g.v * 100)}%</text></svg>${esc(g.label)}</div>`;
+  }
+
+  // id, cat, title, icon, accent, wide, need {st, word}, badge, body, src [how, detail]
+  const CASES = [
+    { id: 'basil', cat: 'Home', title: 'Basil', ic: 'plant', ac: 'green', wide: 1, need: { st: 'warn', word: 'Water today' }, gauges: [{ label: 'Soil', v: .21, st: 'warn' }, { label: 'Light', v: .74 }, { label: 'Warmth', v: .58 }], src: ['Script', 'a soil sensor on a Raspberry Pi'], pin: ['plant', '21%', 'w'] },
+    { id: 'baby', cat: 'Home', title: 'Baby feed', ic: 'clock', ac: 'pink', badge: 'next ~20:30', big: ['1 h 40', 'ago'], src: ['Push', 'an iPhone Shortcut, one tap per feed'], pin: ['clock', '1 h 40'] },
+    { id: 'solar', cat: 'Home', title: 'Solar today', ic: 'sun', ac: 'orange', big: ['18.4', 'kWh'], spark: [1, 2, 4, 8, 12, 15, 17, 18.4], src: ['Local URL', 'the home server, over your tailnet'], pin: ['sun', '18.4'] },
+    { id: 'dryer', cat: 'Home', title: 'Dryer', ic: 'washer', ac: 'teal', badge: '4 min ago', state: ['ok', 'Done'], src: ['Push', 'a smart plug noticing the power drop'] },
+    { id: 'bins', cat: 'Home', title: 'Bins', ic: 'bin', ac: 'gray', badge: 'Tue', state: ['muted', 'Recycling tonight'], src: ['Script', 'the council calendar'] },
+
+    { id: 'build', cat: 'Work', title: 'Build', ctx: 'main', ic: 'hammer', ac: 'purple', wide: 1, need: { st: 'err', word: 'Failed' }, mono: '3 tests failed in api/auth · 6 min ago', btns: ['Try Again', 'Details', 'Open Run'], src: ['Agent', 'asked Claude Code in one sentence'], pin: ['hammer', 'Build', 'e'] },
+    { id: 'cluster', cat: 'Work', title: 'prod cluster', ic: 'cloud', ac: 'gray', badge: 'eu-west', big: ['12/12', 'pods ready'], src: ['Template', 'Kubernetes health'] },
+    { id: 'issues', cat: 'Work', title: 'Open issues', ic: 'issue', ac: 'blue', badge: 'acme/app', big: ['37', ''], spark: [44, 43, 41, 42, 40, 39, 37], src: ['Template', 'GitHub count'] },
+    { id: 'oncall', cat: 'Work', title: 'On call', ic: 'phone', ac: 'indigo', state: ['busy', 'You, until Mon 9:00'], rows: [['Pages this week', '2'], ['Next', 'Priya']], src: ['Script', 'the rota spreadsheet'] },
+
+    { id: 'channel', cat: 'Creators', title: 'My channel', ic: 'play', ac: 'purple', badge: '+120 this week', big: ['12.4k', 'subs'], spark: [11.6, 11.7, 11.9, 12, 12, 12.2, 12.4], col: 1, src: ['Template', 'YouTube channel'], pin: ['play', '12.4k'] },
+    { id: 'novel', cat: 'Creators', title: 'Novel draft', ic: 'pen', ac: 'orange', badge: '+1,120 today', prog: ['61,240 of 90,000 words', .68], src: ['Script', 'a word count of one folder'] },
+    { id: 'podcast', cat: 'Creators', title: 'Episode 42', ic: 'mic', ac: 'pink', state: ['busy', 'Rendering'], prog: ['9 of 12 chapters', .75], src: ['Push', 'the render script, every chapter'] },
+    { id: 'shop', cat: 'Creators', title: 'Print shop', ic: 'bag', ac: 'green', badge: '2 to ship', big: ['7', 'orders today'], src: ['Agent', 'built by Codex from the shop’s API'] },
+
+    { id: 'aapl', cat: 'Money', title: 'AAPL', ic: 'chart', ac: 'blue', badge: 'at close', big: ['231.40', '+1.2 %'], src: ['Template', 'Stock quote'], pin: ['chart', '231.40'] },
+    { id: 'groceries', cat: 'Money', title: 'Groceries', ic: 'basket', ac: 'green', badge: '9 days left', prog: ['€412 of €600', .69], src: ['Script', 'your bank’s CSV export'] },
+    { id: 'invoice', cat: 'Money', title: 'Invoice 0193', ic: 'receipt', ac: 'orange', wide: 1, need: { st: 'warn', word: 'Overdue' }, rows: [['Client', 'Atelier Nord'], ['Amount', '€1,800'], ['Due', '6 days ago']], btns: ['Send Reminder', 'Mark Paid'], src: ['Agent', 'set up by opencode from your invoices folder'] },
+
+    { id: 'train', cat: 'Life', title: 'Lyon train', ic: 'train', ac: 'blue', wide: 1, need: { st: 'warn', word: '12 min late' }, rows: [['Leaves', '8:42, platform 4'], ['Arrives', '10:51, was 10:39']], src: ['Script', 'the rail operator’s live API'], pin: ['train', '+12', 'w'] },
+    { id: 'surf', cat: 'Life', title: 'Hossegor', ic: 'wave', ac: 'teal', badge: 'tomorrow 7:00', big: ['1.6', 'm swell'], rows: [['Wind', 'offshore, 8 kn']], src: ['Agent', 'Copilot CLI, from a forecast API'] },
+    { id: 'run', cat: 'Life', title: 'Marathon week', ic: 'run', ac: 'green', badge: '3 runs left', prog: ['38 of 52 km', .73], src: ['Local URL', 'your watch app’s export'] },
+    { id: 'air', cat: 'Life', title: 'Outside', ic: 'wind', ac: 'teal', state: ['ok', 'Good for a run until noon'], rows: [['Air quality', '22, good'], ['Birch pollen', 'High', 'warn']], src: ['Script', 'a public air-quality API'] },
+
+    { id: 'model', cat: 'Dev & AI', title: 'Local model', ic: 'spark', ac: 'orange', badge: '28 tok/s', state: ['ok', 'Ready'], rows: [['Context', '8k of 32k']], src: ['Built-in', 'OpenAI-compatible model server'] },
+    { id: 'mac', cat: 'Dev & AI', title: 'This Mac', ic: 'gauge', ac: 'teal', wide: 1, need: { st: 'warn', word: 'Disk almost full' }, gauges: [{ label: 'CPU', v: .17 }, { label: 'Memory', v: .61 }, { label: 'Disk', v: .91, st: 'warn' }], src: ['Built-in', 'system stats'] },
+    { id: 'usage', cat: 'Dev & AI', title: 'Claude usage', ic: 'meter', ac: 'purple', badge: 'resets 18:00', prog: ['64 % of this session', .64], src: ['Template', 'Claude usage'] },
+    { id: 'import', cat: 'Dev & AI', title: 'Nightly import', ic: 'download', ac: 'blue', badge: 'now', state: ['busy', 'Importing files'], prog: ['9 of 12', .75], src: ['Push', 'a cron job, one line per step'] }
+  ];
+  const BY = Object.fromEntries(CASES.map(c => [c.id, c]));
+  const CATS = ['Home', 'Life', 'Money', 'Creators', 'Work', 'Dev & AI'];
+
+  function card(c, opt = {}) {
+    let h = `<div class="cmp ac-${c.ac}${c.need ? ' need' : ''}"${c.need ? ` style="--st:var(--${c.need.st})"` : ''} data-id="${c.id}">`;
+    h += `<div class="hd"><span class="ctile">${icon(c.ic)}</span><span class="nm">${esc(c.title)}</span>${c.ctx ? `<span class="ctx">${esc(c.ctx)}</span>` : ''}`;
+    if (c.need) h += `<span class="badge st"><span class="dot d-${c.need.st}"></span>${esc(c.need.word)}</span>`;
+    else if (c.badge) h += `<span class="badge">${esc(c.badge)}</span>`;
+    h += `</div>`;
+    if (c.big) {
+      const b = `<div class="big">${esc(c.big[0])}${c.big[1] ? `<small>${esc(c.big[1])}</small>` : ''}</div>`;
+      h += c.spark ? `<div class="vs${c.col ? ' col' : ''}">${b}${spark(c.spark)}</div>` : b;
+    }
+    if (c.state) h += `<div class="stt"><span class="dot d-${c.state[0]}"></span>${esc(c.state[1])}</div>`;
+    if (c.mono) h += `<div class="mono">${esc(c.mono)}</div>`;
+    if (c.prog) h += `<div class="prow"><span>${esc(c.prog[0])}</span><span>${Math.round(c.prog[1] * 100)} %</span></div><div class="abar"><i style="width:${c.prog[1] * 100}%"></i></div>`;
+    if (c.gauges) h += `<div class="gauges">${c.gauges.map(gauge).join('')}</div>`;
+    if (c.rows) h += `<div class="grid2">${c.rows.map(r => `<span>${esc(r[0])}</span><span>${r[2] ? `<span class="dot d-${r[2]}"></span>` : ''}${esc(r[1])}</span>`).join('')}</div>`;
+    if (c.btns) h += `<div class="btns">${c.btns.map(b => `<span class="btn">${esc(b)}</span>`).join('')}</div>`;
+    if (opt.src) h += `<div class="src">${icon(SRC_IC[c.src[0]] || 'gauge', 's')}<span><b>${esc(c.src[0])}</b> · ${esc(c.src[1])}</span></div>`;
+    return h + `</div>`;
+  }
+  const SRC_IC = { Script: 'pen', Push: 'download', 'Local URL': 'cloud', Template: 'plus', Agent: 'spark', 'Built-in': 'gauge' };
+
+  // Pack cards bento-style: halves pair up, wide cards take the row.
+  function pack(list, opt) {
+    return list.map(c => c.wide ? `<div class="w">${card(c, opt)}</div>` : card(c, opt)).join('');
+  }
+
+  const PROFILES = {
+    home: { label: 'Home', cards: ['baby', 'solar', 'basil', 'dryer', 'bins', 'train'], group: null },
+    work: { label: 'Work', cards: ['issues', 'cluster', 'build', 'oncall', 'import'] },
+    making: { label: 'Creators', cards: ['channel', 'shop', 'novel', 'podcast', 'invoice'] },
+    money: { label: 'Money', cards: ['aapl', 'groceries', 'invoice', 'solar', 'shop'] },
+    life: { label: 'Life', cards: ['baby', 'run', 'train', 'surf', 'air'] },
+    dev: { label: 'Dev & AI', cards: ['model', 'usage', 'mac', 'import', 'issues', 'build'] }
+  };
+
+  function summary(list) {
+    const need = list.filter(c => c.need), busy = list.filter(c => !c.need && c.state && c.state[0] === 'busy').length;
+    const fine = list.length - need.length - busy;
+    const rest = `${fine} fine${busy ? ` · ${busy} running` : ''}`;
+    if (!need.length) return `<div class="sum"><span class="dot d-ok"></span><span class="msg">All fine</span><span class="rest">${rest}</span></div>`;
+    const st = need.some(c => c.need.st === 'err') ? 'err' : 'warn';
+    return `<div class="sum ${st}"><span class="dot d-${st}"></span><span class="msg">${need.map(c => `<u>${esc(c.title)}</u> ${esc(c.need.word.toLowerCase())}`).join(' · ')}</span><span class="rest">${rest}</span></div>`;
+  }
+
+  function panel(key) {
+    const list = PROFILES[key].cards.map(id => BY[id]);
+    return `<div class="phead"><b>Ekiben</b><span class="sp"></span><span class="inb">${icon('inbox', 's')}2 new</span><span class="icb">${icon('plus')}</span><span class="icb">${icon('more')}</span></div>${summary(list)}<div class="bento">${pack(list)}</div>`;
+  }
+
+  function menubar(key, clock = 'Fri 20:40') {
+    const pins = PROFILES[key].cards.map(id => BY[id]).filter(c => c.pin).slice(0, 3);
+    return `<span class="mi app">Finder</span><span class="mi">File</span><span class="mi">Edit</span><span class="mi">View</span><span class="sp"></span>` +
+      pins.map(c => `<span class="mi"><span class="${c.pin[2] || ''}" style="display:inline-flex">${icon(c.pin[0], 's')}</span>${esc(c.pin[1])}</span>`).join('') +
+      `<span class="mi on" style="position:relative">${icon('bento')}</span><span class="mi">${clock}</span>`;
+  }
+
+  return { CASES, BY, CATS, PROFILES, card, pack, panel, menubar, icon, esc };
+})();
+
+/* Wiring shared by every option: a profile switch that repacks the hero panel and
+   the menu bar, and a category filter for the gallery. Each page passes its own hooks. */
+/* Fill each group's last row: widen half cards (rows and bars first) until the grid has no holes. */
+function ekFill(root) {
+  root.querySelectorAll('.bento').forEach(b => {
+    const kids = [...b.children]; kids.forEach(k => { k.style.gridColumn = ''; k.classList.remove('x2'); });
+    const cols = getComputedStyle(b).gridTemplateColumns.split(' ').length;
+    if (cols < 2) return;
+    const used = kids.reduce((n, k) => n + (k.classList.contains('w') ? 2 : 1), 0);
+    let need = (cols - used % cols) % cols;
+    const halves = kids.filter(k => !k.classList.contains('w'))
+      .sort((x, y) => (y.querySelector('.grid2,.abar,.vs') ? 1 : 0) - (x.querySelector('.grid2,.abar,.vs') ? 1 : 0));
+    for (const h of halves) { if (!need) break; h.style.gridColumn = 'span 2'; need--; }
+  });
+}
+function ekWire({ initialCat, profileSel = '[data-profile]', panelEl, barEl, onProfile, galleryEl, filterSel = '[data-cat]', groupHead, onFilter } = {}) {
+  const rep = (k) => {
+    if (panelEl) { panelEl.innerHTML = EK.panel(k); panelEl.querySelectorAll('.cmp').forEach((n, i) => { n.classList.add('in'); n.style.animationDelay = (i * 55) + 'ms'; }); }
+    if (barEl) barEl.innerHTML = EK.menubar(k);
+    document.querySelectorAll(profileSel).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.profile === k)));
+    onProfile && onProfile(k);
+  };
+  document.querySelectorAll(profileSel).forEach(b => b.addEventListener('click', () => rep(b.dataset.profile)));
+  const first = document.querySelector(profileSel);
+  if (panelEl || barEl) rep(first ? first.dataset.profile : 'home');
+
+  const show = (cat) => {
+    if (!galleryEl) return;
+    const cats = cat === 'All' ? EK.CATS : [cat];
+    galleryEl.innerHTML = cats.map(k => {
+      const list = EK.CASES.filter(c => c.cat === k);
+      return (groupHead ? groupHead(k, list.length) : '') + `<div class="bento">${EK.pack(list, { src: true })}</div>`;
+    }).join('');
+    document.querySelectorAll(filterSel).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cat === cat)));
+    onFilter && onFilter(cat);
+    ekFill(galleryEl);
+  };
+  if (galleryEl) { let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => ekFill(galleryEl), 120); }); }
+  document.querySelectorAll(filterSel).forEach(b => b.addEventListener('click', () => show(b.dataset.cat)));
+  show(initialCat || (matchMedia('(max-width: 640px)').matches ? 'Home' : 'All'));
+}
+
+// Six wells per profile (the six-pack). Every card is sample data.
+const SIX = {
+  home: ['baby', 'solar', 'dryer', 'basil', 'bins', 'train'],
+  work: ['build', 'cluster', 'issues', 'oncall', 'import', 'mac'],
+  making: ['channel', 'novel', 'podcast', 'shop', 'invoice', 'usage'],
+  money: ['aapl', 'groceries', 'invoice', 'solar', 'shop', 'channel'],
+  life: ['train', 'baby', 'surf', 'run', 'air', 'groceries'],
+  dev: ['model', 'usage', 'mac', 'import', 'issues', 'build']
+};
+const ORDER = ['home', 'life', 'money', 'making', 'work', 'dev'];
+function light(root) { root.querySelectorAll('.well').forEach(w => { const n = w.querySelector('.cmp.need'); w.classList.toggle('lit', !!n); if (n) w.style.setProperty('--litc', n.style.getPropertyValue('--st').includes('err') ? 'var(--lamp-red)' : 'var(--lamp-amber)'); }); }
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function sweep() {
+  if (reduce) return;
+  document.querySelectorAll('#six .well').forEach((w, i) => { w.classList.remove('chk'); setTimeout(() => { w.classList.add('chk'); }, 120 + i * 140); });
+}
+function panel(k) {
+  const list = SIX[k].map(id => EK.BY[id]);
+  document.getElementById('six').innerHTML = list.map(c => `<div class="well">${EK.card({ ...c, wide: 0 })}</div>`).join('');
+  // summary line, from the same rule the app uses: name what needs you
+  const need = list.filter(c => c.need), busy = list.filter(c => !c.need && c.state && c.state[0] === 'busy').length;
+  const st = need.some(c => c.need.st === 'err') ? 'err' : need.length ? 'warn' : 'ok';
+  const msg = need.length ? need.map(c => `<u>${EK.esc(c.title)}</u> ${EK.esc(c.need.word.toLowerCase())}`).join(' · ') : 'All fine';
+  const sum = document.getElementById('sum');
+  sum.className = 'ek sum';
+  sum.innerHTML = `<span class="dot d-${st}"></span><span class="msg">${msg}</span><span class="rest" style="color:#9aa1a6">${list.length - need.length - busy} fine${busy ? ` · ${busy} running` : ''}</span>`;
+  const lamp = document.getElementById('lamp');
+  lamp.className = 'lampbox on ' + (st === 'err' ? 'red' : st === 'warn' ? 'amber' : 'green');
+  lamp.textContent = need.length ? 'Needs you' : 'All fine';
+  light(document.getElementById('six'));
+  document.getElementById('knob').style.transform = `rotate(${[-100, -55, -15, 15, 55, 100][ORDER.indexOf(k)]}deg)`;
+  sweep();
+}
+Object.keys(SIX).forEach(k => EK.PROFILES[k].cards = SIX[k]);
+ekWire({
+  profileSel: '.pos',
+  barEl: document.getElementById('bar'),
+  onProfile: panel,
+  galleryEl: document.getElementById('gallery'),
+  filterSel: '.pb',
+  groupHead: (k, n) => `<div class="grp"><span class="plac">${EK.esc(k)}</span><span class="plac">${n} cards</span></div>`,
+  onFilter: () => {
+    document.querySelectorAll('#gallery .bento > *').forEach(n => {
+      const w = document.createElement('div');
+      const wide = n.classList.contains('w');
+      w.className = 'well' + (wide ? ' w' : '');
+      n.parentNode.insertBefore(w, n);
+      w.appendChild(wide ? n.firstElementChild : n);
+      if (wide) n.remove();
+    });
+    light(document.getElementById('gallery'));
+  }
+});
+</script>
+</body>
+</html>
