@@ -1,0 +1,1 @@
+{ "id": "ticker", "title": "Ticker", "group": "Home", "icon": "waveform.path.ecg", "source": { "type": "push" } }
