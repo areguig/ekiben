@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" type="image/png" href="img/favicon.png">
 <title>Ekiben: your menu bar shows what you want it to show</title>
-<meta name="description" content="Ekiben is a free, open-source Mac menu bar app: a bento box of your own cards. A stock, a baby-feed timer, a plant's soil, a build. Make them from a form, a script or any coding agent.">
+<meta name="description" content="Ekiben is a free, open-source Mac menu bar app: a bento box of your own widgets. A stock, a baby-feed timer, a plant's soil, a build. Make them from a form, a script or any coding agent.">
 <meta name="color-scheme" content="light dark">
 <style>
 @font-face{font-family:"B612";font-weight:400;font-display:swap;src:url("fonts/b612-400-latin.woff2") format("woff2")}
@@ -264,7 +264,7 @@ details[open] summary::after{content:"";transform:rotate(90deg)}
       <img class="ic" src="img/icon.png" width="30" height="30" alt="">
       Ekiben
     </a>
-    <nav aria-label="Page"><a href="#cards">Ideas</a><a href="#ways">Add a card</a><a href="#trust">You’re in charge</a><a href="#faq">FAQ</a><a class="gh" href="https://github.com/areguig/ekiben">GitHub</a></nav>
+    <nav aria-label="Page"><a href="#cards">Ideas</a><a href="#ways">Add a widget</a><a href="#trust">You’re in charge</a><a href="#faq">FAQ</a><a class="gh" href="https://github.com/areguig/ekiben">GitHub</a></nav>
   </header>
 
   <main id="top">
@@ -272,19 +272,19 @@ details[open] summary::after{content:"";transform:rotate(90deg)}
     <div class="plate copy">
       <div>
                 <h1>Your menu bar shows what you want it to show.</h1>
-        <p class="lead" style="margin-top:20px">Ekiben puts the things you care about one glance away, in your Mac’s menu bar: the basil’s soil, the baby’s last feed, tonight’s train, a stock, a build. Pick a ready-made card and fill a short form, or ask the agent you already use.</p>
+        <p class="lead" style="margin-top:20px">Ekiben puts the things you care about one glance away, in your Mac’s menu bar: the basil’s soil, the baby’s last feed, tonight’s train, a stock, a build. Pick a ready-made widget and fill a short form, or ask the agent you already use.</p>
       </div>
       <div class="cta">
         <a class="dl" href="https://github.com/areguig/ekiben/releases/latest"><span class="lamp" aria-hidden="true"></span><span>Download for macOS<small>macOS 15 or later · free, MIT</small></span></a>
         <a class="ghl" href="https://github.com/areguig/ekiben">View on GitHub</a>
       </div>
     </div>
-    <div class="plate ip" aria-label="Sample cards">
+    <div class="plate ip" aria-label="Sample widgets">
       <p class="plac sampletag">Sample data: all values made up</p>
       <div class="ek mbar" id="bar" aria-hidden="true"></div>
       <div class="annun"><div class="ek sum" id="sum" style="flex:1;min-width:240px"></div><span class="lampbox on amber" id="lamp">Needs you</span></div>
       <div class="six ek" id="six"></div>
-      <div class="foot"><span class="plac">A card that needs you lights up</span><span class="plac">Sample data, drawn in the app’s new design</span></div>
+      <div class="foot"><span class="plac">A widget that needs you lights up</span><span class="plac">Sample data, drawn in the app’s design</span></div>
       <div class="selector">
         <p class="plac" style="margin:0;color:var(--plac)">Whose menu bar? Pick one</p>
         <div class="dial">
@@ -304,8 +304,8 @@ details[open] summary::after{content:"";transform:rotate(90deg)}
   </div>
 
   <section id="cards" aria-labelledby="h-cards">
-    <div class="sh"><h2 id="h-cards">A card for anything you care about.</h2><p>Twenty-four ideas to start from, from a basil plant to a build. Each one is sample data in the format Ekiben really reads, and says how it was made.</p></div>
-    <div class="btnrow" role="group" aria-label="Filter cards">
+    <div class="sh"><h2 id="h-cards">A widget for anything you care about.</h2><p>Twenty-four ideas to start from, from a basil plant to a build. Each one is sample data in the format Ekiben really reads, and says how it was made.</p></div>
+    <div class="btnrow" role="group" aria-label="Filter widgets">
       <button class="pb" data-cat="All"><i></i>All</button><button class="pb" data-cat="Home"><i></i>Home</button><button class="pb" data-cat="Life"><i></i>Life</button><button class="pb" data-cat="Money"><i></i>Money</button><button class="pb" data-cat="Creators"><i></i>Creators</button><button class="pb" data-cat="Work"><i></i>Work</button><button class="pb" data-cat="Dev &amp; AI"><i></i>Dev &amp; AI</button>
     </div>
     <div class="ek gallery" id="gallery" aria-live="polite"></div>
@@ -313,7 +313,7 @@ details[open] summary::after{content:"";transform:rotate(90deg)}
   </section>
 
   <section id="ways" aria-labelledby="h-ways">
-    <div class="sh"><h2 id="h-ways">Add a card your way, with no code at all.</h2><p>Start with a form. Bring in an agent or a script only when you want a card nobody has made yet.</p></div>
+    <div class="sh"><h2 id="h-ways">Add a widget your way, with no code at all.</h2><p>Start with a form. Bring in an agent or a script only when you want a widget nobody has made yet.</p></div>
     <div class="ways">
       <div class="plate way">
         <h3>No code: fill a short form.</h3>
@@ -329,10 +329,10 @@ details[open] summary::after{content:"";transform:rotate(90deg)}
       </div>
       <div class="plate way">
         <h3>Or ask an agent in one sentence.</h3>
-        <p>Connect the agent you already use in two clicks. Ekiben shows you the exact file it changes first.</p>
+        <p>Connect the agent you already use from Ekiben’s Agents page. It shows you the exact file and entry it changes first, and keeps a backup.</p>
         <div class="ek prompt" aria-label="Sample request"><span>Show my local model’s speed in Ekiben</span><span class="cur" aria-hidden="true"></span></div>
         <p class="agents">Claude Code, Codex, Copilot CLI, omp, opencode, or any agent that can read a short local guide.</p>
-        <div class="proof"><b>6/6</b><p>tasks passed by a small, cheap model (DeepSeek V4.1 Flash), one fresh session per task, no help. One run per task: a good sign, not a promise.</p></div>
+        <div class="proof"><b>6/7</b><p>tasks passed by a small, cheap model (DeepSeek V4.1 Flash), one fresh session per task, no help. The miss: it said a long text was stored whole when Ekiben had shortened it. One run per task: a good sign, not a promise.</p></div>
       </div>
       <div class="plate way w3">
         <h3>Or script it: print one small JSON object.</h3>
@@ -354,14 +354,15 @@ echo '{"title":"Backup finished",
   </section>
 
   <section id="trust" aria-labelledby="h-trust">
-    <div class="sh"><h2 id="h-trust">You stay in charge.</h2><p>Your cards are plain files on your Mac, and nothing runs until you say so, whoever made the card.</p></div>
+    <div class="sh"><h2 id="h-trust">You stay in charge.</h2><p>Your widgets are plain files on your Mac, and nothing runs until you say so, whoever made the widget.</p></div>
     <div class="plate">
       <ul class="check">
         <li><span class="k">Scripts</span><span class="v">Run only when you approve</span><p>A script runs only after you click Approve, and again after any change to it. Agents can’t approve.</p></li>
-        <li><span class="k">Agents</span><span class="v">See only what you share</span><p>This Mac’s system cards by default. Everything else only when you mark a card readable.</p></li>
-        <li><span class="k">Keys and passwords</span><span class="v">Stay in your Keychain</span><p>A card names a key, never contains it. It reaches only the commands you approved.</p></li>
-        <li><span class="k">A broken source</span><span class="v">Says so</span><p>A failing card keeps its last good value, says how old it is and why it failed. It never passes for healthy.</p></li>
-        <li><span class="k">The Ekiben server</span><span class="v">This Mac only</span><p>Its server listens on this Mac only. It stays light on CPU and pauses while the Mac sleeps; measured figures come with each release.</p></li>
+        <li><span class="k">Agents</span><span class="v">See only what you share</span><p>This Mac’s system widgets by default. Everything else only when you mark a widget readable.</p></li>
+        <li><span class="k">Keys and passwords</span><span class="v">Stay in your Keychain</span><p>A widget names a key, never contains it. It reaches only the commands you approved.</p></li>
+        <li><span class="k">A broken source</span><span class="v">Says so</span><p>A failing widget keeps its last good value, says how old it is and why it failed. It never passes for healthy.</p></li>
+        <li><span class="k">Updates</span><span class="v">Checked, never installed</span><p>Once a day Ekiben asks GitHub whether a newer release exists, and shows a link if so. It sends no identifiers and downloads nothing. Turn it off in General.</p></li>
+        <li><span class="k">The Ekiben server</span><span class="v">This Mac only</span><p>Its server listens on this Mac only, behind a token. Sampling pauses while the Mac sleeps and picks up again on wake.</p></li>
       </ul>
     </div>
   </section>
@@ -378,11 +379,11 @@ echo '{"title":"Backup finished",
     <div class="lower">
       <div class="plate">
         <h2 id="h-faq" style="margin-bottom:6px">Questions</h2>
-        <details><summary>Do I need an AI agent or any code?</summary><p>No. Ready-made cards come with a short form. Agents and scripts are there when you want a card nobody has made yet.</p></details>
-        <details><summary>Is this a system monitor?</summary><p>It can show your Mac’s CPU and disk, but that is one card among any you like: a plant, a train, a stock, a build.</p></details>
+        <details><summary>Do I need an AI agent or any code?</summary><p>No. Ready-made widgets come with a short form. Agents and scripts are there when you want a widget nobody has made yet.</p></details>
+        <details><summary>Is this a system monitor?</summary><p>It can show your Mac’s CPU and disk, but that is one widget among any you like: a plant, a train, a stock, a build.</p></details>
         <details><summary>Where does the data come from?</summary><p>A script, a JSON URL on your Mac or tailnet, a push from a script or agent, built-in system stats, or a local AI model server.</p></details>
         <details><summary>Is it free?</summary><p>Yes. Ekiben is free and open source under the MIT licence.</p></details>
-        <details><summary>What can a card show?</summary><p>A value with a unit, a state with a coloured dot, a progress bar, a sparkline, gauges, rows and buttons. Any card can sit in the menu bar on its own as a pin.</p></details>
+        <details><summary>What can a widget show?</summary><p>A value with a unit and a sparkline, a state with its status, a progress bar, rows, tiles, up to four rings, and buttons you allow once. Any widget can sit in the menu bar on its own as a pin.</p></details>
       </div>
       <div class="plate">
         <h3>Build it from source</h3>
@@ -399,7 +400,7 @@ open ~/Applications/Ekiben.app</pre>
 
   <footer>
     <div class="row"><span class="jp" lang="ja">駅弁</span><p style="margin:0;max-width:56ch"><b style="color:var(--plac)">Ekiben</b> is the bento sold at Japanese train stations: grab what you need on the way. This one rides in your menu bar.</p></div>
-    <p style="margin-top:18px">Free and open source, MIT licence · <a href="https://github.com/areguig/ekiben">github.com/areguig/ekiben</a> · Every card value on this page is sample data. No trackers, no cookies.</p>
+    <p style="margin-top:18px">Free and open source, MIT licence · <a href="https://github.com/areguig/ekiben">github.com/areguig/ekiben</a> · Every widget value on this page is sample data. No trackers, no cookies.</p>
   </footer>
 </div>
 <script>
@@ -459,10 +460,10 @@ const EK = (() => {
     { id: 'dryer', cat: 'Home', title: 'Dryer', ic: 'washer', ac: 'teal', badge: '4 min ago', state: ['ok', 'Done'], src: ['Push', 'a smart plug noticing the power drop'] },
     { id: 'bins', cat: 'Home', title: 'Bins', ic: 'bin', ac: 'gray', badge: 'Tue', state: ['muted', 'Recycling tonight'], src: ['Script', 'the council calendar'] },
 
-    { id: 'build', cat: 'Work', title: 'Build', ctx: 'main', ic: 'hammer', ac: 'purple', wide: 1, need: { st: 'err', word: 'Failed' }, mono: '3 tests failed in api/auth · 6 min ago', btns: ['Try Again', 'Details', 'Open Run'], src: ['Agent', 'asked Claude Code in one sentence'], pin: ['hammer', 'Build', 'e'] },
+    { id: 'build', cat: 'Work', title: 'Build', ctx: 'main', ic: 'hammer', ac: 'purple', wide: 1, need: { st: 'err', word: 'Failed' }, mono: '3 tests failed in api/auth · 6 min ago', btns: ['Run Again', 'Open Run'], src: ['Agent', 'asked Claude Code in one sentence'], pin: ['hammer', 'Build', 'e'] },
     { id: 'cluster', cat: 'Work', title: 'prod cluster', ic: 'cloud', ac: 'gray', badge: 'eu-west', big: ['12/12', 'pods ready'], src: ['Template', 'Kubernetes health'] },
     { id: 'issues', cat: 'Work', title: 'Open issues', ic: 'issue', ac: 'blue', badge: 'acme/app', big: ['37', ''], spark: [44, 43, 41, 42, 40, 39, 37], src: ['Template', 'GitHub count'] },
-    { id: 'oncall', cat: 'Work', title: 'On call', ic: 'phone', ac: 'indigo', state: ['busy', 'You, until Mon 9:00'], rows: [['Pages this week', '2'], ['Next', 'Priya']], src: ['Script', 'the rota spreadsheet'] },
+    { id: 'oncall', cat: 'Work', title: 'On call', ic: 'phone', ac: 'blue', state: ['busy', 'You, until Mon 9:00'], rows: [['Pages this week', '2'], ['Next', 'Priya']], src: ['Script', 'the rota spreadsheet'] },
 
     { id: 'channel', cat: 'Creators', title: 'My channel', ic: 'play', ac: 'purple', badge: '+120 this week', big: ['12.4k', 'subs'], spark: [11.6, 11.7, 11.9, 12, 12, 12.2, 12.4], col: 1, src: ['Template', 'YouTube channel'], pin: ['play', '12.4k'] },
     { id: 'novel', cat: 'Creators', title: 'Novel draft', ic: 'pen', ac: 'orange', badge: '+1,120 today', prog: ['61,240 of 90,000 words', .68], src: ['Script', 'a word count of one folder'] },
@@ -627,7 +628,7 @@ ekWire({
   onProfile: panel,
   galleryEl: document.getElementById('gallery'),
   filterSel: '.pb',
-  groupHead: (k, n) => `<div class="grp"><span class="plac">${EK.esc(k)}</span><span class="plac">${n} cards</span></div>`,
+  groupHead: (k, n) => `<div class="grp"><span class="plac">${EK.esc(k)}</span><span class="plac">${n} widgets</span></div>`,
   onFilter: () => {
     document.querySelectorAll('#gallery .bento > *').forEach(n => {
       const w = document.createElement('div');
