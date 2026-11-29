@@ -97,3 +97,21 @@ struct HalfSlotTests {
         #expect(HalfSlots(nil, compact: false, paused: true).value == .empty)
     }
 }
+
+struct PanelKeyTests {
+    private let rows = Bento.rows([("a", .half), ("b", .half), ("c", .full)], columns: 2)
+
+    @Test func theFirstArrowShowsFocusThenArrowsMoveLikeTheWindow() {
+        #expect(PanelKeys.outcome(.downArrow, from: "a", showsFocus: false, rows: rows) == .showFocus)
+        #expect(PanelKeys.outcome(.rightArrow, from: "a", showsFocus: true, rows: rows) == .move("b"))
+        #expect(PanelKeys.outcome(.downArrow, from: "b", showsFocus: true, rows: rows) == .move("c"))
+        #expect(PanelKeys.outcome(.upArrow, from: "c", showsFocus: true, rows: rows) == .move("a"))
+        #expect(PanelKeys.outcome(.upArrow, from: "a", showsFocus: true, rows: rows) == .ignored)
+    }
+
+    @Test func returnOpensTheFocusedCardsDetailsOnlyOnceFocusShows() {
+        #expect(PanelKeys.outcome(.return, from: "b", showsFocus: true, rows: rows) == .open("b"))
+        #expect(PanelKeys.outcome(.return, from: "b", showsFocus: false, rows: rows) == .ignored)
+        #expect(PanelKeys.outcome(.space, from: "b", showsFocus: true, rows: rows) == .ignored)
+    }
+}

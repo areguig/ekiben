@@ -19,6 +19,10 @@ struct PanelView: View {
     @State private var bannerShown: String?
     /// The card a summary link just pointed at: outlined for a moment.
     @State private var flashed: String?
+    /// The card the arrow keys start from. The first card takes focus when the panel opens, but shows its ring only once
+    /// an arrow key is pressed, as a menu highlights nothing until you do.
+    @FocusState private var focusedCard: String?
+    @State private var showsFocus = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -43,12 +47,17 @@ struct PanelView: View {
             if model.widgets.isEmpty && model.state.broken.isEmpty {
                 EmptyPanel(model: model)
             } else {
-                cards
+                cards(proxy)
             }
             if model.asker.phase != .idle { AskAnswer(model: model) }
         }
         .padding(14)
         .frame(width: Metrics.panelWidth)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            guard note.object is PanelWindow else { return }
+            showsFocus = false
+            focusedCard = visibleRows.first?.first?.id
+        }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { totalHeight = $0; chromeHeight = max(0, totalHeight - cardsHeight) }
         .animation(.snappy(duration: 0.25), value: model.widgets.map(\.id))
         .animation(.snappy(duration: 0.25), value: bannerShown)
@@ -134,11 +143,27 @@ struct PanelView: View {
         return true
     }
 
-    private func card(_ widget: Widget, half: Bool) -> some View {
+    private func card(_ widget: Widget, half: Bool, proxy: ScrollViewProxy) -> some View {
         WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id), compact: compact,
-                   highlighted: model.asker.touched.contains(widget.id) || dropTarget == widget.id || flashed == widget.id,
+                   highlighted: model.asker.touched.contains(widget.id) || dropTarget == widget.id || flashed == widget.id
+                       || (showsFocus && focusedCard == widget.id),
                    half: half)
             .id(widget.id)
+            .focusable()
+            .focused($focusedCard, equals: widget.id)
+            .focusEffectDisabled()
+            .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .return]) { press in
+                switch PanelKeys.outcome(press.key, from: widget.id, showsFocus: showsFocus, rows: visibleRows) {
+                case .showFocus: showsFocus = true
+                case let .move(id): focusedCard = id
+                    withAnimation(.snappy(duration: 0.2)) { proxy.scrollTo(id) }
+                case let .open(id): Windows.shared.show(.details(id))
+                case .ignored: return .ignored
+                }
+                return .handled
+            }
+            // A focused card would keep Escape from the panel, which closes on it like a menu.
+            .onExitCommand { NSApp.keyWindow?.cancelOperation(nil) }
             .transition(.opacity.combined(with: .scale(scale: 0.97)))
             .draggable(widget.id) {
                 Label(widget.title, systemImage: widget.symbol).padding(8)
@@ -151,7 +176,18 @@ struct PanelView: View {
             }
     }
 
-    private var cards: some View {
+    /// The rows on screen, group after group, for the arrow keys: the same layout `cards` draws.
+    private var visibleRows: [[Bento.Cell]] {
+        WidgetSection.make(model.widgets, hiding: groups.hidden)
+            .filter { section in section.name.map { !groups.collapsed.contains($0) } ?? true }
+            .flatMap(rows)
+    }
+
+    private func rows(_ section: WidgetSection) -> [[Bento.Cell]] {
+        Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.state.sample($0.id))) }, columns: 2)
+    }
+
+    private func cards(_ proxy: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(spacing: compact ? 6 : 10) {
                 ForEach(WidgetSection.make(model.widgets, hiding: groups.hidden)) { section in
@@ -162,10 +198,10 @@ struct PanelView: View {
                     }
                     if section.name.map({ !groups.collapsed.contains($0) }) ?? true {
                         // Two columns: single values pack two to a row, rich cards and cards that need you take it.
-                        let rows = Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.state.sample($0.id))) }, columns: 2)
+                        let rows = rows(section)
                         BentoGrid(rows: rows, columns: 2, width: Metrics.panelWidth - 28, spacing: compact ? 6 : Bento.spacing) { id in
                             if let widget = section.widgets.first(where: { $0.id == id }) {
-                                card(widget, half: rows.contains { $0.contains { $0.id == id && $0.span == 1 } })
+                                card(widget, half: rows.contains { $0.contains { $0.id == id && $0.span == 1 } }, proxy: proxy)
                             }
                         }
                     }

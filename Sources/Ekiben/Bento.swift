@@ -69,6 +69,19 @@ enum Bento {
     }
 }
 
+/// The menu bar panel's keys on a focused card: the first arrow only shows where focus is, the next ones move it the
+/// way the window's do (`Bento.move`), and Return opens the card's details. Escape closes the panel, as for a menu.
+enum PanelKeys {
+    enum Outcome: Equatable { case showFocus, move(String), open(String), ignored }
+
+    nonisolated static func outcome(_ key: KeyEquivalent, from id: String, showsFocus: Bool, rows: [[Bento.Cell]]) -> Outcome {
+        if key == .return { return showsFocus ? .open(id) : .ignored }
+        guard let step = CardGrid.Step(key) else { return .ignored }
+        guard showsFocus else { return .showFocus }
+        return Bento.move(from: id, step, in: rows).map(Outcome.move) ?? .ignored
+    }
+}
+
 /// Lays out rows of cells at a given width; cards in a row share its height.
 struct BentoGrid<Content: View>: View {
     let rows: [[Bento.Cell]]
