@@ -1,0 +1,182 @@
+# Ekiben reference
+
+Usage, widget files, script output and local integrations. For installation, see the [README](../README.md); for release builds, see [Releasing](RELEASING.md).
+
+Ekiben’s menu bar panel and its window show the same widgets. The window contains Widgets, Inbox, Add Widget, General, Keys and Agents. Widgets keep their order and can be grouped, collapsed, pinned or given a size.
+
+## You stay in charge
+
+- A script or button command runs only after you approve it, and again after any change to it or to a file it runs. Agents can't approve.
+- Agents read only the widgets you mark as readable (this Mac's system widgets by default). Inbox reading is a separate switch in **Agents**. Widget and inbox text reaches agents marked as untrusted data.
+- API keys stay in your Keychain. A widget names a key; it never contains it.
+- Control requests to the local server require a token; it listens on `127.0.0.1` only. Web sources can reach this Mac and your tailnet only; public APIs go through scripts you approve.
+- Widgets, scripts and pushed state are plain files in `~/.config/ekiben`.
+
+## First steps
+
+1. Open Ekiben. Click its menu bar icon or press **⌥⌘E** to show the panel.
+2. Click **Add Your First Widget**, pick one from the library, fill its form and click **Add Widget**. A template that runs a script waits for your **Approve**.
+3. Right-click a widget, or use its **…** menu, to edit, pin, pause, refresh or see its details.
+4. To let an agent build widgets, open **Agents** in the window (see below).
+
+## Everyday use
+
+The panel has **⌘N** to add a widget, **⌘R** to refresh all, **⌘Z** to undo the last widget edit, **⌘,** for settings, and **Esc** to close. Change or turn off the shortcut in **General**. If the menu bar icon is hidden (behind the notch, for example), the shortcut still works, and opening Ekiben again from Spotlight shows the panel.
+
+Turn on notifications in **General**; macOS asks for permission then. Allowed warning/error transitions, approval or execution problems, finished jobs (`busy` → `ok`, or progress reaching 1) and new inbox reports can notify; nothing is sent for what was already true at launch. A widget can opt out in its editor. Source warnings require `alerts=all`; source errors require `all` or `errors`. Completion notices require `all`. Approval, script changes, failed execution/timeouts and rejected output bypass that level; pause, global permission and the per-widget notification switch still apply.
+
+Links open places and refresh widgets, for example from Shortcuts: `ekiben://open`, `ekiben://widgets`, `ekiben://inbox`, `ekiben://add`, `ekiben://settings`, `ekiben://edit/<id>`, `ekiben://details/<id>` and `ekiben://refresh/<id>`. Links never press a widget's buttons.
+
+## Display and attention
+
+- **Automatic size** uses half a row when the content fits: at most three rows and two rings, no tiles, subtitle or progress, and no row text that would be cut off. Small shows a value/state and one line; other content is in Details. Wide always takes the row. Approval and execution problems keep enough space to be readable; actionable source errors widen too.
+- **Groups** can be collapsed, and the panel can hide selected groups. Its summary counts hidden groups separately.
+- **Pins** show one value, without rotation. `pinShows` selects a reported label or `Main value`. Automatic prefers the script’s `pin`, then the worst error/warning among gauges, rows and tiles, then the main value and unit, then state. Ties keep report order. If a selected label disappears, it falls back to Automatic. Pin text is limited to 24 characters; labels shorten before the chosen value. Repeated labels select the first match: main value, gauges, rows, tiles.
+- **Alert levels** (`all`, `errors`, `never`) filter source-reported attention. Quieted warning/error widgets count as `quiet`, not `fine`; their own colours and words remain, and pins use neutral marks. Approval, script changes and execution/output failures remain actionable. The existing pause and notification opt-out rules still apply.
+- **Failures and freshness:** the last successful data stays visible with its real age after a failed run. Freshness advances on every successful sample, even if the value is unchanged. Sampling pauses during sleep and recovers on wake and after the network returns. Command concurrency, duration and captured output are bounded.
+- **Updates:** once a day Ekiben checks GitHub for a newer release and offers its release-page link in General and the panel. It sends no identifiers and downloads or installs nothing. It can send one notification per new version when global notifications are enabled. Disable the check or use Check Now in General.
+
+## Connect an agent
+
+Setup supports Claude Code, Codex, Copilot CLI, omp and opencode. Open Ekiben's window (**… → Open Ekiben** in the panel), go to **Agents**, pick your agent and click **Preview Setup…**. You see the exact file and entry that change; **Connect** adds only Ekiben's entry and keeps a backup. Agents talk to Ekiben through the bundled `ekiben-cli mcp` bridge, so no token is written into their settings.
+
+For any other agent on this Mac, **Copy Prompt** gives one line that points it to Ekiben's local guide (`~/.config/ekiben/guide.md`, also served at `http://127.0.0.1:7650/guide.md`).
+
+Then ask: *"Add a widget with the open issues of owner/repo"*, *"Show my build's progress in Ekiben"*, *"Why is my disk so full?"*.
+
+Ekiben can also start an agent itself: the "Describe a widget" box at the top of Add Widget, and **Ask Agent to Fix** on a broken widget. That agent is Claude Code by default, or a custom command set in **Agents**. It uses Ekiben's tools and can write scripts; those scripts still need your approval.
+
+The server listens on `127.0.0.1:7650` only (`EKIBEN_PORT` changes the port). MCP, pushed state and inbox submissions require the token in `~/.config/ekiben/token`; `/health` and `/guide.md` are readable without it, on loopback only. The MCP reference is in the guide: the `guide` tool with `{"topic":"reference"}`.
+
+## Inbox
+
+Report from a script or cron job; the app must be running. Clicking a notification opens its report:
+
+```sh
+echo '{"title":"Backup finished","severity":"success","source":"nightly","dedupKey":"backup-2026-11-28"}' \
+  | /Applications/Ekiben.app/Contents/MacOS/ekiben-cli report --json -
+```
+
+(Use the path where Ekiben.app is installed.) `severity` is `info`, `success`, `warning` or `error`; `body` and an `http(s)` `link` are optional. Sending the same `source` and `dedupKey` again doesn't add a second report. Agents use the MCP `report` tool, and other programs can `POST /inbox` with the token. Agents can read the inbox only if you turn that on in **Agents**.
+
+## Widgets
+
+A widget is a JSON file in `~/.config/ekiben/widgets/<id>.json`. Add one from the library, edit it in its editor or by hand, or let an agent do it. Changes show within a second.
+
+```json
+{
+  "id": "gpu",
+  "title": "GPU",
+  "icon": "thermometer.medium",
+  "every": 30,
+  "source": { "type": "command", "command": ["/bin/sh", "~/.config/ekiben/scripts/gpu-temp.sh"] }
+}
+```
+
+| Source | What it does |
+|---|---|
+| `command` | Runs a program (argv, no shell). It prints one schema v1 object. Needs your approval. |
+| `http` | GETs a URL on this Mac or your tailnet. It returns schema v1, or any JSON mapped with `"map": {"value": "$.queue.length"}`. |
+| `push` | Nothing is polled. Agents call `set_state`, scripts `POST /state/<id>`. |
+| `system` | Set `metric` to `cpu`, `memory`, `disk`, `thermal` or `overview` (rings). |
+| `openai` | An OpenAI-compatible model server: stopped, starting, ready or generating, plus speed and context when the server reports them (MTPLX, llama.cpp). |
+
+Required fields: `id` (1–40 lowercase letters, digits or hyphens, starting with a letter or digit), `title` (1–40 characters) and `source`. `source.command` is an argv array: name the program first; shell syntax is not interpreted. For shell scripts, invoke `/bin/sh` explicitly or make the script executable. `source.timeout` is 0.5–60 seconds (default 10). HTTP maps support schema-v1 text/number fields, not nested arrays.
+
+Optional fields:
+
+| Field | What it does |
+|---|---|
+| `agents` | Whether agents can read the widget: only `system` sources by default. User-only through MCP. |
+| `icon`, `accent` | An SF Symbol, and one of `blue`, `green`, `orange`, `purple`, `pink`, `teal`, `gray`. |
+| `every` | Seconds between samples, 2 to 86400 (default 10). |
+| `group`, `order` | The group (1–30 characters), and its place (lower first). `preset` records which template/preset made it. |
+| `size` | `auto` (default), `small` or `wide`. |
+| `pinned`, `pinShows` | Pin it to the menu bar; `pinShows` is a reported label (1–40 characters) or `"Main value"`, left out for Automatic. |
+| `alerts` | `all` (default), `errors` or `never`. Set in the editor; agents can't change it. |
+| `showWarnings` | Show shortening notes in Details (off by default). Copied reports and MCP replies always retain them. |
+| `paused`, `notify`, `staleAfter` | Stop automatic sampling; opt out of notifications with `false`; mark data stale after these seconds. |
+| `credentials` | Environment variable → name of a key saved in **Keys**. |
+| `actions` | Buttons: `[{"id": "restart", "label": "Restart", "command": [...], "when": ["ok"]}]`. `when` lists the statuses in which the button shows. |
+
+The `agents` field controls whether agents can read a widget: by default only `system` widgets are readable. Agents cannot set or change `agents` or `alerts` through MCP; updates preserve the owner’s stored settings. Manual refresh still works while paused. Polled widgets become stale after three refresh intervals or 30 seconds, whichever is longer; push widgets show the age of the last push and become stale only when `staleAfter` is set.
+
+Undo restores widget files and scripts changed by the last operation, as long as nothing changed them since. It never reverses commands, remote effects or approvals.
+
+## Widget output
+
+Schema v1. Every field is optional except `v`:
+
+```json
+{
+  "v": 1,
+  "status": "busy",
+  "state": "Running tests",
+  "value": 42, "unit": "°C",
+  "spark": [38, 40, 42],
+  "progress": 0.75, "progressLabel": "9 / 12",
+  "rows": [{ "label": "Failures", "value": "0", "status": "ok" }],
+  "tiles": [{ "label": "Up", "value": "12/12" }],
+  "gauges": [{ "label": "CPU", "value": 0.34 }],
+  "pin": "42°"
+}
+```
+
+`status` is one of `ok`, `warn`, `error`, `busy`, `muted`. `title`, `subtitle` and `icon` can also change what the widget shows. At most 12 rows, 4 tiles and 4 gauges; `progress` and gauge values go from 0 to 1. Text that's too long is shortened with "…" and lists that are too long keep their first items (spark keeps its newest 120), so a long title never blanks a widget. Only the shortened text is kept in stored output. Details shows shortening notes only when `showWarnings` is true; copied reports and MCP replies always include them. `get_widget` keeps reporting the note until fresh output replaces it. Wrong types, a missing `v`, or an unknown status or field are errors. The guide's reference (`guide` with `{"topic":"reference"}`) lists every limit.
+
+
+### Output fields and limits
+
+| Field | Type and limit |
+| --- | --- |
+| `v` | Required; `1`. |
+| `status` | `ok`, `warn`, `error`, `busy` or `muted`. |
+| `state`, `title`, `icon`, `progressLabel` | Text, at most 60 characters each. `icon` is an SF Symbol name. |
+| `subtitle` | Text, at most 120 characters. |
+| `value` | A number or text; stored text is limited to 24 characters. |
+| `unit` | Text, at most 16 characters. Percent units join without a space: `63% used`. |
+| `pin` | Text, at most 24 characters. Used first by Automatic pin selection. |
+| `spark` | Up to 120 numbers, oldest first. Longer lists keep the newest 120. |
+| `progress` | A number from 0 to 1. |
+| `rows` | Up to 12 `{label, value, status?}` objects; label 40 characters, value 60. |
+| `tiles` | Up to 4 `{label, value, status?}` objects; label 40 characters, value 60. |
+| `gauges` | Up to 4 `{label, value, status?}` objects; label 20 characters, numeric value from 0 to 1. |
+
+Rows and tiles accept text or numeric values; `status` uses the same five words everywhere. Overlong rows, tiles and gauge lists keep their first items. Overlong text ends in `…`. Wrong structure, wrong types, missing `v`, unknown statuses and unknown fields are errors rather than shortening warnings.
+
+Push from another local program (the widget must already use the `push` source):
+
+```sh
+{ printf 'Authorization: Bearer '; cat ~/.config/ekiben/token; printf '\n'; } |
+  curl --header @- --header 'Content-Type: application/json' \
+       --data '{"v":1,"state":"Deploying","progress":0.4}' http://127.0.0.1:7650/state/deploy
+```
+
+## Templates
+
+Stock quote, GitHub count, YouTube channel, Kubernetes health and Claude usage are editable templates. They live in `~/.config/ekiben/templates/<id>/`: a `template.json` that declares the form (fields, choices, key references, refresh interval) and a `run.js` script run by macOS (`osascript -l JavaScript`). macOS supplies that runner; individual templates may also need a provider CLI such as `gh` or `kubectl`. Edit them or add your own folder in the same format; they appear in the library. App updates never overwrite a template you changed: a newer version is kept aside and the library says so.
+
+## Develop
+
+Tests build with Swift 6.2 (Xcode 26) or newer. Building the app with `scripts/build-app.sh` needs Swift 6.4 (Xcode 27) or newer, so the bundled templates are found after install.
+
+```sh
+git clone https://github.com/areguig/ekiben && cd ekiben
+scripts/build-app.sh            # builds ~/Applications/Ekiben.app
+open ~/Applications/Ekiben.app
+swift test                      # core, MCP and app logic tests
+scripts/e2e.sh                  # runs the real app on a throwaway folder, drives it over MCP and HTTP, saves UI snapshots
+```
+
+`Ekiben --home <folder> --port <n> --snapshot <folder>` runs on another data folder and port, saves PNGs of the UI (panel, every page of the window, editor and details), then quits. Add `--no-menu-bar` for isolated tests: no menu bar items and no global shortcut. Debug builds and instances with a custom data folder are labelled in the menu bar and panel.
+
+| Module | Role |
+|---|---|
+| `EkibenCore` | Widget and output formats, validation, stores, approvals, Keychain references, templates, the inbox, the polling engine, the update check. No UI. |
+| `EkibenMCP` | The MCP tools and the local HTTP server. |
+| `EkibenCLI` | `ekiben-cli`: inbox reports from scripts and the stdio bridge for agents. |
+| `Ekiben` | The SwiftUI menu bar app. |
+
+## Name and license
+
+*Ekiben* (駅弁) is the bento sold at Japanese train stations. The app uses SwiftUI, system colours and SF Symbols. Licensed under [MIT](../LICENSE).
