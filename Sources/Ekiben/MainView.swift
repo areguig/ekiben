@@ -10,8 +10,11 @@ struct MainView: View {
         NavigationSplitView {
             List(selection: $nav.destination) {
                 Section {
-                    row("Widgets", "square.grid.2x2", .widgets, badge: attentionCount)
-                    row("Inbox", "tray", .inbox, badge: model.state.unreadCount)
+                    // Badges read card state in their own views, so a sample redraws a badge, not the window.
+                    SidebarBadge(title: "Widgets", symbol: "square.grid.2x2") { model.widgets.filter { model.needsUser($0) }.count }
+                        .tag(Navigation.Destination.widgets)
+                    SidebarBadge(title: "Inbox", symbol: "tray") { model.state.unreadCount }
+                        .tag(Navigation.Destination.inbox)
                 }
                 Section("Add Widget") {
                     row("All Widgets", "plus.square.on.square", .add(nil))
@@ -37,10 +40,6 @@ struct MainView: View {
             .tag(destination)
     }
 
-    private var attentionCount: Int {
-        model.widgets.filter { model.needsUser($0) }.count
-    }
-
     @ViewBuilder private var detail: some View {
         switch nav.destination {
         case .widgets:
@@ -57,6 +56,15 @@ struct MainView: View {
             AgentsPage(model: model).navigationTitle("Agents")
         }
     }
+}
+
+/// A sidebar row whose badge count is read inside its own body.
+private struct SidebarBadge: View {
+    let title: String
+    let symbol: String
+    let count: () -> Int
+
+    var body: some View { Label(title, systemImage: symbol).badge(count()) }
 }
 
 /// Every widget at full size, as a dashboard. Select one to edit it or see how its last update went, beside it.
