@@ -139,6 +139,8 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
     public var paused: Bool?
     /// Per-widget notification opt-out; global permission is still required.
     public var notify: Bool?
+    /// Show shortening notes in Details. Diagnostics and agent replies always retain them.
+    public var showWarnings: Bool?
     /// Expected maximum sample age, in seconds. Push widgets have no default.
     public var staleAfter: Double?
     /// Environment name → Ekiben Keychain reference. Never the credential value.
@@ -153,11 +155,11 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
     public init(id: String, title: String, icon: String? = nil, accent: Accent? = nil, every: Double? = nil, source: Source,
                 pinned: Bool? = nil, actions: [Action]? = nil, order: Int? = nil, preset: String? = nil,
                 paused: Bool? = nil, notify: Bool? = nil, staleAfter: Double? = nil, credentials: [String: String]? = nil,
-                group: String? = nil, agents: Bool? = nil, size: WidgetSize? = nil) {
+                group: String? = nil, agents: Bool? = nil, size: WidgetSize? = nil, showWarnings: Bool? = nil) {
         self.id = id; self.title = title; self.icon = icon; self.accent = accent; self.every = every
         self.source = source; self.pinned = pinned; self.actions = actions; self.order = order; self.preset = preset
         self.paused = paused; self.notify = notify; self.staleAfter = staleAfter; self.credentials = credentials
-        self.group = group; self.agents = agents; self.size = size
+        self.group = group; self.agents = agents; self.size = size; self.showWarnings = showWarnings
     }
 
     /// Agents may read this card's data: its own setting, or by default only built-in system metrics,

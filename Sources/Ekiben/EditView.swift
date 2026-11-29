@@ -118,6 +118,14 @@ struct WidgetEditor: View {
                 }
 
                 Section {
+                    Toggle("Show script warnings", isOn: flag(\.showWarnings, default: false))
+                } header: {
+                    Text("Script Warnings")
+                } footer: {
+                    Text("Show shortening notes in Details. Copied reports and agent replies always include them.").settingsFooter()
+                }
+
+                Section {
                     Toggle("Readable by agents", isOn: agentsBinding)
                 } header: {
                     Text("Agents")

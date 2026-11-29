@@ -62,3 +62,5 @@ The Edit inspector (live, template fields first, Advanced holding script, JSON, 
 - **Panel Ask box: removed.** It cost ~90 pt of every glance, said "Claude Code" to people who don't use it, and duplicated what connected agents do. "Describe a card…" stays in Add Widget when an agent is installed.
 - **Per-card colour stays** (owner decision). Status overrides it only on a card that needs you, and always comes with a word.
 - **App icon and menu bar glyph:** keep `takeoutbag.and.cup.and.straw` with its one dot; an app-icon concept (a lacquered station bento from above, one compartment lit) is in REDESIGN.md.
+
+- **Script warnings: quiet by default.** `showWarnings: true` opts one widget into orange shortening notes in Details. Missing/false hides them there; copied reports and MCP diagnostics always retain them. Agents may set this field.

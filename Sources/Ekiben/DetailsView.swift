@@ -61,8 +61,10 @@ struct DetailsView: View {
                 Text(message).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
             // Fitted, not refused: the card shows, and the script's author learns what to trim.
-            ForEach(report.shortened, id: \.self) { note in
-                Label(note, systemImage: "scissors").font(.callout).foregroundStyle(.orange)
+            if widget.showWarnings == true {
+                ForEach(report.shortened, id: \.self) { note in
+                    Label(note, systemImage: "scissors").font(.callout).foregroundStyle(.orange)
+                }
             }
             LabeledContent(report.outcome.ran ? "Finished" : "Checked") {
                 Text(report.finishedAt.formatted(date: .abbreviated, time: .standard))
