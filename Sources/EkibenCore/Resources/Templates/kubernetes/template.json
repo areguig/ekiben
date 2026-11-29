@@ -1,9 +1,10 @@
 {
   "v": 1,
   "id": "kubernetes",
-  "revision": 1,
+  "revision": 2,
   "title": "Kubernetes health",
-  "summary": "Pods or deployments not ready, read with kubectl. Choose a namespace; blank context uses kubectl current context.",
+  "summary": "Pods or deployments that aren't ready in a namespace.",
+  "details": "Read with kubectl. A blank context uses kubectl's current context.",
   "icon": "shippingbox",
   "category": "Development",
   "every": 30,

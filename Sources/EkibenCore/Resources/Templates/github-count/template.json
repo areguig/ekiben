@@ -1,9 +1,10 @@
 {
   "v": 1,
   "id": "github-count",
-  "revision": 1,
+  "revision": 2,
   "title": "GitHub count",
-  "summary": "Issue or pull request counts through gh. Uses gh auth login, or an optional GH_TOKEN Keychain reference.",
+  "summary": "How many issues or pull requests a repository has.",
+  "details": "Read with gh. Uses gh auth login, or an optional GH_TOKEN key from Keys.",
   "icon": "number.square",
   "category": "Development",
   "every": 300,

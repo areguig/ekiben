@@ -323,7 +323,7 @@ public struct Tools: Sendable {
     }
 
     static func describe(_ preset: Preset) -> String {
-        "\(preset.id) — \(preset.title): \(preset.summary)\n" + preset.params.map { param in
+        "\(preset.id) — \(preset.title): \(preset.summary)\(preset.details.map { " " + $0 } ?? "")\n" + preset.params.map { param in
             let kind: String
             switch param.kind {
             case .text: kind = ""

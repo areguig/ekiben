@@ -16,7 +16,10 @@ public struct Preset: Sendable, Identifiable {
 
     public let id: String
     public let title: String
+    /// What the widget shows, in plain words: the library tile's line.
     public let summary: String
+    /// How it gets its data, for the form's footer and agents: providers, protocols, requirements.
+    public var details: String? = nil
     public let icon: String
     public let category: String
     public let params: [Param]
@@ -101,7 +104,8 @@ public extension Preset {
 
     static let modelServer = Preset(
         id: "model-server", title: "Local model server",
-        summary: "An OpenAI-compatible server (MTPLX, llama.cpp, LM Studio, vLLM…): state, model, speed, start and stop.",
+        summary: "Whether your local model server is up, which model it runs and how fast.",
+        details: "Any OpenAI-compatible server: MTPLX, llama.cpp, LM Studio, vLLM… Optional commands add Start and Stop buttons.",
         icon: "brain.head.profile", category: "Local AI",
         params: [
             Param(name: "title", summary: "widget title", fallback: "Local model"),
@@ -119,7 +123,8 @@ public extension Preset {
 
     static let system = Preset(
         id: "system", title: "System",
-        summary: "CPU, memory, disk and thermal state of this Mac. Built in, no script.",
+        summary: "CPU, memory, disk and thermal state of this Mac.",
+        details: "Built in, no script.",
         icon: SystemMetric.icon("overview"), category: "System",
         params: [Param(name: "metric", summary: SystemMetric.all.joined(separator: " | "), fallback: "overview", kind: .choice(SystemMetric.all))],
         build: { p in
@@ -131,14 +136,16 @@ public extension Preset {
 
     static let agentJob = Preset(
         id: "agent-job", title: "Agent job",
-        summary: "Progress that an agent or a script pushes (MCP set_state or POST /state/<id>). Nothing is polled.",
+        summary: "The progress of a job that a script or an agent reports.",
+        details: "Nothing is polled: the job pushes its state with MCP set_state or POST /state/<id>.",
         icon: "terminal", category: "Jobs",
         params: [Param(name: "title", summary: "widget title", fallback: "Agent job")],
         build: { p in Widget(id: slug(p["title"]!), title: p["title"]!, icon: "terminal", accent: .orange, source: .push) })
 
     static let jsonURL = Preset(
         id: "json-url", title: "JSON from a URL",
-        summary: "One value read from any JSON endpoint on this Mac or your tailnet.",
+        summary: "One value from a web address on this Mac or your tailnet.",
+        details: "Reads a JSON endpoint and picks the value with a JSONPath, e.g. $.data.count.",
         icon: "network", category: "Network",
         params: [
             Param(name: "title", summary: "widget title", fallback: nil),
@@ -155,7 +162,8 @@ public extension Preset {
 
     static let script = Preset(
         id: "script", title: "Custom script",
-        summary: "Any program that prints one schema-v1 JSON object. It runs only after you approve it.",
+        summary: "Anything a script can print. It runs only after you approve it.",
+        details: "The program prints one JSON object in Ekiben's widget format (schema v1).",
         icon: "chevron.left.forwardslash.chevron.right", category: "Custom",
         params: [
             Param(name: "title", summary: "widget title", fallback: nil),

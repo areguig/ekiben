@@ -17,7 +17,7 @@ struct LibraryView: View {
     private var presets: [Preset] {
         model.presets.filter { preset in
             (nav.libraryCategory == nil || preset.category == nav.libraryCategory)
-                && (search.isEmpty || "\(preset.title) \(preset.summary) \(preset.category)".localizedCaseInsensitiveContains(search))
+                && (search.isEmpty || "\(preset.title) \(preset.summary) \(preset.details ?? "") \(preset.category)".localizedCaseInsensitiveContains(search))
         }
     }
 
@@ -128,7 +128,7 @@ struct PresetEditor: View {
                 } header: {
                     Label(preset.title, systemImage: preset.icon)
                 } footer: {
-                    Text(preset.summary).settingsFooter()
+                    Text([preset.summary, preset.details].compactMap { $0 }.joined(separator: " ")).settingsFooter()
                 }
                 Section {
                     RefreshPicker(every: $options.every, fallback: presetDefault)

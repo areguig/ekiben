@@ -1,9 +1,10 @@
 {
   "v": 1,
   "id": "youtube-channel",
-  "revision": 1,
+  "revision": 2,
   "title": "YouTube channel",
-  "summary": "Public statistics from YouTube Data API v3. Requires a key reference; subscribers may be rounded or hidden.",
+  "summary": "Subscribers, views or videos of a YouTube channel.",
+  "details": "Public statistics from the YouTube Data API v3; needs an API key. Subscriber counts may be rounded or hidden.",
   "icon": "play.rectangle",
   "category": "Web",
   "every": 900,

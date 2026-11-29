@@ -30,6 +30,7 @@ struct TemplateManifest: Codable, Sendable {
     var revision: Int
     var title: String
     var summary: String
+    var details: String?
     var icon: String
     var category: String
     var every: Double
@@ -41,7 +42,7 @@ struct TemplateManifest: Codable, Sendable {
         var errors: [String] = []
         if v != 1 || revision < 1 { errors.append("v must be 1; revision must be positive") }
         if !Self.name(id) || id.count > 40 { errors.append("id: lower-case letters, digits and hyphens, at most 40") }
-        if title.isEmpty || title.count > 60 || summary.count > 1000 || category.isEmpty || category.count > 60 || icon.count > 80 { errors.append("title/summary/category/icon: invalid length") }
+        if title.isEmpty || title.count > 60 || summary.count > 1000 || (details?.count ?? 0) > 1000 || category.isEmpty || category.count > 60 || icon.count > 80 { errors.append("title/summary/category/icon: invalid length") }
         if !every.isFinite || !(2...86400).contains(every) || !timeout.isFinite || !(0.5...60).contains(timeout) { errors.append("every: 2…86400 seconds; timeout: 0.5…60 seconds") }
         if script.isEmpty || script.hasPrefix(".") || script.contains("/") || script.contains("\\") || script.count > 100 { errors.append("script: a filename in this template folder") }
         if params.count > 30 || Set(params.map(\.name)).count != params.count { errors.append("params: unique names, at most 30") }
@@ -65,7 +66,7 @@ struct TemplateManifest: Codable, Sendable {
 
     func preset(folder: URL) -> Preset {
         let definition = self
-        return Preset(id: id, title: title, summary: summary, icon: icon, category: category,
+        return Preset(id: id, title: title, summary: summary, details: details, icon: icon, category: category,
             params: params.map { p in
                 let kind: Preset.Param.Kind
                 switch p.kind { case "choice": kind = .choice(p.choices ?? []); case "credentialReference": kind = .credentialReference; default: kind = .text }

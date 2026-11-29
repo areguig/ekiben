@@ -36,6 +36,18 @@ import Testing
         #expect(throws: (any Error).self) { try github.make(["repo": "owner/repo", "kind": "invalid"]) }
     }
 
+    @Test func everyPresetSaysWhatItShowsAndKeepsHowItWorksForTheForm() throws {
+        let paths = paths(); defer { try? FileManager.default.removeItem(at: paths.root) }
+        let presets = TemplateStore(paths: paths).prepare().presets + Preset.all
+        for preset in presets {
+            #expect(preset.details?.isEmpty == false, "\(preset.id) has no details")
+            for jargon in ["MCP", "POST", "schema", "API", "kubectl", "gh ", "JSON"] {
+                #expect(!preset.summary.contains(jargon), "\(preset.id) tile says \(jargon)")
+            }
+        }
+        #expect(Preset.agentJob.details?.contains("set_state") == true)
+    }
+
     @Test func seedUpdatesPreserveEditsStageOnceAndRespectDeletions() throws {
         let paths = paths(); defer { try? FileManager.default.removeItem(at: paths.root) }
         try paths.create()

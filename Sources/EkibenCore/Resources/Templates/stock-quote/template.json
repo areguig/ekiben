@@ -1,9 +1,10 @@
 {
   "v": 1,
   "id": "stock-quote",
-  "revision": 1,
+  "revision": 2,
   "title": "Stock quote",
-  "summary": "Alpha Vantage end-of-day quotes. Requires an API key reference; trading date is shown. Currency is a display label, not conversion.",
+  "summary": "The latest closing price of a stock or fund.",
+  "details": "End-of-day quotes from Alpha Vantage, with the trading date. Needs an Alpha Vantage API key. Currency is a label, not a conversion.",
   "icon": "chart.line.uptrend.xyaxis",
   "category": "Finance",
   "every": 14400,

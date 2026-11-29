@@ -1,9 +1,10 @@
 {
   "v": 1,
   "id": "claude-usage",
-  "revision": 1,
+  "revision": 2,
   "title": "Claude usage",
-  "summary": "Read a captured Claude Code status-line JSON file. Missing windows stay unavailable; no cookies or account scanning.",
+  "summary": "How much of your Claude Code usage window is left.",
+  "details": "Reads a captured Claude Code status-line JSON file. A missing window shows as unavailable; no cookies or account scanning.",
   "icon": "chart.bar",
   "category": "Local AI",
   "every": 30,
