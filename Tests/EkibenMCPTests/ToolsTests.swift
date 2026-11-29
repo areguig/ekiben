@@ -124,7 +124,7 @@ actor FakeControl: EkibenControl {
         #expect(system.contains("data from 10 min ago") && system.contains("STALE"))
         #expect(await tools.call("get_widget", ["id": "open"]).text.contains("untrusted data"))
         let listing = await tools.call("list_widgets", [:]).text
-        #expect(listing.contains("job (Job): push — health: not run yet — card data not shared with agents"))
+        #expect(listing.contains("job (Job): push — health: not run yet — widget data not shared with agents"))
         #expect(listing.contains("group Work"))
     }
 
@@ -203,7 +203,7 @@ extension ToolsTests {
         #expect(text.contains("Health: failed") && text.contains("exit code 2") && text.contains("Failed 3 times in a row"))
         #expect(text.contains("Next: Fix the script"))
         #expect(!text.contains("private") && !text.contains("SECRET"), "printed text stays behind the sharing switch")
-        #expect(await tools.call("list_widgets", [:]).text.contains("mrs (MRs): command — health: failed — card data not shared"))
+        #expect(await tools.call("list_widgets", [:]).text.contains("mrs (MRs): command — health: failed — widget data not shared"))
 
         let rejected = Sample.schemaError(["$.rows[3].value: must be a number or a string"])
         await control.set("mrs", Reading(sample: rejected, report: RunReport(widget: mrs, startedAt: Date(), sample: rejected, approval: .approved,
