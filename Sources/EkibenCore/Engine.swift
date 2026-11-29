@@ -313,6 +313,12 @@ public actor Engine {
         if action == nil { await refresh(widget) }
     }
 
+    /// Whether the widget's command source may run as it is defined now; nil for other sources.
+    public func sourceVerdict(_ widget: Widget) -> Approvals.Verdict? {
+        guard case let .command(argv, _) = widget.source else { return nil }
+        return approvals.verdict(Approvals.key(widget.id), command: argv, path: path, credentialReferences: widget.credentials ?? [:])
+    }
+
     /// Whether an action may run without asking.
     public func actionVerdict(widget id: String, action: String) -> Approvals.Verdict? {
         guard let widget = state.widgets.first(where: { $0.id == id }),

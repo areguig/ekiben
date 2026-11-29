@@ -158,9 +158,6 @@ extension RunReport.Outcome {
     /// The details' main button: what can be done next about this outcome.
     enum Next: Equatable { case refresh, retry, approve, wait }
 
-    /// Whether anything was run: a script waiting for approval or a push card waiting for data ran nothing.
-    nonisolated var ran: Bool { self != .needsApproval && self != .waiting }
-
     nonisolated var next: Next {
         switch self {
         case .success: .refresh

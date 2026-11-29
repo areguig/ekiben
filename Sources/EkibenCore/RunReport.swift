@@ -5,6 +5,9 @@ import Foundation
 public struct RunReport: Sendable, Equatable, Identifiable {
     public enum Outcome: String, Codable, Sendable {
         case success, failed, timedOut, cancelled, invalidOutput, needsApproval, waiting
+
+        /// Whether anything was run: a script waiting for approval or a push card waiting for data ran nothing.
+        public var ran: Bool { self != .needsApproval && self != .waiting }
     }
     public enum Approval: String, Codable, Sendable {
         case notRequired, approved, required, changed, executableMissing

@@ -1,4 +1,4 @@
-import EkibenCore
+@testable import EkibenCore
 import Foundation
 import MCP
 import Testing
@@ -11,8 +11,17 @@ actor FakeControl: EkibenControl {
     func report(_ report: InboxReport) async throws -> (item: InboxItem, created: Bool) { throw StoreError.invalid(["Not used by widget tests"]) }
     func inboxPage(limit: Int, cursor: String?) async throws -> InboxPage { throw StoreError.invalid(["Not used by widget tests"]) }
     func card(_ id: String) async -> Sample? { id == "sys" ? .output(Output()) : nil }
-    func reading(_ id: String) async -> (sample: Sample?, last: Date?, stale: Bool) {
-        (await card(id), id == "sys" ? Date(timeIntervalSinceNow: -600) : nil, id == "sys")
+    var readings: [String: Reading] = [:]
+    func set(_ id: String, _ reading: Reading) { readings[id] = reading }
+    func reading(_ id: String) async -> Reading {
+        if let reading = readings[id] { return reading }
+        return Reading(sample: await card(id), last: id == "sys" ? Date(timeIntervalSinceNow: -600) : nil, stale: id == "sys")
+    }
+    var verdicts: [String: Approvals.Verdict] = [:]
+    func set(_ id: String, verdict: Approvals.Verdict) { verdicts[id] = verdict }
+    func verdict(_ widget: Widget) async -> Approvals.Verdict? {
+        guard case .command = widget.source else { return nil }
+        return verdicts[widget.id] ?? .needed(changed: false)
     }
     func reload() async { reloads += 1 }
     func run(widget: String, action: String) async -> (text: String, isError: Bool) { ("ran \(action)", false) }
@@ -115,7 +124,7 @@ actor FakeControl: EkibenControl {
         #expect(system.contains("data from 10 min ago") && system.contains("STALE"))
         #expect(await tools.call("get_widget", ["id": "open"]).text.contains("untrusted data"))
         let listing = await tools.call("list_widgets", [:]).text
-        #expect(listing.contains("job (Job): push — card data not shared with agents"))
+        #expect(listing.contains("job (Job): push — health: not run yet — card data not shared with agents"))
         #expect(listing.contains("group Work"))
     }
 
@@ -178,5 +187,60 @@ actor FakeControl: EkibenControl {
         #expect(reference.text.contains("staleAfter"))
         let bad = await tools.call("guide", ["topic": "unknown"])
         #expect(bad.isError && bad.text.contains("Example:"))
+    }
+}
+
+extension ToolsTests {
+    /// Health is not card data: an agent sees why its widget fails even when the card isn't shared, but not what it printed.
+    @Test func healthIsAlwaysShownWithoutPrintedText() async throws {
+        let json = #"{"id":"mrs","title":"MRs","source":{"type":"command","command":["/bin/sh","/tmp/mrs.sh"]}}"#
+        _ = await tools.call("add_widget", ["widget": try widget(json)])
+        let mrs = try #require(WidgetStore(folder: home.widgets).get("mrs"))
+        let failed = Sample.failed("exit 2: token SECRET-ish text")
+        let result = Runner.Result(stdout: Data("private stdout".utf8), stderr: "private stderr", status: 2, timedOut: false)
+        await control.set("mrs", Reading(sample: failed, report: RunReport(widget: mrs, startedAt: Date(), sample: failed, approval: .approved, result: result), failures: 3))
+        var text = await tools.call("get_widget", ["id": "mrs"]).text
+        #expect(text.contains("Health: failed") && text.contains("exit code 2") && text.contains("Failed 3 times in a row"))
+        #expect(text.contains("Next: Fix the script"))
+        #expect(!text.contains("private") && !text.contains("SECRET"), "printed text stays behind the sharing switch")
+        #expect(await tools.call("list_widgets", [:]).text.contains("mrs (MRs): command — health: failed — card data not shared"))
+
+        let rejected = Sample.schemaError(["$.rows[3].value: must be a number or a string"])
+        await control.set("mrs", Reading(sample: rejected, report: RunReport(widget: mrs, startedAt: Date(), sample: rejected, approval: .approved,
+            result: Runner.Result(stdout: Data("{}".utf8), stderr: "", status: 0, timedOut: false))))
+        text = await tools.call("get_widget", ["id": "mrs"]).text
+        #expect(text.contains("Health: output rejected") && text.contains("$.rows[3].value: must be a number or a string") && text.contains("validate_output"))
+
+        let fitted = Sample.output(Output())
+        await control.set("mrs", Reading(sample: fitted, last: Date(), report: RunReport(widget: mrs, startedAt: Date(), sample: fitted, approval: .approved,
+            shortened: ["Shortened 3 row labels to 40 characters"])))
+        text = await tools.call("get_widget", ["id": "mrs"]).text
+        #expect(text.contains("Health: fine, with shortened text") && text.contains("Warning: Shortened 3 row labels to 40 characters"))
+
+        let changed = Sample.needsApproval(command: ["/bin/sh", "/tmp/mrs.sh"], changed: true, what: ["/tmp/mrs.sh"])
+        await control.set("mrs", Reading(sample: changed))
+        text = await tools.call("get_widget", ["id": "mrs"]).text
+        #expect(text.contains("Health: script changed since approval"))
+        #expect(text.contains("Waiting for the user's approval: /tmp/mrs.sh changed since it was approved"))
+
+        await control.set("mrs", Reading(sample: .waiting))
+        #expect(await tools.call("list_widgets", [:]).text.contains("health: waiting for first push"))
+    }
+
+    @Test func updatingAnApprovedScriptSaysItWaitsAgainAndWhy() async throws {
+        let json = #"{"id":"mrs","title":"MRs","source":{"type":"command","command":["/bin/sh","/tmp/mrs.sh"]}}"#
+        _ = await tools.call("add_widget", ["widget": try widget(json)])
+        await control.set("mrs", verdict: .needed(changed: true, what: ["/tmp/mrs.sh"]))
+        let text = await tools.call("update_widget", ["widget": try widget(json)]).text
+        #expect(text.contains("Waiting for the user's approval: /tmp/mrs.sh changed since it was approved"))
+        await control.set("mrs", verdict: .approved)
+        #expect(await tools.call("update_widget", ["widget": try widget(json)]).text.contains("approved, so it runs now"))
+    }
+
+    @Test func validateOutputAcceptsLongTextWithAWarning() async throws {
+        let long = String(repeating: "x", count: 80)
+        let (text, isError) = await tools.call("validate_output", ["output": try widget(#"{"v":1,"rows":[{"label":"\#(long)","value":1}]}"#)])
+        #expect(!isError)
+        #expect(text.contains("Shortened 1 row label to 40 characters"))
     }
 }
