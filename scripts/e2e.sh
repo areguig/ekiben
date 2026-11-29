@@ -101,6 +101,14 @@ cli_receipt=$(print -r -- '{"title":"Script complete","source":"cli","dedupKey":
 ok "inbox reports share MCP, authenticated HTTP and CLI storage; retries deduplicate"
 python3 "$repo/scripts/check-bridge.py" --helper "$cli" --ekiben-home "$home/data" --port $port
 ok "stdio bridge initializes, lists tools, reports and exits on stdin EOF"
+# A piped client writes everything and closes stdin at once: every reply must still come out.
+piped=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"pipe","version":"1"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_widget","arguments":{"id":"script"}}}' \
+  | "$cli" mcp --home="$home/data" --port=$port)
+[[ $(print -r -- "$piped" | jq -rs 'map(.id) | sort | tostring') == '[1,2]' ]] || fail "piped bridge replies: $piped"
+print -r -- "$piped" | jq -r 'select(.id==2) | .result.content[0].text' | grep -q '^Health: ' || fail "piped get_widget has no health: $piped"
+ok "stdio bridge answers piped requests before exiting at stdin EOF"
 
 
 for i in {1..30}; do
