@@ -70,3 +70,30 @@ struct BentoTests {
         #expect(Bento.move(from: "e", .up, in: rows) == "c")
     }
 }
+
+struct HalfSlotTests {
+    private func output(_ edit: (inout Output) -> Void) -> Sample {
+        var out = Output()
+        edit(&out)
+        return .output(out)
+    }
+
+    /// Every half cell has the same two slots, so the value sits at the same height in neighbours: a state goes on the
+    /// line beside the age, never above the value.
+    @Test func aStateSharesTheAgeLineSoTheValueKeepsItsSlot() {
+        let both = HalfSlots(output { $0.value = "91"; $0.state = "Open" }, compact: false, paused: false)
+        #expect(both == HalfSlots(line: .state, value: .output))
+        let valueOnly = HalfSlots(output { $0.value = "91" }, compact: false, paused: false)
+        #expect(valueOnly == HalfSlots(line: .age, value: .output))
+        // Without a value the state is the main thing, so it takes the value slot.
+        let stateOnly = HalfSlots(output { $0.state = "Running" }, compact: false, paused: false)
+        #expect(stateOnly == HalfSlots(line: .age, value: .output))
+    }
+
+    @Test func compactCardsPutTheValueOnTheLineAndWordsFillTheValueSlotBeforeData() {
+        #expect(HalfSlots(output { $0.value = "91" }, compact: true, paused: false).line == .compactValue)
+        #expect(HalfSlots(.waiting, compact: false, paused: false) == HalfSlots(line: .age, value: .note("Waiting for its first update")))
+        #expect(HalfSlots(nil, compact: false, paused: false).value == .note("Loading…"))
+        #expect(HalfSlots(nil, compact: false, paused: true).value == .empty)
+    }
+}

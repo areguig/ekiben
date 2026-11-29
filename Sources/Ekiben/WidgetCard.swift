@@ -41,14 +41,11 @@ struct WidgetCard: View {
             let tick = Tick(now: context.date, stale: model.state.isStale(widget.id, at: context.date))
             VStack(alignment: .leading, spacing: compact ? 6 : 12) {
                 header(tick)
-                if half, (compact && output != nil && !needsUser) || Freshness.shows(model: model, widget: widget, tick: tick) {
-                    HStack(spacing: 8) {
-                        if compact, let output, !needsUser { CompactValue(output: output, dimmed: tick.stale) }
-                        Freshness(model: model, widget: widget, tick: tick)
-                    }
-                    .padding(.top, compact ? 0 : -6)
+                if half {
+                    halfSlots(tick)
+                } else if !compact || needsUser {
+                    content(tick)
                 }
-                if !compact || needsUser { content(tick) }
                 if let note = model.notes[widget.id] {
                     Text(note).font(.caption).foregroundStyle(.secondary)
                 }
@@ -150,6 +147,34 @@ struct WidgetCard: View {
                 }
             }
         }
+    }
+
+    /// A half cell's fixed slots under the header, each keeping its height when empty, so values in neighbouring half
+    /// cells share a baseline whatever else a card says: a line for the state and the age, then the value.
+    /// Compact cards have the line only, with the value at its start.
+    private func halfSlots(_ tick: Tick) -> some View {
+        let slots = HalfSlots(sample, compact: compact, paused: widget.isPaused)
+        return VStack(alignment: .leading, spacing: 4) {
+            ZStack(alignment: .leading) {
+                Text(verbatim: " ").font(.callout).hidden().accessibilityHidden(true)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if slots.line == .compactValue, let output { CompactValue(output: output, dimmed: tick.stale) }
+                    if slots.line == .state, let output { StateLine(output: output, dimmed: tick.stale) }
+                    Freshness(model: model, widget: widget, tick: tick)
+                }
+            }
+            if !compact {
+                Group {
+                    switch slots.value {
+                    case .output: if let output { HalfValue(output: output, tint: tint, dimmed: tick.stale).equatable() }
+                    case let .note(text): Text(text).font(.callout).foregroundStyle(.secondary)
+                    case .empty: Color.clear.frame(height: 0)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: HalfValue.height, maxHeight: HalfValue.height, alignment: .bottomLeading)
+            }
+        }
+        .padding(.top, compact ? 0 : -6)
     }
 
     @ViewBuilder private func content(_ tick: Tick) -> some View {
@@ -337,6 +362,84 @@ extension Output {
         if let state { return state }
         if let progress { return "\(Int((progress * 100).rounded()))%" }
         return nil
+    }
+}
+
+/// What goes in a half cell's two slots. The line holds the age (or Paused, or Stale) after the compact value in compact
+/// mode, or after the state when the value is the card's main slot; the value slot holds the value (or the state when
+/// there is none) and its sparkline, or a word while there is no data yet.
+struct HalfSlots: Equatable {
+    enum Line: Equatable { case compactValue, state, age }
+    enum Value: Equatable { case output, note(String), empty }
+
+    let line: Line
+    let value: Value
+
+    nonisolated init(line: Line, value: Value) { (self.line, self.value) = (line, value) }
+
+    nonisolated init(_ sample: Sample?, compact: Bool, paused: Bool) {
+        switch sample {
+        case let .output(out)?:
+            line = compact ? .compactValue : out.value != nil && out.state != nil ? .state : .age
+            value = .output
+        case .waiting?:
+            line = .age
+            value = .note("Waiting for its first update")
+        default:
+            line = .age
+            // Paused already says so on the line.
+            value = paused ? .empty : .note("Loading…")
+        }
+    }
+}
+
+/// A state with its status dot: "● Running".
+struct StateLine: View {
+    let output: Output
+    var dimmed = false
+
+    var body: some View {
+        if let state = output.state {
+            HStack(spacing: 6) {
+                if let status = output.status { StatusDot(status: status, size: 8, dimmed: dimmed) }
+                Text(state).font(.callout.weight(.medium)).lineLimit(1)
+                    .foregroundStyle(OutputView.textStyle(output.status, dimmed: dimmed))
+            }
+        }
+    }
+}
+
+/// A half cell's value slot: the value and its unit (or the state when there is no value), with the sparkline at the
+/// end. Its height is fixed and its text sits on the bottom, so neighbours' values share a baseline.
+struct HalfValue: View, Equatable {
+    static let height: CGFloat = 40
+
+    let output: Output
+    let tint: Color
+    var dimmed = false
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            if let value = output.value {
+                HStack(alignment: .lastTextBaseline, spacing: 4) {
+                    Text(value).font(.system(.title, design: .rounded, weight: .bold)).monospacedDigit().lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .foregroundStyle(dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                        .contentTransition(.numericText())
+                    if let unit = output.unit { Text(unit).font(.callout.weight(.medium)).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                .accessibilityElement(children: .combine)
+                .layoutPriority(1)
+            } else {
+                StateLine(output: output, dimmed: dimmed)
+            }
+            if let spark = output.spark, spark.count > 1 {
+                Spacer(minLength: 0)
+                Sparkline(values: spark, color: dimmed ? .secondary : tint, unit: output.unit)
+                    .frame(maxWidth: output.value == nil && output.state == nil ? .infinity : 160)
+                    .frame(height: Self.height)
+            }
+        }
     }
 }
 
