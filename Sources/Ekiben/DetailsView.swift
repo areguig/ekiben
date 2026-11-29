@@ -39,13 +39,16 @@ struct DetailsView: View {
                 Label(report.outcome.text, systemImage: report.outcome.status.symbol)
                     .foregroundStyle(report.outcome.status.color)
             }
-            if let message = report.message, !message.isEmpty {
+            // A card waiting for approval or a push ran nothing: no reason to repeat, no time taken, no retry.
+            if report.outcome.ran, let message = report.message, !message.isEmpty {
                 Text(message).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
-            LabeledContent("Finished") {
+            LabeledContent(report.outcome.ran ? "Finished" : "Checked") {
                 Text(report.finishedAt.formatted(date: .abbreviated, time: .standard))
             }
-            LabeledContent("Took") { Text(Duration.seconds(report.duration).formatted(.units(allowed: [.minutes, .seconds, .milliseconds], width: .abbreviated, maximumUnitCount: 2))) }
+            if report.outcome.ran {
+                LabeledContent("Took") { Text(Duration.seconds(report.duration).formatted(.units(allowed: [.minutes, .seconds, .milliseconds], width: .abbreviated, maximumUnitCount: 2))) }
+            }
             if let code = report.exitCode { LabeledContent("Exit code") { Text("\(code)").monospacedDigit() } }
             LabeledContent("Last good data") {
                 if let last = model.state.lastSuccess[widget.id] {
@@ -57,7 +60,7 @@ struct DetailsView: View {
             if let failures = model.state.failures[widget.id], failures > 1 {
                 LabeledContent("Failed in a row") { Text("\(failures) times").monospacedDigit() }
             }
-            if let next = model.state.nextRefresh[widget.id] {
+            if report.outcome.ran, let next = model.state.nextRefresh[widget.id] {
                 LabeledContent(report.outcome == .success ? "Next update" : "Next try") { Text(next, style: .relative) }
             }
         }
@@ -104,9 +107,16 @@ struct DetailsView: View {
             .fixedSize()
             .disabled(model.report(for: widget) == nil)
             .help("Without what it printed, unless you choose to include it")
-            Button(model.report(for: widget)?.outcome == .success ? "Refresh Now" : "Try Again") { model.refresh(widget) }
-                .systemButton(prominent: true)
-                .disabled(model.state.refreshing.contains(widget.id))
+            switch model.report(for: widget)?.outcome.next ?? .refresh {
+            case .approve:
+                Button("Approve") { model.approve(widget) }.systemButton(prominent: true)
+            case .wait:
+                EmptyView()
+            case let next:
+                Button(next == .refresh ? "Refresh Now" : "Try Again") { model.refresh(widget) }
+                    .systemButton(prominent: true)
+                    .disabled(model.state.refreshing.contains(widget.id))
+            }
         }
         .padding(12)
         .background(.bar)
@@ -136,6 +146,21 @@ private struct OutputBox: View {
 }
 
 extension RunReport.Outcome {
+    /// The details' main button: what can be done next about this outcome.
+    enum Next: Equatable { case refresh, retry, approve, wait }
+
+    /// Whether anything was run: a script waiting for approval or a push card waiting for data ran nothing.
+    nonisolated var ran: Bool { self != .needsApproval && self != .waiting }
+
+    nonisolated var next: Next {
+        switch self {
+        case .success: .refresh
+        case .needsApproval: .approve
+        case .waiting: .wait
+        case .failed, .timedOut, .cancelled, .invalidOutput: .retry
+        }
+    }
+
     var text: String {
         switch self {
         case .success: "Read successfully"

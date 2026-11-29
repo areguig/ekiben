@@ -130,4 +130,13 @@ struct ViewLogicTests {
         let sections = WidgetSection.make([widget("a", "Work"), widget("b", nil), widget("c", "Home")], hiding: ["Work"])
         #expect(sections.map(\.name) == [nil, "Home"])
     }
+
+    @Test func detailsOfferWhatCanBeDoneNextAndNoRetryWhenNothingRan() {
+        #expect(RunReport.Outcome.needsApproval.next == .approve && !RunReport.Outcome.needsApproval.ran)
+        #expect(RunReport.Outcome.waiting.next == .wait && !RunReport.Outcome.waiting.ran)
+        #expect(RunReport.Outcome.success.next == .refresh && RunReport.Outcome.success.ran)
+        for outcome in [RunReport.Outcome.failed, .timedOut, .cancelled, .invalidOutput] {
+            #expect(outcome.next == .retry && outcome.ran)
+        }
+    }
 }
