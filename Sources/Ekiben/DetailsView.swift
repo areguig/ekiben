@@ -13,6 +13,7 @@ struct DetailsView: View {
         VStack(spacing: 0) {
             if let widget {
                 Form {
+                    shown(widget)
                     if let report = model.report(for: widget) {
                         run(report, widget: widget)
                         source(report)
@@ -31,6 +32,22 @@ struct DetailsView: View {
             }
         }
         .frame(minWidth: 480, minHeight: 420)
+    }
+
+    /// A Small card shows only its value and one line: the rest of it, and its buttons, are here.
+    @ViewBuilder private func shown(_ widget: Widget) -> some View {
+        if widget.size == .small, case let .output(out)? = model.state.sample(widget.id) {
+            Section("Everything It Shows") {
+                OutputView(output: out, tint: widget.tint)
+                let actions = widget.shownActions(out)
+                if !actions.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(actions) { action in Button(action.label) { model.tap(action, on: widget) } }
+                    }
+                    .controlSize(.small)
+                }
+            }
+        }
     }
 
     @ViewBuilder private func run(_ report: RunReport, widget: Widget) -> some View {

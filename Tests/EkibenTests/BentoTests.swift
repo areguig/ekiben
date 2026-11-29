@@ -232,6 +232,26 @@ struct HalfSlotTests {
         #expect(HalfSlots(nil, compact: false, paused: false).value == .note("Loading…"))
         #expect(HalfSlots(nil, compact: false, paused: true).value == .empty)
     }
+
+    /// A Small card's line: its state when it has a value, else its first row; a warning is said in words.
+    @Test func aSmallCardPutsItsFirstRowOnTheLineWhenItHasNoStateThere() {
+        let todos = output { $0.value = "83"; $0.rows = [Row(label: "Failed pipelines", value: "34")] }
+        #expect(HalfSlots(todos, compact: false, paused: false, small: true).line == .firstRow)
+        #expect(HalfSlots(todos, compact: false, paused: false).line == .age)
+        let runner = output { $0.value = "2"; $0.state = "Running"; $0.rows = [Row(label: "a", value: "b")] }
+        #expect(HalfSlots(runner, compact: false, paused: false, small: true).line == .state)
+        let mrs = output { $0.value = "15"; $0.status = .warn }
+        #expect(HalfSlots(mrs, compact: false, paused: false, small: true).line == .state)
+        #expect(HalfSlots.word(Fixture.myMRs) == "Warning" && HalfSlots.word(Fixture.otto) == "Paused")
+        #expect(HalfSlots.word(Fixture.kuma) == "All up")
+    }
+
+    @Test func voiceOverReadsWhatASmallCardLeavesOut() {
+        let spoken = HalfSlots.spokenDetails(Fixture.aiUsage)
+        #expect(spoken.hasPrefix("Claude session, 73% · resets in 2h 54m. "))
+        #expect(spoken.contains("Copilot monthly, 90% · resets in 1d 13h, Warning"))
+        #expect(spoken.contains("Copilot, 90 percent, Warning"))
+    }
 }
 
 struct PanelKeyTests {

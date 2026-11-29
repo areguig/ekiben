@@ -16,6 +16,14 @@ extension Widget {
 
     var isPaused: Bool { paused == true }
     var isPinned: Bool { pinned == true }
+
+    /// Its buttons that show for this output: those without `when`, and those whose statuses include the card's.
+    func shownActions(_ output: Output?) -> [Action] {
+        (actions ?? []).filter { action in
+            guard let when = action.when else { return true }
+            return output?.status.map(when.contains) ?? false
+        }
+    }
 }
 
 /// One widget: its header, then whatever its sample is (output, approval, errors), then its buttons.
@@ -41,8 +49,13 @@ struct WidgetCard: View {
             let tick = Tick(now: context.date, stale: model.state.isStale(widget.id, at: context.date))
             VStack(alignment: .leading, spacing: compact ? 6 : 12) {
                 header(tick)
-                if half {
+                if halfLayout {
                     halfSlots(tick)
+                    // An Automatic half card shows its few rows and gauges under the slots; a Small one leaves them to
+                    // Details and VoiceOver.
+                    if !small && !compact, case let .output(out)? = sample {
+                        OutputView(output: out, tint: tint, dimmed: tick.stale, half: true).equatable()
+                    }
                 } else if !compact || requiresExpandedContent {
                     content(tick)
                 }
@@ -55,13 +68,21 @@ struct WidgetCard: View {
         .card(highlighted: highlighted, edge: alert?.status.color)
         .opacity(widget.isPaused ? 0.65 : 1)
         .onHover { hovering = $0 }
-        .contextMenu { if interactive { CardMenu(model: model, widget: widget) } }
+        .contextMenu { if interactive { CardMenu(model: model, widget: widget, actions: menuActions) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(widget.title)
         .modifier(CardActions(model: model, widget: widget, enabled: interactive))
     }
 
     private var output: Output? { sample?.output }
+    private var small: Bool { widget.size == .small }
+    /// A Small card keeps its two slots even alone on a row or in one column, unless it needs you.
+    private var halfLayout: Bool { half || (small && !CardWidth.needsYou(sample)) }
+
+    /// Buttons go in the card's footer, except on a Small card, in compact mode, or when more than two would crowd a
+    /// half cell: then they're in its menus.
+    private var buttonsInMenu: Bool { compact || (halfLayout && (small || actions.count > 2)) }
+    private var menuActions: [Action] { buttonsInMenu ? actions : [] }
 
     /// When the card needs you, its status overrides its own colour (icon, marks, edge) and is said in words.
     private var alert: CardAlert? { WidgetPresentation(sample: sample, paused: widget.isPaused).alert }
@@ -75,13 +96,7 @@ struct WidgetCard: View {
         }
     }
 
-    private var actions: [Action] {
-        let status = output?.status
-        return (widget.actions ?? []).filter { action in
-            guard let when = action.when else { return true }
-            return status.map(when.contains) ?? false
-        }
-    }
+    private var actions: [Action] { widget.shownActions(output) }
 
     /// The time of the card's last look and whether its data was stale then.
     struct Tick {
@@ -101,7 +116,8 @@ struct WidgetCard: View {
                 StatusDot(status: status, dimmed: tick.stale)
             }
             Spacer(minLength: 4)
-            if let alert {
+            // A half cell says it in its slots instead, where the state goes.
+            if let alert, !halfLayout || compact {
                 // Said in words, with the dot: never colour alone.
                 HStack(spacing: 5) {
                     StatusDot(status: alert.status)
@@ -109,7 +125,7 @@ struct WidgetCard: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            if !half {
+            if !halfLayout {
                 if compact, let output, !requiresExpandedContent {
                     CompactValue(output: output, dimmed: tick.stale)
                 }
@@ -129,7 +145,7 @@ struct WidgetCard: View {
                     HStack(spacing: 8) {
                         IconButton(title: widget.isPinned ? "Unpin from the menu bar" : "Pin to the menu bar",
                                    symbol: widget.isPinned ? "pin.fill" : "pin") { model.togglePin(widget) }
-                        Menu { CardMenu(model: model, widget: widget) } label: {
+                        Menu { CardMenu(model: model, widget: widget, actions: menuActions) } label: {
                             Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
                                 .frame(width: 26, height: 26).contentShape(Rectangle())
                         }
@@ -153,13 +169,14 @@ struct WidgetCard: View {
     /// cells share a baseline whatever else a card says: a line for the state and the age, then the value.
     /// Compact cards have the line only, with the value at its start.
     private func halfSlots(_ tick: Tick) -> some View {
-        let slots = HalfSlots(sample, compact: compact, paused: widget.isPaused)
+        let slots = HalfSlots(sample, compact: compact, paused: widget.isPaused, small: small)
         return VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .leading) {
                 Text(verbatim: " ").font(.callout).hidden().accessibilityHidden(true)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if slots.line == .compactValue, let output { CompactValue(output: output, dimmed: tick.stale) }
-                    if slots.line == .state, let output { StateLine(output: output, dimmed: tick.stale) }
+                    if slots.line == .state, let output { StateLine(output: output, word: HalfSlots.word(output), dimmed: tick.stale) }
+                    if slots.line == .firstRow, let row = output?.rows?.first { FirstRow(row: row, dimmed: tick.stale) }
                     Freshness(model: model, widget: widget, tick: tick)
                 }
             }
@@ -175,6 +192,9 @@ struct WidgetCard: View {
             }
         }
         .padding(.top, compact ? 0 : -6)
+        // What a Small card leaves out is still read out.
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(small ? output.map(HalfSlots.spokenDetails) ?? "" : "")
     }
 
     @ViewBuilder private func content(_ tick: Tick) -> some View {
@@ -244,7 +264,7 @@ struct WidgetCard: View {
                 Button("Edit…") { Windows.shared.show(.edit(widget.id)) }
             }
             .controlSize(.small)
-        } else if !actions.isEmpty, !compact {
+        } else if !actions.isEmpty, !buttonsInMenu {
             HStack(spacing: 8) {
                 ForEach(actions) { action in
                     Button(action.label) { model.tap(action, on: widget) }.frame(maxWidth: .infinity)
@@ -277,8 +297,14 @@ struct CardAlert: Equatable {
 struct CardMenu: View {
     let model: AppModel
     let widget: Widget
+    /// The card's buttons when it has no room to show them.
+    var actions: [Action] = []
 
     var body: some View {
+        if !actions.isEmpty {
+            ForEach(actions) { action in Button(action.label) { model.tap(action, on: widget) } }
+            Divider()
+        }
         Button("Refresh Now", systemImage: "arrow.clockwise") { model.refresh(widget) }
             .disabled(model.state.refreshing.contains(widget.id))
         if case .push = widget.source {} else {
@@ -349,7 +375,7 @@ extension Output {
 /// mode, or after the state when the value is the card's main slot; the value slot holds the value (or the state when
 /// there is none) and its sparkline, or a word while there is no data yet.
 struct HalfSlots: Equatable {
-    enum Line: Equatable { case compactValue, state, age }
+    enum Line: Equatable { case compactValue, state, firstRow, age }
     enum Value: Equatable { case output, note(String), empty }
 
     let line: Line
@@ -357,10 +383,14 @@ struct HalfSlots: Equatable {
 
     nonisolated init(line: Line, value: Value) { (self.line, self.value) = (line, value) }
 
-    nonisolated init(_ sample: Sample?, compact: Bool, paused: Bool) {
+    /// A Small card puts its first row on the line when there is no state for it.
+    nonisolated init(_ sample: Sample?, compact: Bool, paused: Bool, small: Bool = false) {
         switch sample {
         case let .output(out)?:
-            line = compact ? .compactValue : out.value != nil && out.state != nil ? .state : .age
+            if compact { line = .compactValue }
+            else if out.value != nil && Self.word(out) != nil { line = .state }
+            else if small, !(out.rows ?? []).isEmpty { line = .firstRow }
+            else { line = .age }
             value = .output
         case .waiting?:
             line = .age
@@ -371,16 +401,49 @@ struct HalfSlots: Equatable {
             value = paused ? .empty : .note("Loading…")
         }
     }
+
+    /// The state a half cell shows: the source's own words, else the word for a warning or error, so a card that
+    /// keeps its half cell while warning still says so in words.
+    nonisolated static func word(_ output: Output) -> String? {
+        CardAlert(.output(output))?.word ?? output.state
+    }
+
+    /// What a Small card doesn't show, for VoiceOver: "Mentions, 24. Claude, 73 percent."
+    nonisolated static func spokenDetails(_ output: Output) -> String {
+        let rows = (output.rows ?? []).map { "\($0.label), \($0.value)" + ($0.status.map { $0 == .ok ? "" : ", \($0.name)" } ?? "") }
+        let gauges = (output.gauges ?? []).map { "\($0.label), \(GaugeRing.spoken($0))" }
+        let tiles = (output.tiles ?? []).map { "\($0.label), \($0.value)" }
+        return (rows + gauges + tiles + [output.subtitle].compactMap { $0 }).joined(separator: ". ")
+    }
+}
+
+/// A Small card's first row on one line: "Failed pipelines · 34".
+struct FirstRow: View {
+    let row: Row
+    var dimmed = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(row.label).foregroundStyle(.secondary)
+            Text(verbatim: "·").foregroundStyle(.tertiary)
+            if let status = row.status { StatusMark(status: status, dimmed: dimmed) }
+            Text(row.value).foregroundStyle(OutputView.textStyle(row.status, dimmed: dimmed))
+        }
+        .font(.callout).monospacedDigit().lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
 }
 
 /// A state with its status dot: "● Running".
 struct StateLine: View {
     let output: Output
+    /// What to say instead of the output's own state (a half cell's warning word).
+    var word: String? = nil
     var dimmed = false
     var lineLimit: Int? = 1
 
     var body: some View {
-        if let state = output.state {
+        if let state = word ?? output.state {
             HStack(spacing: 6) {
                 if let status = output.status { StatusDot(status: status, size: 8, dimmed: dimmed) }
                 Text(state).font(.callout.weight(.medium)).lineLimit(lineLimit)
@@ -429,7 +492,7 @@ struct HalfValue: View, Equatable {
             if output.value != nil {
                 ValueLine(output: output, dimmed: dimmed, singleLine: true).layoutPriority(1)
             } else {
-                StateLine(output: output, dimmed: dimmed)
+                StateLine(output: output, word: HalfSlots.word(output), dimmed: dimmed)
             }
             if let spark = output.spark, spark.count > 1 {
                 Spacer(minLength: 0)
@@ -467,6 +530,8 @@ struct OutputView: View, Equatable {
     var dimmed = false
     /// The state is already the header's status word (a card that needs you), so it isn't repeated here.
     var stateInHeader = false
+    /// In a half cell, whose slots already show the state and value: only the parts under them.
+    var half = false
 
     private var dataColor: Color { dimmed ? .secondary : tint }
 
@@ -477,67 +542,80 @@ struct OutputView: View, Equatable {
     private var valueStyle: AnyShapeStyle { dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if shownState != nil || output.value != nil || output.spark != nil {
-                HStack(alignment: .bottom, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if shownState != nil { StateLine(output: output, dimmed: dimmed, lineLimit: nil) }
-                        ValueLine(output: output, dimmed: dimmed)
+        if half {
+            VStack(alignment: .leading, spacing: 12) { parts; rows }
+        } else {
+            VStack(alignment: .leading, spacing: 12) { head; parts; rows }
+        }
+    }
 
-                    }
-                    if let spark = output.spark, spark.count > 1 {
-                        Spacer(minLength: 0)
-                        Sparkline(values: spark, color: dataColor, unit: output.unit)
-                            .frame(maxWidth: output.value == nil && shownState == nil ? .infinity : 160)
-                            .frame(height: 40)
-                    }
+    /// The state, value and sparkline.
+    @ViewBuilder private var head: some View {
+        if shownState != nil || output.value != nil || output.spark != nil {
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if shownState != nil { StateLine(output: output, dimmed: dimmed, lineLimit: nil) }
+                    ValueLine(output: output, dimmed: dimmed)
+                }
+                if let spark = output.spark, spark.count > 1 {
+                    Spacer(minLength: 0)
+                    Sparkline(values: spark, color: dataColor, unit: output.unit)
+                        .frame(maxWidth: output.value == nil && shownState == nil ? .infinity : 160)
+                        .frame(height: 40)
                 }
             }
-            if let subtitle = output.subtitle {
-                Text(subtitle).font(.callout).foregroundStyle(.secondary)
-            }
-            if let progress = output.progress {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(output.progressLabel ?? "Progress").foregroundStyle(.secondary)
-                        Spacer()
-                        Text("\(ValueText.percent(progress))%").monospacedDigit().foregroundStyle(valueStyle)
-                    }
-                    .font(.caption)
-                    ProgressBar(value: progress, color: dataColor)
-                }
-                .accessibilityElement(children: .combine)
-            }
-            if let tiles = output.tiles, !tiles.isEmpty {
-                HStack(spacing: 8) {
-                    ForEach(Array(tiles.enumerated()), id: \.offset) { _, tile in Tile(row: tile, dimmed: dimmed) }
-                }
-            }
-            if let gauges = output.gauges, !gauges.isEmpty {
-                // Rings have a fixed size: on a narrow card they go two to a row instead of running past its edge.
-                ViewThatFits(in: .horizontal) {
-                    gaugeRow(gauges)
-                    VStack(spacing: 8) {
-                        ForEach(Array(stride(from: 0, to: gauges.count, by: 2)), id: \.self) { gaugeRow(Array(gauges[$0..<min($0 + 2, gauges.count)])) }
-                    }
-                }
-            }
-            if let rows = output.rows, !rows.isEmpty {
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                        GridRow {
-                            Text(row.label).foregroundStyle(.secondary)
-                            HStack(spacing: 4) {
-                                if let status = row.status { StatusMark(status: status, dimmed: dimmed) }
-                                Text(row.value).monospacedDigit().foregroundStyle(Self.textStyle(row.status, dimmed: dimmed))
-                            }
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
+        }
+    }
+
+    /// Subtitle, progress, tiles and gauges.
+    @ViewBuilder private var parts: some View {
+        if let subtitle = output.subtitle {
+            Text(subtitle).font(.callout).foregroundStyle(.secondary)
+        }
+        if let progress = output.progress {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(output.progressLabel ?? "Progress").foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(ValueText.percent(progress))%").monospacedDigit().foregroundStyle(valueStyle)
                 }
                 .font(.caption)
+                ProgressBar(value: progress, color: dataColor)
             }
+            .accessibilityElement(children: .combine)
+        }
+        if let tiles = output.tiles, !tiles.isEmpty {
+            HStack(spacing: 8) {
+                ForEach(Array(tiles.enumerated()), id: \.offset) { _, tile in Tile(row: tile, dimmed: dimmed) }
+            }
+        }
+        if let gauges = output.gauges, !gauges.isEmpty {
+            // Rings have a fixed size: on a narrow card they go two to a row instead of running past its edge.
+            ViewThatFits(in: .horizontal) {
+                gaugeRow(gauges)
+                VStack(spacing: 8) {
+                    ForEach(Array(stride(from: 0, to: gauges.count, by: 2)), id: \.self) { gaugeRow(Array(gauges[$0..<min($0 + 2, gauges.count)])) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var rows: some View {
+        if let rows = output.rows, !rows.isEmpty {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    GridRow {
+                        Text(row.label).foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            if let status = row.status { StatusMark(status: status, dimmed: dimmed) }
+                            Text(row.value).monospacedDigit().foregroundStyle(Self.textStyle(row.status, dimmed: dimmed))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .font(.caption)
         }
     }
 
