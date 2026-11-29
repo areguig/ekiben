@@ -7,11 +7,17 @@ import Observation
 /// (approve, run, pin, add, remove).
 @MainActor @Observable
 final class AppModel {
+    /// Everything the engine published. Views that draw cards read `widgets` and `card(_:)` instead, which change only
+    /// when their own part does.
     private(set) var state = Engine.State()
+    /// The widgets in order, set only when one of them changes (not on every sample).
+    private(set) var widgets: [Widget] = []
+    /// Widget files that can't be read, and unread reports: also set only when they change.
+    private(set) var broken: [Broken] = []
+    private(set) var unreadCount = 0
+    @ObservationIgnored private var cards: [String: CardState] = [:]
     /// An action waiting for the user to allow it, shown inline on its card.
     var confirming: (widget: String, action: Action)?
-    /// A short note per card after an action ("Stop failed …").
-    private(set) var notes: [String: String] = [:]
     private(set) var serverProblem: String?
     /// Agents that used MCP in the last few minutes.
     private(set) var connected: [String] = []
@@ -85,7 +91,7 @@ final class AppModel {
                 self.notifier.inbox(item, enabled: self.storedSettings.notificationsEnabled == true)
             } }) { state in Task { @MainActor in
                 guard let self else { return }
-                self.state = state
+                self.apply(state)
                 self.notifier.observe(state, enabled: self.storedSettings.notificationsEnabled == true)
             } }
         }
@@ -173,7 +179,27 @@ final class AppModel {
 
     func ask(_ request: String) { asker.ask(request) }
 
-    var widgets: [Widget] { state.widgets }
+    /// Takes a new engine state: each card's part goes to its own `CardState`, changed parts only.
+    func apply(_ state: Engine.State) {
+        self.state = state
+        if widgets != state.widgets { widgets = state.widgets }
+        if broken != state.broken { broken = state.broken }
+        if unreadCount != state.unreadCount { unreadCount = state.unreadCount }
+        for widget in state.widgets { card(widget).update(widget, from: state) }
+        if cards.count > state.widgets.count {
+            let ids = Set(state.widgets.map(\.id))
+            cards = cards.filter { ids.contains($0.key) }
+        }
+    }
+
+    /// The card's state, kept for as long as the widget exists.
+    func card(_ widget: Widget) -> CardState {
+        if let card = cards[widget.id] { return card }
+        let card = CardState(widget)
+        card.update(widget, from: state)
+        cards[widget.id] = card
+        return card
+    }
     var pinned: [Widget] { state.widgets.filter { $0.pinned == true } }
 
     /// The menu bar icon's dot: on when anything needs the user (the same cards the edges, the summary and the badges
@@ -201,7 +227,7 @@ final class AppModel {
         confirming = nil
         Task {
             do { try await engine.approve(widget: widget.id, action: action.id) } catch {
-                notes[widget.id] = error.localizedDescription
+                card(widget).note = error.localizedDescription
                 return
             }
             await run(action, on: widget)
@@ -209,9 +235,9 @@ final class AppModel {
     }
 
     private func run(_ action: Action, on widget: Widget) async {
-        notes[widget.id] = "\(action.label)…"
+        card(widget).note = "\(action.label)…"
         let (text, isError) = await engine.run(widget: widget.id, action: action.id)
-        notes[widget.id] = isError ? text : nil
+        card(widget).note = isError ? text : nil
     }
 
     func togglePin(_ widget: Widget) {

@@ -35,16 +35,13 @@ struct PanelView: View {
             header
             UpdateNotice(model: model)
             if !model.widgets.isEmpty {
-                // Its own 5 s clock, so "out of date" counts change as time passes.
-                TimelineView(.periodic(from: .now, by: 5)) { context in
-                    SummaryLine(summary: model.summary(hiding: groups.hidden, now: context.date)) { jump(to: $0, proxy) }
-                }
+                LiveSummary(model: model, hiding: groups.hidden) { jump(to: $0, proxy) }
             }
             if let label = model.undoLabel, bannerShown == label { UndoBanner(label: label) { model.undo() } }
             if let problem = model.problem {
                 ProblemLine(text: problem)
             }
-            if model.widgets.isEmpty && model.state.broken.isEmpty {
+            if model.widgets.isEmpty && model.broken.isEmpty {
                 EmptyPanel(model: model)
             } else {
                 cards(proxy)
@@ -88,14 +85,14 @@ struct PanelView: View {
                     .accessibilityLabel(model.instanceIdentity.description)
             }
             Spacer()
-            if model.state.unreadCount > 0 {
+            if model.unreadCount > 0 {
                 Button { Windows.shared.show(.inbox(nil)) } label: {
-                    Label("\(model.state.unreadCount) new", systemImage: "tray.full").font(.caption.weight(.medium))
+                    Label("\(model.unreadCount) new", systemImage: "tray.full").font(.caption.weight(.medium))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
                 .help("Open the inbox")
-                .accessibilityLabel("\(model.state.unreadCount) new in Inbox")
+                .accessibilityLabel("\(model.unreadCount) new in Inbox")
             }
             IconButton(title: "Add a widget (⌘N)", symbol: "plus") { Windows.shared.show(.library(nil)) }
             Menu {
@@ -149,7 +146,7 @@ struct PanelView: View {
     }
 
     private func card(_ widget: Widget, half: Bool, proxy: ScrollViewProxy) -> some View {
-        WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id), compact: compact,
+        WidgetCard(model: model, card: model.card(widget), compact: compact,
                    highlighted: model.asker.touched.contains(widget.id) || dropTarget == widget.id || flashed == widget.id
                        || (showsFocus && focusedCard == widget.id),
                    half: half)
@@ -191,7 +188,7 @@ struct PanelView: View {
     private func rows(_ section: WidgetSection) -> [[Bento.Cell]] {
         // The panel's width is fixed: its cards area is the panel less its padding.
         let half = Bento.halfWidth(width: Metrics.panelWidth - 28, columns: 2, spacing: compact ? 6 : Bento.spacing)
-        return Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.state.sample($0.id), halfWidth: half)) }, columns: 2)
+        return Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.card($0).sample, halfWidth: half)) }, columns: 2)
     }
 
     private func cards(_ proxy: ScrollViewProxy) -> some View {
@@ -217,7 +214,7 @@ struct PanelView: View {
                     Button("\(groups.hidden.count) group\(groups.hidden.count == 1 ? "" : "s") hidden · Show All") { groups.hidden = [] }
                         .buttonStyle(.link).font(.caption)
                 }
-                ForEach(model.state.broken, id: \.file) { broken in
+                ForEach(model.broken, id: \.file) { broken in
                     VStack(alignment: .leading, spacing: 8) {
                         ProblemView(title: "\(broken.file) can't be read", lines: [broken.problem],
                                     symbol: "doc.badge.ellipsis", color: .red)
@@ -249,6 +246,24 @@ struct PanelView: View {
                 LinearGradient(colors: [.black, .black.opacity(contentHeight > budget ? 0 : 1)],
                                startPoint: .top, endPoint: .bottom).frame(height: 24)
             }
+        }
+    }
+}
+
+/// The summary line on its own clock (5 s, so "out of date" counts change as time passes). It reads the whole engine
+/// state in its own body, so a sample redraws this line and not the page around it. `subtitle` also says it as the
+/// window's subtitle.
+struct LiveSummary: View {
+    let model: AppModel
+    let hiding: Set<String>
+    var subtitle = false
+    let jump: (String) -> Void
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 5)) { context in
+            let summary = model.summary(hiding: hiding, now: context.date)
+            SummaryLine(summary: summary, jump: jump)
+                .navigationSubtitle(subtitle ? summary.short : "")
         }
     }
 }

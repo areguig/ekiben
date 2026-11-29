@@ -30,8 +30,8 @@ extension Widget {
 /// `interactive` is false in previews: no menus, no buttons.
 struct WidgetCard: View {
     let model: AppModel
-    let widget: Widget
-    let sample: Sample?
+    /// The card's own state: its body reads nothing else that changes per sample, so other cards' updates skip it.
+    let card: CardState
     var interactive = true
     var compact = false
     var highlighted = false
@@ -41,12 +41,14 @@ struct WidgetCard: View {
     @FocusState private var focused: Bool
 
     private var showControls: Bool { hovering || focused }
+    private var widget: Widget { card.widget }
+    private var sample: Sample? { card.sample }
 
     var body: some View {
         // The card's one clock: data goes stale with no event, so the card looks again every 5 s. Parts that don't
         // depend on the time (OutputView, the sparkline) get equal inputs and aren't redrawn unless staleness flips.
         TimelineView(.periodic(from: .now, by: 5)) { context in
-            let tick = Tick(now: context.date, stale: model.state.isStale(widget.id, at: context.date))
+            let tick = Tick(now: context.date, stale: card.isStale(at: context.date))
             VStack(alignment: .leading, spacing: compact ? 6 : 12) {
                 header(tick)
                 if halfLayout {
@@ -59,7 +61,7 @@ struct WidgetCard: View {
                 } else if !compact || requiresExpandedContent {
                     content(tick)
                 }
-                if let note = model.notes[widget.id] {
+                if let note = card.note {
                     Text(note).font(.caption).foregroundStyle(.secondary)
                 }
                 if interactive { footer }
@@ -68,7 +70,7 @@ struct WidgetCard: View {
         .card(highlighted: highlighted, edge: alert?.status.color)
         .opacity(widget.isPaused ? 0.65 : 1)
         .onHover { hovering = $0 }
-        .contextMenu { if interactive { CardMenu(model: model, widget: widget, actions: menuActions) } }
+        .contextMenu { if interactive { CardMenu(model: model, card: card, actions: menuActions) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(widget.title)
         .modifier(CardActions(model: model, widget: widget, enabled: interactive))
@@ -130,10 +132,10 @@ struct WidgetCard: View {
                 if compact, let output, !requiresExpandedContent {
                     CompactValue(output: output, dimmed: tick.stale)
                 }
-                Freshness(model: model, widget: widget, tick: tick)
+                Freshness(card: card, tick: tick)
             }
             if interactive {
-                if model.state.refreshing.contains(widget.id) {
+                if card.refreshing {
                     ProgressView().controlSize(.mini).frame(width: 18, height: 26).accessibilityLabel("Refreshing")
                 }
                 // One trailing slot: the pin glyph at rest, the controls on hover or focus. The controls stay in the tree
@@ -146,7 +148,7 @@ struct WidgetCard: View {
                     HStack(spacing: 8) {
                         IconButton(title: widget.isPinned ? "Unpin from the menu bar" : "Pin to the menu bar",
                                    symbol: widget.isPinned ? "pin.fill" : "pin") { model.togglePin(widget) }
-                        Menu { CardMenu(model: model, widget: widget, actions: menuActions) } label: {
+                        Menu { CardMenu(model: model, card: card, actions: menuActions) } label: {
                             Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
                                 .frame(width: 26, height: 26).contentShape(Rectangle())
                         }
@@ -178,7 +180,7 @@ struct WidgetCard: View {
                     if slots.line == .compactValue, let output { CompactValue(output: output, dimmed: tick.stale) }
                     if slots.line == .state, let output { StateLine(output: output, word: HalfSlots.word(output), dimmed: tick.stale) }
                     if slots.line == .firstRow, let row = output?.rows?.first { FirstRow(row: row, dimmed: tick.stale) }
-                    Freshness(model: model, widget: widget, tick: tick)
+                    Freshness(card: card, tick: tick)
                 }
             }
             if !compact {
@@ -227,9 +229,9 @@ struct WidgetCard: View {
 
     /// After a failure, the last data that came through, dimmed and labelled with its age so it's never taken for live.
     @ViewBuilder private func lastGood(_ tick: Tick) -> some View {
-        if !compact, let out = model.state.lastGood[widget.id] {
+        if !compact, let out = card.lastGood {
             VStack(alignment: .leading, spacing: 6) {
-                if let last = model.state.lastSuccess[widget.id] {
+                if let last = card.lastSuccess {
                     Label("Last good data, \(TimeText.ago(last, now: tick.now))", systemImage: "clock.arrow.circlepath")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -277,15 +279,26 @@ struct WidgetCard: View {
     }
 }
 
+extension WidgetCard {
+    /// A preview of a widget that may not exist yet (the library, the editor): its own sample, the model's times.
+    init(model: AppModel, widget: Widget, sample: Sample?, interactive: Bool = true, compact: Bool = false,
+         highlighted: Bool = false, half: Bool = false) {
+        self.init(model: model, card: CardState(widget, sample: sample, times: model.state), interactive: interactive,
+                  compact: compact, highlighted: highlighted, half: half)
+    }
+}
+
 /// A card that needs you: the status that takes over its colour, and the word that says why.
 typealias CardAlert = WidgetAttention
 
 /// Everything you can do with a card: the same list in its "…" menu and its context menu.
 struct CardMenu: View {
     let model: AppModel
-    let widget: Widget
+    let card: CardState
     /// The card's buttons when it has no room to show them.
     var actions: [Action] = []
+
+    private var widget: Widget { card.widget }
 
     var body: some View {
         if !actions.isEmpty {
@@ -293,7 +306,7 @@ struct CardMenu: View {
             Divider()
         }
         Button("Refresh Now", systemImage: "arrow.clockwise") { model.refresh(widget) }
-            .disabled(model.state.refreshing.contains(widget.id))
+            .disabled(card.refreshing)
         if case .push = widget.source {} else {
             Button(widget.isPaused ? "Resume Updates" : "Pause Updates", systemImage: widget.isPaused ? "play" : "pause") {
                 model.togglePause(widget)
@@ -318,13 +331,14 @@ struct CardMenu: View {
 
 /// How old the card's data is, when that matters: paused, pushed, or stale.
 struct Freshness: View {
-    let model: AppModel
-    let widget: Widget
+    let card: CardState
     /// From the card's clock: Freshness has none of its own.
     let tick: WidgetCard.Tick
 
+    private var widget: Widget { card.widget }
+
     var body: some View {
-        let last = model.state.lastSuccess[widget.id]
+        let last = card.lastSuccess
         if widget.isPaused {
             badge("Paused", symbol: "pause.fill", style: AnyShapeStyle(.secondary))
         } else if tick.stale, let last {

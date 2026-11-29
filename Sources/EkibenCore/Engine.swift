@@ -23,8 +23,13 @@ public actor Engine {
         public var inboxProblem: String?
 
         public func isStale(_ id: String, at date: Date = Date()) -> Bool {
-            guard let widget = widgets.first(where: { $0.id == id }), widget.paused != true,
-                  let last = lastSuccess[id] else { return false }
+            guard let widget = widgets.first(where: { $0.id == id }) else { return false }
+            return Self.isStale(widget, lastSuccess: lastSuccess[id], at: date)
+        }
+
+        /// Whether a widget's data is past its deadline: its own `staleAfter`, else three intervals (at least 30 s).
+        public static func isStale(_ widget: Widget, lastSuccess: Date?, at date: Date = Date()) -> Bool {
+            guard widget.paused != true, let last = lastSuccess else { return false }
             let threshold: Double
             if let explicit = widget.staleAfter { threshold = explicit }
             else if case .push = widget.source { return false }

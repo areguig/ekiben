@@ -13,7 +13,7 @@ struct MainView: View {
                     // Badges read card state in their own views, so a sample redraws a badge, not the window.
                     SidebarBadge(title: "Widgets", symbol: "square.grid.2x2") { model.widgets.filter { model.needsUser($0) }.count }
                         .tag(Navigation.Destination.widgets)
-                    SidebarBadge(title: "Inbox", symbol: "tray") { model.state.unreadCount }
+                    SidebarBadge(title: "Inbox", symbol: "tray") { model.unreadCount }
                         .tag(Navigation.Destination.inbox)
                 }
                 Section("Add Widget") {
@@ -82,7 +82,7 @@ struct WidgetsPage: View {
     @State private var flashed: String?
 
     private func tile(_ widget: Widget, half: Bool) -> some View {
-        WidgetCard(model: model, widget: widget, sample: model.state.sample(widget.id),
+        WidgetCard(model: model, card: model.card(widget),
                    highlighted: widget.id == nav.selectedWidget || widget.id == flashed, half: half)
             .id(widget.id)
             .overlay(alignment: .topTrailing) {
@@ -118,7 +118,7 @@ struct WidgetsPage: View {
     private func rows(_ section: WidgetSection) -> [[Bento.Cell]] {
         // Measured against the grid's own half cell, never a drawn card, so a card's size can't feed back into the grid.
         let half = Bento.halfWidth(width: gridWidth, columns: columns, spacing: spacing)
-        return Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.state.sample($0.id), halfWidth: half)) }, columns: columns)
+        return Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.card($0).sample, halfWidth: half)) }, columns: columns)
     }
 
     /// The rows on screen, group after group, for the arrow keys.
@@ -159,9 +159,7 @@ struct WidgetsPage: View {
                 ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        TimelineView(.periodic(from: .now, by: 5)) { context in
-                            SummaryLine(summary: model.summary(now: context.date)) { jump(to: $0, proxy) }
-                        }
+                        LiveSummary(model: model, hiding: [], subtitle: true) { jump(to: $0, proxy) }
                         ForEach(WidgetSection.make(model.widgets)) { section in
                             if let name = section.name {
                                 GroupHeader(model: model, section: section, collapsed: groups.collapsed.contains(name)) {
@@ -188,7 +186,6 @@ struct WidgetsPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
-        .navigationSubtitle(model.widgets.isEmpty ? "" : model.summary().short)
         .toolbar {
             Button("Add Widget", systemImage: "plus") { nav.destination = .add(nil) }
             Button("Refresh All", systemImage: "arrow.clockwise") { model.widgets.forEach(model.refresh) }
