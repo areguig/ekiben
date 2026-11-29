@@ -421,7 +421,14 @@ struct AgentAvailability: View {
 }
 
 extension Text {
-    func settingsFooter() -> some View { font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+    /// A grouped form's note under a section, read from the leading edge as in System Settings (forms put footers on the
+    /// trailing edge otherwise, ragged on the left).
+    func settingsFooter() -> some View {
+        font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10) // in line with the section's header and rows
+    }
 }
 
 /// A command line as argv, with quotes like a shell writes them but no shell: nothing is expanded or run.

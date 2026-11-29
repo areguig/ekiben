@@ -87,7 +87,7 @@ struct DetailsView: View {
                 Text("What It Printed")
             } footer: {
                 Text(report.truncated ? "Cut short: only the start is kept." : "Known credential patterns are hidden; other private text may remain.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .settingsFooter()
             }
         }
     }
