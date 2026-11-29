@@ -174,6 +174,24 @@ struct BentoRow: Layout {
     }
 }
 
+/// Takes the size it is offered and gives it to its content, without asking the content first. Around a ScrollView of
+/// cards: asked for its minimum or ideal size (as a window or a split view column asks on every layout pass, so on every
+/// frame of a scroll), a ScrollView measures all of its content at that width, every card's text included. The page's
+/// size is the window's, never the cards', so this answers for it and the cards are measured once, at the real width.
+struct OfferedSize: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions(by: .zero)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews { subview.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size)) }
+    }
+}
+
+struct OfferedSizeModifier: ViewModifier {
+    func body(content: Content) -> some View { OfferedSize { content } }
+}
+
 extension EnvironmentValues {
     /// Set in a bento row: the card's surface stretches to the row's height, so neighbours line up.
     @Entry var cardFillsHeight = false

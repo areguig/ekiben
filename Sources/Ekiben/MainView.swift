@@ -183,6 +183,7 @@ struct WidgetsPage: View {
                 // Only the column count comes from this width; the rows split whatever width they are offered.
                 .onGeometryChange(for: CGFloat.self) { $0.size.width - 40 } action: { gridWidth = $0 }
                 }
+                .modifier(OfferedSizeModifier())
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
