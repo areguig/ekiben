@@ -41,7 +41,7 @@ struct SummaryTests {
             .init(id: "build", title: "Build", sample: .failed("exit 1")),
         ])
         #expect(summary.items.map(\.id) == ["build", "disk"])
-        #expect(summary.items.map(\.detail) == ["failed", "91 %"])
+        #expect(summary.items.map(\.detail) == ["failed", "91%"])
         #expect(summary.worst == .error)
         #expect(summary.rest == "1 fine")
         #expect(summary.short == "2 need you · 1 fine")
@@ -83,7 +83,7 @@ struct SummaryTests {
 
     @Test func theMenuBarDotLightsForWarningsAndNamesWhatNeedsYou() {
         let warning = Summary.make([.init(id: "disk", title: "Disk", sample: out(.warn, value: "91", unit: "%"))])
-        #expect(Summary.attention(warning, broken: 0, unread: 0) == "Disk 91 %")
+        #expect(Summary.attention(warning, broken: 0, unread: 0) == "Disk 91%")
         let calm = Summary.make([.init(id: "cpu", title: "CPU", sample: out())])
         #expect(Summary.attention(calm, broken: 0, unread: 0) == nil)
         #expect(Summary.attention(calm, broken: 1, unread: 3) == "1 widget file can't be read · 3 new reports")

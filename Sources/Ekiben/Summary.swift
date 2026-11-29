@@ -72,14 +72,14 @@ struct Summary: Equatable {
         return summary
     }
 
-    /// What follows a card's name: its value for a warning or error ("91 %"), else what went wrong.
+    /// What follows a card's name: its value for a warning or error ("91%"), else what went wrong.
     nonisolated static func detail(_ sample: Sample?, alert: CardAlert) -> String {
         switch sample {
         case .failed?: return "failed"
         case .schemaError?: return "can't be read"
         case .needsApproval?: return "needs approval"
         case let .output(out)?:
-            if let value = out.value { return [value, out.unit].compactMap { $0 }.joined(separator: " ") }
+            if let value = out.valueText { return value }
             return out.state ?? alert.word.lowercased()
         default: return alert.word.lowercased()
         }

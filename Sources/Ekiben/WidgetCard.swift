@@ -417,7 +417,8 @@ struct HalfValue: View, Equatable {
                         .contentTransition(.numericText())
                     if let unit = output.unit { Text(unit).font(.callout.weight(.medium)).foregroundStyle(.secondary).lineLimit(1) }
                 }
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(output.valueText ?? value)
                 .layoutPriority(1)
             } else {
                 StateLine(output: output, dimmed: dimmed)
@@ -482,7 +483,8 @@ struct OutputView: View, Equatable {
                                     .contentTransition(.numericText())
                                 if let unit = output.unit { Text(unit).font(.callout.weight(.medium)).foregroundStyle(.secondary) }
                             }
-                            .accessibilityElement(children: .combine)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(output.valueText ?? value)
                         }
                     }
                     if let spark = output.spark, spark.count > 1 {

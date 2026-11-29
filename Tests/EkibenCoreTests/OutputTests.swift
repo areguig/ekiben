@@ -51,5 +51,9 @@ import Testing
         #expect(out.pinText == nil)
         out.value = "61"; out.unit = "°C"
         #expect(out.pinText == "61 °C")
+        out.unit = "%"
+        #expect(out.pinText == "61%")
+        out.unit = "% used"
+        #expect(out.pinText == "61% used")
     }
 }

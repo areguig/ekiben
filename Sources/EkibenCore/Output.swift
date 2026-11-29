@@ -61,8 +61,14 @@ public struct Output: Codable, Sendable, Equatable {
     /// The text a pinned item shows.
     public var pinText: String? {
         if let pin { return pin }
+        return valueText
+    }
+
+    /// The value and its unit as running text: "28 tok/s", and "91%" or "63% used" with no space before a percent sign.
+    public var valueText: String? {
         guard let value else { return nil }
-        return unit.map { "\(value) \($0)" } ?? value
+        guard let unit, !unit.isEmpty else { return value }
+        return unit.hasPrefix("%") ? value + unit : "\(value) \(unit)"
     }
 }
 
