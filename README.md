@@ -41,11 +41,14 @@ Website: **https://areguig.github.io/ekiben/**
 
 ## Install
 
-Requires macOS 15 or later.
+Requires a Mac with Apple silicon and macOS 15 or later.
 
-<!-- INSTALL: download and first-launch steps go here (filled by the release work). -->
+1. Download `Ekiben-vX.Y.Z.dmg` from [Releases](https://github.com/areguig/ekiben/releases/latest).
+2. Open it, then drag Ekiben to Applications.
 
-To build from source instead, see [Develop](#develop).
+Release builds are signed with a Developer ID and notarized by Apple. The release page lists each disk image's SHA-256 checksum.
+
+To build from source instead, see [Develop](#develop). Maintainers: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## First steps
 
