@@ -271,9 +271,9 @@ struct AgentsPage: View {
                 }
                 LabeledContent("Status") { AgentAvailability(model: model) }
             } header: {
-                Text("The agent behind “Ask”")
+                Text("The Agent Ekiben Asks")
             } footer: {
-                Text("The panel's ask box starts this agent with Ekiben's tools only. It may write scripts in Ekiben's scripts folder; those still need your approval to run.").settingsFooter()
+                Text("Describing a widget in Add Widget, and Ask Agent to Fix on a broken widget, start this agent with Ekiben's tools only. It may write scripts in Ekiben's scripts folder; those still need your approval to run.").settingsFooter()
             }
         }
         .formStyle(.grouped)
