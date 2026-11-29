@@ -252,6 +252,12 @@ struct HalfSlotTests {
         #expect(spoken.contains("Copilot monthly, 90% · resets in 1d 13h, Warning"))
         #expect(spoken.contains("Copilot, 90 percent, Warning"))
     }
+
+    @Test func aSmallCardSaysWhatItLeavesOut() {
+        #expect(HalfSlots.leftOut(Fixture.aiUsage) == "5 rows and 3 gauges in Details")
+        #expect(HalfSlots.leftOut(Fixture.otto) == "2 rows in Details")
+        #expect(HalfSlots.leftOut(Fixture.kuma) == "")
+    }
 }
 
 struct PanelKeyTests {

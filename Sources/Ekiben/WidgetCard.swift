@@ -195,6 +195,7 @@ struct WidgetCard: View {
         // What a Small card leaves out is still read out.
         .accessibilityElement(children: .combine)
         .accessibilityValue(small ? output.map(HalfSlots.spokenDetails) ?? "" : "")
+        .help(small ? output.map(HalfSlots.leftOut) ?? "" : "")
     }
 
     @ViewBuilder private func content(_ tick: Tick) -> some View {
@@ -406,6 +407,13 @@ struct HalfSlots: Equatable {
     /// keeps its half cell while warning still says so in words.
     nonisolated static func word(_ output: Output) -> String? {
         CardAlert(.output(output))?.word ?? output.state
+    }
+
+    /// A Small card's tooltip: what it leaves out and where it is. Empty when nothing is left out.
+    nonisolated static func leftOut(_ output: Output) -> String {
+        let rows = (output.rows ?? []).count, gauges = (output.gauges ?? []).count
+        let parts = [rows > 0 ? "\(rows) row\(rows == 1 ? "" : "s")" : nil, gauges > 0 ? "\(gauges) gauge\(gauges == 1 ? "" : "s")" : nil].compactMap { $0 }
+        return parts.isEmpty ? "" : parts.joined(separator: " and ") + " in Details"
     }
 
     /// What a Small card doesn't show, for VoiceOver: "Mentions, 24. Claude, 73 percent."
