@@ -469,6 +469,10 @@ struct OutputView: View, Equatable {
     var stateInHeader = false
 
     private var dataColor: Color { dimmed ? .secondary : tint }
+
+    private func gaugeRow(_ gauges: [EkibenCore.Gauge]) -> some View {
+        HStack(spacing: 8) { ForEach(Array(gauges.enumerated()), id: \.offset) { GaugeRing(gauge: $0.element, neutral: dataColor, dimmed: dimmed) } }
+    }
     private var shownState: String? { stateInHeader ? nil : output.state }
     private var valueStyle: AnyShapeStyle { dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary) }
 
@@ -510,7 +514,13 @@ struct OutputView: View, Equatable {
                 }
             }
             if let gauges = output.gauges, !gauges.isEmpty {
-                HStack(spacing: 8) { ForEach(Array(gauges.enumerated()), id: \.offset) { GaugeRing(gauge: $0.element, neutral: dataColor, dimmed: dimmed) } }
+                // Rings have a fixed size: on a narrow card they go two to a row instead of running past its edge.
+                ViewThatFits(in: .horizontal) {
+                    gaugeRow(gauges)
+                    VStack(spacing: 8) {
+                        ForEach(Array(stride(from: 0, to: gauges.count, by: 2)), id: \.self) { gaugeRow(Array(gauges[$0..<min($0 + 2, gauges.count)])) }
+                    }
+                }
             }
             if let rows = output.rows, !rows.isEmpty {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
