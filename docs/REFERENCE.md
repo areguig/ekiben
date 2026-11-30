@@ -46,7 +46,7 @@ Then ask: *"Add a widget with the open issues of owner/repo"*, *"Show my build's
 
 Ekiben can also start an agent itself: the "Describe a widget" box at the top of Add Widget, and **Ask Agent to Fix** on a broken widget. That agent is Claude Code by default, or a custom command set in **Agents**. It uses Ekiben's tools and can write scripts; those scripts still need your approval.
 
-The server listens on `127.0.0.1:7650` only (`EKIBEN_PORT` changes the port). MCP, pushed state and inbox submissions require the token in `~/.config/ekiben/token`; `/health` and `/guide.md` are readable without it, on loopback only. The MCP reference is in the guide: the `guide` tool with `{"topic":"reference"}`.
+The server listens on `127.0.0.1:7650` only (`EKIBEN_PORT` changes the port). If another app holds the port, Ekiben says so in Settings and keeps trying, so it comes up as soon as the port frees. MCP, pushed state and inbox submissions require the token in `~/.config/ekiben/token`; `/health` and `/guide.md` are readable without it, on loopback only. The MCP reference is in the guide: the `guide` tool with `{"topic":"reference"}`.
 
 ## Inbox
 
