@@ -235,7 +235,7 @@ struct PanelView: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
-        .scrollIndicators(.hidden)
+        .scrollIndicators(.never)
         .modifier(OfferedSizeModifier())
         .frame(height: min(contentHeight, budget))
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardsHeight = $0; chromeHeight = max(0, totalHeight - cardsHeight) }
