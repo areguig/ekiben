@@ -136,11 +136,13 @@ Schema v1. Every field is optional except `v`:
 | `value` | A number or text; stored text is limited to 24 characters. |
 | `unit` | Text, at most 16 characters. Percent units join without a space: `63% used`. |
 | `pin` | Text, at most 24 characters. Used first by Automatic pin selection. |
-| `spark` | Up to 120 numbers, oldest first. Longer lists keep the newest 120. |
+| `spark` | Up to 120 points, oldest first: numbers, or `{"t", "v"}` objects where `t` is Unix seconds. Longer lists keep the newest 120. |
 | `progress` | A number from 0 to 1. |
 | `rows` | Up to 12 `{label, value, status?}` objects; label 40 characters, value 60. |
 | `tiles` | Up to 4 `{label, value, status?}` objects; label 40 characters, value 60. |
 | `gauges` | Up to 4 `{label, value, status?}` objects; label 20 characters, numeric value from 0 to 1. |
+
+Give `spark` times when they matter: `"spark": [{"t": 1796500000, "v": 18.9}, {"t": 1796503600, "v": 19.4}]`. Hovering a point then shows its local time (with the date when it isn't today), and points are spaced by time, so gaps show. Times must not go back, and a list is either all numbers or all points.
 
 Rows and tiles accept text or numeric values; `status` uses the same five words everywhere. Overlong rows, tiles and gauge lists keep their first items. Overlong text ends in `…`. Wrong structure, wrong types, missing `v`, unknown statuses and unknown fields are errors rather than shortening warnings.
 

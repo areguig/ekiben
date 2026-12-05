@@ -43,6 +43,23 @@ struct ViewLogicTests {
         }
     }
 
+    @Test func sparklineSpacesTimedPointsByTimeAndNamesTheTime() {
+        #expect(Sparkline.positions([1, 2, 3]) == [0, 0.5, 1])
+        let gap = Spark(values: [1, 2, 3], times: [0, 100, 400])
+        #expect(Sparkline.positions(gap) == [0, 0.25, 1], "a gap in time shows as a gap")
+        #expect(Sparkline.positions(Spark(values: [1, 2], times: [50, 50])) == [0, 1], "no time span falls back to even spacing")
+
+        let now = Date(timeIntervalSince1970: 1_796_500_000)
+        let today = Spark(values: [18.9], times: [now.timeIntervalSince1970 - 3600])
+        let earlier = Spark(values: [18.9], times: [now.timeIntervalSince1970 - 3 * 86400])
+        let value = Sparkline.format(18.9, unit: "°C")
+        let hour = Date(timeIntervalSince1970: today.times![0]).formatted(.dateTime.hour().minute())
+        #expect(Sparkline.label(today, at: 0, unit: "°C", now: now) == "\(value) · \(hour)", "today: time only")
+        #expect(Sparkline.label(earlier, at: 0, unit: "°C", now: now).hasPrefix("\(value) · "))
+        #expect(Sparkline.label(earlier, at: 0, unit: "°C", now: now) != Sparkline.label(today, at: 0, unit: "°C", now: now), "another day: with the date")
+        #expect(Sparkline.label([18.9], at: 0, unit: "°C", now: now) == value, "no time, value only")
+    }
+
     @Test func staleStampNamesTheAge() {
         let now = Date()
         #expect(Freshness.staleStamp(now, now: now) == "Stale")

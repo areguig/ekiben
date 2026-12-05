@@ -69,6 +69,46 @@ import Testing
                                       "Kept the first 12 of 15 rows", "Shortened 12 row labels to 40 characters; only the shortened text is kept"])
     }
 
+    @Test func sparkTakesTimedPointsAndWritesThemBackInTheSameShape() throws {
+        let timed = try parse(#"{"v":1,"spark":[{"t":1796500000,"v":18.9},{"t":1796503600,"v":19.4}]}"#).get().spark
+        #expect(timed?.values == [18.9, 19.4])
+        #expect(timed?.times == [1_796_500_000, 1_796_503_600])
+        #expect(timed?.time(at: 1) == Date(timeIntervalSince1970: 1_796_503_600))
+        let plain = try parse(#"{"v":1,"spark":[1,2]}"#).get().spark
+        #expect(plain?.times == nil && plain?.time(at: 0) == nil)
+        for spark in [timed, plain] {
+            let json = try JSONEncoder().encode(spark)
+            #expect(try JSONDecoder().decode(Spark.self, from: json) == spark)
+        }
+        #expect(String(decoding: try JSONEncoder().encode(plain), as: UTF8.self) == "[1,2]", "plain lists stay plain")
+    }
+
+    @Test func timedSparkKeepsTheNewestPointsWithTheirTimes() throws {
+        let points = (0..<130).map { #"{"t":\#(1_796_500_000 + $0 * 60),"v":\#($0)}"# }.joined(separator: ",")
+        let checked = try Output.check(Data(#"{"v":1,"spark":[\#(points)]}"#.utf8)).get()
+        #expect(checked.output.spark?.count == 120)
+        #expect(checked.output.spark?.first == 10)
+        #expect(checked.output.spark?.times?.first == 1_796_500_600)
+        #expect(checked.shortened == ["Kept the last 120 of 130 spark values"])
+    }
+
+    @Test func badSparkPointsSayWhatIsWrong() {
+        let cases = [
+            #"[1,{"t":1796500000,"v":2}]"#: "$.spark: must be a list of numbers, or of",
+            #"[{"t":1796500000}]"#: "$.spark[0].v:",
+            #"[{"v":1}]"#: "$.spark[0].t:",
+            #"[{"t":-5,"v":1}]"#: "$.spark[0].t:",
+            #"[{"t":"today","v":1}]"#: "$.spark[0].t:",
+            #"[{"t":1796500000,"v":1,"unit":"C"}]"#: "$.spark[0].unit: unknown field",
+            #"[{"t":1796503600,"v":1},{"t":1796500000,"v":2}]"#: "$.spark[1].t: times must not go back",
+            #""x""#: "$.spark: must be a list",
+        ]
+        for (spark, expected) in cases {
+            guard case let .failure(errors) = parse(#"{"v":1,"spark":\#(spark)}"#) else { Issue.record("\(spark) should fail"); continue }
+            #expect(errors.problems.contains { $0.hasPrefix(expected) }, "\(spark): \(errors.problems)")
+        }
+    }
+
     @Test func structureIsStillAnError() {
         for bad in [#"{"v":1,"title":5}"#, #"{"title":"x"}"#, #"{"v":1,"status":"green"}"#, #"{"v":1,"rows":"x"}"#, "nope"] {
             guard case .failure = parse(bad) else { Issue.record("\(bad) should fail"); continue }
