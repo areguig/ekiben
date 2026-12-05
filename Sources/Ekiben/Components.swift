@@ -31,16 +31,17 @@ struct StatusMark: View {
     }
 }
 
-/// Recent values as a line with a faint fill under it. Hovering shows the value under the pointer.
+/// Recent values as a line with a faint fill under it. Hovering shows the value under the pointer, and its time when
+/// the source gave times; timed points are spaced by time, so gaps show.
 struct Sparkline: View {
-    let values: [Double]
+    let spark: Spark
     let color: Color
     var unit: String?
     @State private var hover: Int?
 
     var body: some View {
         GeometryReader { geometry in
-            let points = Self.points(values, in: geometry.size)
+            let points = Self.points(spark, in: geometry.size)
             ZStack(alignment: .topLeading) {
                 Path { path in
                     guard let first = points.first, let last = points.last else { return }
@@ -61,7 +62,7 @@ struct Sparkline: View {
                     Path { $0.move(to: CGPoint(x: point.x, y: 0)); $0.addLine(to: CGPoint(x: point.x, y: geometry.size.height)) }
                         .stroke(.secondary.opacity(0.5), lineWidth: 1)
                     Circle().fill(color).frame(width: 6, height: 6).position(point)
-                    Text(Self.format(values[hover], unit: unit))
+                    Text(Self.label(spark, at: hover, unit: unit))
                         .font(.caption2.weight(.semibold)).monospacedDigit()
                         .padding(.horizontal, 5).padding(.vertical, 2)
                         .background(.regularMaterial, in: Capsule())
@@ -73,8 +74,7 @@ struct Sparkline: View {
             .onContinuousHover { phase in
                 switch phase {
                 case let .active(location):
-                    let step = geometry.size.width / CGFloat(max(values.count - 1, 1))
-                    hover = min(max(Int((location.x / step).rounded()), 0), values.count - 1)
+                    hover = points.indices.min { abs(points[$0].x - location.x) < abs(points[$1].x - location.x) }
                 case .ended:
                     hover = nil
                 }
@@ -82,16 +82,36 @@ struct Sparkline: View {
         }
         .accessibilityElement()
         .accessibilityLabel("Trend")
-        .accessibilityValue(Text(Self.summary(values, unit: unit)))
+        .accessibilityValue(Text(Self.summary(spark.values, unit: unit)))
     }
 
-    static func points(_ values: [Double], in size: CGSize) -> [CGPoint] {
+    nonisolated static func points(_ spark: Spark, in size: CGSize) -> [CGPoint] {
+        let values = spark.values
         guard values.count > 1, let low = values.min(), let high = values.max() else { return [] }
         let span = max(high - low, 1e-9)
-        let step = size.width / CGFloat(values.count - 1)
-        return values.enumerated().map { i, value in
-            CGPoint(x: CGFloat(i) * step, y: 2 + (size.height - 4) * (1 - CGFloat((value - low) / span)))
+        let xs = positions(spark)
+        return values.indices.map { i in
+            CGPoint(x: xs[i] * size.width, y: 2 + (size.height - 4) * (1 - CGFloat((values[i] - low) / span)))
         }
+    }
+
+    /// Each point's place from 0 to 1: by time when every point has one and they span some time, else evenly.
+    nonisolated static func positions(_ spark: Spark) -> [CGFloat] {
+        let last = CGFloat(max(spark.count - 1, 1))
+        guard let times = spark.times, let first = times.first, let end = times.last, end > first else {
+            return spark.indices.map { CGFloat($0) / last }
+        }
+        return times.map { CGFloat(($0 - first) / (end - first)) }
+    }
+
+    /// "18.9 °C" or, with a time, "18.9 °C · 14:00" (today) / "18.9 °C · Dec 4, 14:00".
+    nonisolated static func label(_ spark: Spark, at i: Int, unit: String?, now: Date = .now) -> String {
+        let value = format(spark[i], unit: unit)
+        guard let time = spark.time(at: i) else { return value }
+        let style: Date.FormatStyle = Calendar.current.isDate(time, inSameDayAs: now)
+            ? .dateTime.hour().minute()
+            : .dateTime.month(.abbreviated).day().hour().minute()
+        return "\(value) · \(time.formatted(style))"
     }
 
     static func format(_ value: Double, unit: String?) -> String {

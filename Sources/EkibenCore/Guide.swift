@@ -96,6 +96,7 @@ public enum Guide {
         Output, schema v1: {"v":1,"status":"ok","value":42,"unit":"items"}.
         Only v is required. status: ok/busy/warn/error/muted; value is a number or a string; progress and gauge
         values are 0…1; icon is an SF Symbol name; rows/tiles items are {label,value,status?}; gauges items are {label,value 0…1,status?}.
+        spark is numbers oldest first, or {"t":unix seconds,"v":number} points (never a mix) to show each point's time on hover.
         \(Limits.summary)
         What was shortened is listed by validate_output and get_widget; shorten it in the script.
         Wrong types, a missing v, an unknown status or field, or anything that isn't one JSON object is an error.
