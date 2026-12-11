@@ -41,8 +41,8 @@ public struct Output: Codable, Sendable, Equatable {
     public var unit: String?
     /// An SF Symbol name; overrides the widget's icon.
     public var icon: String?
-    /// Recent values, oldest first, drawn as a sparkline.
-    public var spark: [Double]?
+    /// Recent values, oldest first, drawn as a sparkline; optionally with the time of each value.
+    public var spark: Spark?
     /// 0…1, drawn as a bar with `progressLabel` above it.
     public var progress: Double?
     public var progressLabel: String?
@@ -99,7 +99,7 @@ public enum Limits {
     public static var summary: String {
         "Text is shortened with … beyond: " + text.map { "\($0.field) \($0.max)" }.joined(separator: ", ")
             + ". Lists keep their first items: " + lists.filter { $0.field != "spark" }.map { "\($0.field) \($0.max)" }.joined(separator: ", ")
-            + "; spark keeps its last \(list("spark")) numbers."
+            + "; spark keeps its last \(list("spark")) points."
     }
 }
 
@@ -150,13 +150,7 @@ public extension Output {
         if let raw = object["progress"] {
             if let p = number(raw), (0...1).contains(p) { out.progress = p } else { reader.problems.append("$.progress: must be a number from 0 to 1") }
         }
-        if let raw = object["spark"] {
-            if let list = raw as? [Any], case let values = list.compactMap(number), values.count == list.count {
-                out.spark = Array(values.suffix(reader.fit(list.count, field: "spark")))
-            } else {
-                reader.problems.append("$.spark: must be a list of numbers")
-            }
-        }
+        if let raw = object["spark"] { out.spark = reader.spark(raw) }
         out.rows = reader.list(object["rows"], field: "rows", shape: "{label, value, status?}") { reader, item, path in reader.row(item, at: path, list: "rows") }
         out.tiles = reader.list(object["tiles"], field: "tiles", shape: "{label, value, status?}") { reader, item, path in reader.row(item, at: path, list: "tiles") }
         out.gauges = reader.list(object["gauges"], field: "gauges", shape: "{label, value 0…1, status?}") { reader, item, path in reader.gauge(item, at: path) }
@@ -177,6 +171,55 @@ public extension Output {
     }
 }
 
+/// Sparkline values, oldest first, with an optional time for each one.
+/// In JSON it is either a list of numbers (`[38, 40, 42]`) or a list of `{"t": unix seconds, "v": number}` objects,
+/// and it is written back in the shape it was read, so plain lists stay plain.
+public struct Spark: Codable, Sendable, Equatable, RandomAccessCollection, ExpressibleByArrayLiteral {
+    public var values: [Double]
+    /// Unix seconds, one per value, never decreasing; nil for a plain list.
+    public var times: [Double]?
+
+    public init(values: [Double], times: [Double]? = nil) {
+        precondition(times == nil || times?.count == values.count, "one time per value")
+        self.values = values
+        self.times = times
+    }
+    public init(arrayLiteral elements: Double...) { self.init(values: elements) }
+
+    public var startIndex: Int { values.startIndex }
+    public var endIndex: Int { values.endIndex }
+    public subscript(i: Int) -> Double { values[i] }
+
+    /// The time of the value at `i`, if the source gave times.
+    public func time(at i: Int) -> Date? { times.map { Date(timeIntervalSince1970: $0[i]) } }
+
+    /// The newest `count` values (and their times).
+    func suffix(keeping count: Int) -> Spark {
+        Spark(values: Array(values.suffix(count)), times: times.map { Array($0.suffix(count)) })
+    }
+
+    private struct Point: Codable { var t: Double; var v: Double }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let values = try? container.decode([Double].self) {
+            self.init(values: values)
+        } else {
+            let points = try container.decode([Point].self)
+            self.init(values: points.map(\.v), times: points.map(\.t))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        if let times {
+            try container.encode(zip(times, values).map { Point(t: $0, v: $1) })
+        } else {
+            try container.encode(values)
+        }
+    }
+}
+
 /// Reads one output, collecting problems and what it shortened.
 private struct Reader {
     var problems: [String] = []
@@ -190,6 +233,31 @@ private struct Reader {
             }
             return "Shortened \(Self.name(field, count)) to \(Limits.text(field)) characters; only the shortened text is kept"
         }
+    }
+
+    /// A list of numbers, or of `{"t", "v"}` objects with times never going back; never a mix.
+    mutating func spark(_ raw: Any) -> Spark? {
+        let shape = "$.spark: must be a list of numbers, or of {\"t\": unix seconds, \"v\": number} objects, oldest first"
+        guard let list = raw as? [Any] else { problems.append(shape); return nil }
+        let spark: Spark
+        if case let values = list.compactMap(Output.number), values.count == list.count {
+            spark = Spark(values: values)
+        } else {
+            var values: [Double] = [], times: [Double] = []
+            for (i, item) in list.enumerated() {
+                guard let point = item as? [String: Any] else { problems.append(shape + "; don't mix numbers and objects"); return nil }
+                let extra = point.keys.filter { $0 != "t" && $0 != "v" }.sorted()
+                if !extra.isEmpty { problems.append("$.spark[\(i)].\(extra[0]): unknown field (allowed: t, v)"); return nil }
+                guard let v = point["v"].flatMap(Output.number), v.isFinite else { problems.append("$.spark[\(i)].v: must be a number"); return nil }
+                guard let t = point["t"].flatMap(Output.number), t.isFinite, t >= 0 else {
+                    problems.append("$.spark[\(i)].t: must be a time in Unix seconds, e.g. 1796500000"); return nil
+                }
+                if let last = times.last, t < last { problems.append("$.spark[\(i)].t: times must not go back; list points oldest first"); return nil }
+                values.append(v); times.append(t)
+            }
+            spark = Spark(values: values, times: times)
+        }
+        return spark.suffix(keeping: fit(list.count, field: "spark"))
     }
 
     /// "rows[].label", 3 → "3 row labels"; "title", 1 → "the title".

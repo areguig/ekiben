@@ -589,7 +589,7 @@ struct HalfValue: View, Equatable {
             }
             if let spark = output.spark, spark.count > 1 {
                 Spacer(minLength: 0)
-                Sparkline(values: spark, color: dimmed ? .secondary : tint, unit: output.unit)
+                Sparkline(spark: spark, color: dimmed ? .secondary : tint, unit: output.unit)
                     .frame(maxWidth: output.value == nil && output.state == nil ? .infinity : 160)
                     .frame(height: Self.height)
             }
@@ -672,7 +672,7 @@ struct OutputView: View, Equatable {
                 }
                 if let spark = output.spark, spark.count > 1 {
                     Spacer(minLength: 0)
-                    Sparkline(values: spark, color: dataColor, unit: output.unit)
+                    Sparkline(spark: spark, color: dataColor, unit: output.unit)
                         .frame(maxWidth: output.value == nil && shownState == nil ? .infinity : 160)
                         .frame(height: 40)
                 }

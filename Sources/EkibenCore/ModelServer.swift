@@ -53,7 +53,7 @@ public struct ModelServer: Sendable {
         if let speed = latest["decode_tok_s"] as? Double { out.value = Output.format(speed); out.unit = "tok/s" }
         if let recent = JSONPath.value("$.recent", in: metrics) as? [[String: Any]] {
             let speeds = recent.compactMap { $0["decode_tok_s"] as? Double }.suffix(30)
-            if speeds.count > 1 { out.spark = Array(speeds) }
+            if speeds.count > 1 { out.spark = Spark(values: Array(speeds)) }
         }
         var rows = out.rows ?? []
         if let context = latest["context_len"] as? Double {
