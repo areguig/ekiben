@@ -83,6 +83,13 @@ import Testing
         #expect(String(decoding: try JSONEncoder().encode(plain), as: UTF8.self) == "[1,2]", "plain lists stay plain")
     }
 
+    @Test func timedSparkAcceptsUnixEpoch() throws {
+        let spark = try #require(parse(#"{"v":1,"spark":[{"t":0,"v":18.9}]}"#).get().spark)
+        #expect(spark.values == [18.9])
+        #expect(spark.times == [0])
+        #expect(spark.time(at: 0) == Date(timeIntervalSince1970: 0))
+    }
+
     @Test func timedSparkKeepsTheNewestPointsWithTheirTimes() throws {
         let points = (0..<130).map { #"{"t":\#(1_796_500_000 + $0 * 60),"v":\#($0)}"# }.joined(separator: ",")
         let checked = try Output.check(Data(#"{"v":1,"spark":[\#(points)]}"#.utf8)).get()

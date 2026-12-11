@@ -249,7 +249,7 @@ private struct Reader {
                 let extra = point.keys.filter { $0 != "t" && $0 != "v" }.sorted()
                 if !extra.isEmpty { problems.append("$.spark[\(i)].\(extra[0]): unknown field (allowed: t, v)"); return nil }
                 guard let v = point["v"].flatMap(Output.number), v.isFinite else { problems.append("$.spark[\(i)].v: must be a number"); return nil }
-                guard let t = point["t"].flatMap(Output.number), t.isFinite, t > 0 else {
+                guard let t = point["t"].flatMap(Output.number), t.isFinite, t >= 0 else {
                     problems.append("$.spark[\(i)].t: must be a time in Unix seconds, e.g. 1796500000"); return nil
                 }
                 if let last = times.last, t < last { problems.append("$.spark[\(i)].t: times must not go back; list points oldest first"); return nil }
