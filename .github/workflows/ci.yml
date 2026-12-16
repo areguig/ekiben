@@ -23,6 +23,9 @@ jobs:
             xargs -0 -I{} cp {} "$RUNNER_TEMP/snapshots/views/ViewSnapshots/"
       - name: Coverage floors
         run: scripts/coverage.py
+      - name: Coverage by file
+        if: failure()
+        run: scripts/coverage.py --files || true
       - name: End-to-end test
         run: scripts/e2e.sh "$RUNNER_TEMP/snapshots"
       - name: Snapshots
