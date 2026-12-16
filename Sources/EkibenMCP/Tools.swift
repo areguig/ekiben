@@ -353,6 +353,7 @@ public struct Tools: Sendable {
         switch reading.sample {
         case nil: return "not run yet"
         case .output?:
+            if reading.report?.outcome == .noAccess { return "no access to Calendars or Reminders" }
             let base = reading.stale ? "stale" : "fine"
             return (reading.report?.shortened.isEmpty ?? true) ? base : base + ", with shortened text"
         case .schemaError?: return "output rejected"

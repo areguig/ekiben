@@ -301,9 +301,10 @@ public actor Engine {
         publish(state)
     }
 
-    /// What a widget would show, without adding it (commands show that they need approval).
+    /// What a widget would show, without adding it (commands show that they need approval, Calendar and Reminders
+    /// that they ask for access on Add).
     public func preview(_ widget: Widget) async -> Sample {
-        await sampler.sample(widget)
+        await sampler.sample(widget, asks: false)
     }
 
     // MARK: Approvals and actions

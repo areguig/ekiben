@@ -4,7 +4,7 @@ import Foundation
 /// Arbitrary script output may still contain private data; copying excludes it by default.
 public struct RunReport: Sendable, Equatable, Identifiable {
     public enum Outcome: String, Codable, Sendable {
-        case success, failed, timedOut, cancelled, invalidOutput, needsApproval, waiting
+        case success, noAccess, failed, timedOut, cancelled, invalidOutput, needsApproval, waiting
 
         /// Whether anything was run: a script waiting for approval or a push card waiting for data ran nothing.
         public var ran: Bool { self != .needsApproval && self != .waiting }
@@ -53,7 +53,11 @@ public struct RunReport: Sendable, Equatable, Identifiable {
         truncated = result?.truncated == true || rawOut.count > 8192 || rawErr.count > 8192
         let reason: String?
         switch sample {
-        case .output: outcome = .success; reason = nil
+        case let .output(output):
+            // A calendar card without access still shows (a warning with the way to allow it), but nothing was read.
+            if case .calendar = widget.source, output.state == CalendarSource.noAccessState {
+                outcome = .noAccess; reason = output.subtitle
+            } else { outcome = .success; reason = nil }
         case let .failed(text):
             outcome = result?.cancelled == true ? .cancelled : result?.timedOut == true ? .timedOut : .failed
             reason = text

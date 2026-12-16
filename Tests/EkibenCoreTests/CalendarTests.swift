@@ -79,4 +79,13 @@ import Testing
         let out = await CalendarSource().output(.events, calendars: nil)
         #expect(out.state == "Unavailable" && out.status == .muted)
     }
+
+    @Test func noAccessIsNotReportedAsARead() {
+        let widget = Widget(id: "cal", title: "Calendar", source: .calendar(show: .events, calendars: nil))
+        let denied = Sample.output(CalendarSource.noAccess("Calendars"))
+        let report = RunReport(widget: widget, startedAt: Date(), sample: denied, approval: .notRequired)
+        #expect(report.outcome == .noAccess && report.message?.contains("System Settings") == true)
+        let read = RunReport(widget: widget, startedAt: Date(), sample: .output(CalendarSource.notAsked("Calendars")), approval: .notRequired)
+        #expect(read.outcome == .success)
+    }
 }

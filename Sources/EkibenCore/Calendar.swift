@@ -29,7 +29,11 @@ public actor CalendarSource {
 
     public init() {}
 
-    public func output(_ show: CalendarShow, calendars names: [String]?, now: Date = Date()) async -> Output {
+    /// The state of a card that has no access; diagnostics tell it apart from a successful read.
+    public static let noAccessState = "No access"
+
+    /// `asks` false (a preview while choosing a template) never brings up the macOS prompt: it asks on Add.
+    public func output(_ show: CalendarShow, calendars names: [String]?, now: Date = Date(), asks: Bool = true) async -> Output {
         let type: EKEntityType = show == .events ? .event : .reminder
         let place = show == .events ? "Calendars" : "Reminders"
         // Without the usage description (swift run, tests) macOS would end the process instead of asking.
@@ -40,6 +44,7 @@ public actor CalendarSource {
         switch EKEventStore.authorizationStatus(for: type) {
         case .fullAccess: break
         case .notDetermined:
+            guard asks else { return Self.notAsked(place) }
             guard await ask(type) else { return Self.noAccess(place) }
         case .writeOnly: return Self.noAccess(place, writeOnly: true)
         default: return Self.noAccess(place)
@@ -92,8 +97,14 @@ public actor CalendarSource {
         var out = Output(); out.status = .muted; out.state = "Unavailable"; out.subtitle = why; return out
     }
 
+    static func notAsked(_ place: String) -> Output {
+        var out = Output(); out.status = .muted; out.state = "Asks when added"
+        out.subtitle = "macOS asks once for access to \(place). Ekiben reads it on this Mac only."
+        return out
+    }
+
     static func noAccess(_ place: String, writeOnly: Bool = false) -> Output {
-        var out = Output(); out.status = .warn; out.state = "No access"
+        var out = Output(); out.status = .warn; out.state = noAccessState
         out.subtitle = writeOnly
             ? "Ekiben may only add events. Choose Full Access in System Settings › Privacy & Security › \(place)"
             : "Allow Ekiben in System Settings › Privacy & Security › \(place)"

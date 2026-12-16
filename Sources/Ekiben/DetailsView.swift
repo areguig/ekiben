@@ -1,3 +1,4 @@
+import AppKit
 import EkibenCore
 import SwiftUI
 
@@ -138,6 +139,11 @@ struct DetailsView: View {
             switch model.report(for: widget)?.outcome.next ?? .refresh {
             case .approve:
                 Button("Approve") { model.approve(widget) }.systemButton(prominent: true)
+            case .allow:
+                Button("Try Again") { model.refresh(widget) }
+                    .disabled(model.state.refreshing.contains(widget.id))
+                Button("Open System Settings") { NSWorkspace.shared.open(Self.privacySettings(for: widget)) }
+                    .systemButton(prominent: true)
             case .wait:
                 EmptyView()
             case let next:
@@ -148,6 +154,12 @@ struct DetailsView: View {
         }
         .padding(12)
         .background(.bar)
+    }
+
+    /// Privacy & Security › Calendars or Reminders, where macOS lets Ekiben read them.
+    nonisolated static func privacySettings(for widget: Widget) -> URL {
+        let pane = if case .calendar(.reminders, _) = widget.source { "Privacy_Reminders" } else { "Privacy_Calendars" }
+        return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!
     }
 
     private func mono(_ text: String) -> some View {
@@ -175,12 +187,13 @@ private struct OutputBox: View {
 
 extension RunReport.Outcome {
     /// The details' main button: what can be done next about this outcome.
-    enum Next: Equatable { case refresh, retry, approve, wait }
+    enum Next: Equatable { case refresh, retry, approve, allow, wait }
 
     nonisolated var next: Next {
         switch self {
         case .success: .refresh
         case .needsApproval: .approve
+        case .noAccess: .allow
         case .waiting: .wait
         case .failed, .timedOut, .cancelled, .invalidOutput: .retry
         }
@@ -189,6 +202,7 @@ extension RunReport.Outcome {
     var text: String {
         switch self {
         case .success: "Read successfully"
+        case .noAccess: "No access: macOS hasn't allowed Ekiben to read it"
         case .failed: "Failed"
         case .timedOut: "Took too long and was stopped"
         case .cancelled: "Cancelled"
@@ -202,7 +216,7 @@ extension RunReport.Outcome {
         switch self {
         case .success: .ok
         case .failed, .timedOut, .invalidOutput: .error
-        case .needsApproval: .warn
+        case .needsApproval, .noAccess: .warn
         case .cancelled, .waiting: .muted
         }
     }
