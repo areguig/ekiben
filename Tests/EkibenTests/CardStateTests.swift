@@ -86,13 +86,17 @@ import Testing
             Array(clock.entries(from: start, mode: .normal).prefix(count)).map { $0.timeIntervalSince(start) }
         }
         // Fresh data with no age on show: once now, then once just after it goes stale, then every 5 s for its stamp.
-        #expect(dates(CardClock(ticking: false, staleAt: start.addingTimeInterval(90))) == [0, 91, 96, 101])
+        #expect(dates(CardClock(ticksFrom: nil, staleAt: start.addingTimeInterval(90))) == [0, 91, 96, 101])
         // No deadline (paused, pushed, no data yet): never again on its own.
-        #expect(dates(CardClock(ticking: false, staleAt: nil)) == [0])
+        #expect(dates(CardClock(ticksFrom: nil, staleAt: nil)) == [0])
         // An age on show: every 5 s.
-        #expect(dates(CardClock(ticking: true, staleAt: nil)) == [0, 5, 10, 15])
+        #expect(dates(CardClock(ticksFrom: .distantPast, staleAt: nil)) == [0, 5, 10, 15])
+        // A pushed card's age appears after a while: once now, then from then on.
+        #expect(dates(CardClock(ticksFrom: start.addingTimeInterval(120), staleAt: nil)) == [0, 120, 125, 130])
+        // Whichever comes first wakes it.
+        #expect(dates(CardClock(ticksFrom: start.addingTimeInterval(120), staleAt: start.addingTimeInterval(30))) == [0, 31, 36, 41])
         // Already stale: every 5 s from now.
-        #expect(dates(CardClock(ticking: false, staleAt: start.addingTimeInterval(-60))) == [0, 5, 10, 15])
+        #expect(dates(CardClock(ticksFrom: nil, staleAt: start.addingTimeInterval(-60))) == [0, 5, 10, 15])
         let widget = Widget(id: "w", title: "W", every: 60, source: .push)
         #expect(Engine.State.staleDate(widget, lastSuccess: start) == nil)
         var polled = widget; polled.source = .system(metric: "cpu")
