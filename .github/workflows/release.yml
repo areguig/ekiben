@@ -103,6 +103,35 @@ jobs:
             export EKIBEN_NOTARY_ISSUER="$NOTARY_ISSUER"
           fi
           scripts/make-dmg.sh "$RUNNER_TEMP/$DMG_NAME"
+      # Sparkle installs an update only if this key signed it; the app carries the public half (build-app.sh).
+      - name: Sign the update feed
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ format('v{0}', env.EKIBEN_VERSION) }}
+        run: |
+          public=$(sed -n 's/^sparkle_public_key=${EKIBEN_SPARKLE_PUBLIC_KEY-\(.*\)}$/\1/p' scripts/build-app.sh)
+          if [[ -z "$SPARKLE_ED_PRIVATE_KEY" || -z "$public" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+              echo 'A release needs SPARKLE_ED_PRIVATE_KEY and the public key in scripts/build-app.sh' >&2; exit 1
+            fi
+            echo 'No update signing key: the trial build has no feed'; exit 0
+          fi
+          # The secret must be the private half of the key the app trusts, or no one could update.
+          derived=$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | swift scripts/sparkle-public-key.swift)
+          [[ "$derived" == "$public" ]] || { echo 'SPARKLE_ED_PRIVATE_KEY does not match the public key in build-app.sh' >&2; exit 1; }
+          feed="$RUNNER_TEMP/ekiben-feed"
+          mkdir -p "$feed"
+          cp "$RUNNER_TEMP/$DMG_NAME" "$feed/"
+          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" --jq .body > "$feed/${DMG_NAME%.dmg}.md" ||
+            printf 'Ekiben %s\n' "$EKIBEN_VERSION" > "$feed/${DMG_NAME%.dmg}.md"
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/generate_appcast \
+            --ed-key-file - --embed-release-notes --maximum-deltas 0 \
+            --download-url-prefix "https://github.com/$GH_REPO/releases/download/$TAG/" "$feed"
+          grep -q 'sparkle:edSignature=' "$feed/appcast.xml" || { echo 'The appcast is not signed' >&2; exit 1; }
+          cp "$feed/appcast.xml" "$RUNNER_TEMP/appcast.xml"
+          cat "$RUNNER_TEMP/appcast.xml"
       - name: Keep the disk image
         uses: actions/upload-artifact@v6
         with:
@@ -110,6 +139,7 @@ jobs:
           path: |
             ${{ runner.temp }}/${{ env.DMG_NAME }}
             ${{ runner.temp }}/${{ env.DMG_NAME }}.sha256
+            ${{ runner.temp }}/appcast.xml
           if-no-files-found: error
       - name: Publish the release
         if: github.event_name == 'push'
@@ -127,7 +157,8 @@ jobs:
             printf 'Development artifact: ad hoc signed, not notarized. Apple silicon; macOS 15 or later.\n\n' > "$notes"
           fi
           printf 'SHA-256\n\n```text\n%s  %s\n```\n' "$checksum" "$DMG_NAME" >> "$notes"
-          gh release create "$TAG" "$RUNNER_TEMP/$DMG_NAME" "$RUNNER_TEMP/$DMG_NAME.sha256" \
+          # appcast.xml rides with the release: releases/latest/download/appcast.xml is the app's feed.
+          gh release create "$TAG" "$RUNNER_TEMP/$DMG_NAME" "$RUNNER_TEMP/$DMG_NAME.sha256" "$RUNNER_TEMP/appcast.xml" \
             --verify-tag --title "Ekiben $TAG" --generate-notes --latest --notes-file "$notes"
       # Asks areguig/homebrew-tap to pick up this release; without the secret, the tap's 6-hourly schedule does it.
       - name: Update the Homebrew tap

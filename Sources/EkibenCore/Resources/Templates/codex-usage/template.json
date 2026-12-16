@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "id": "codex-usage",
+  "revision": 1,
+  "title": "Codex usage",
+  "summary": "How much of your Codex usage limits is used.",
+  "details": "Reads the limits Codex records in its own session logs as you work. Nothing is sent anywhere, and no token is read. Shows the time of the last reading.",
+  "icon": "gauge.with.dots.needle.50percent",
+  "category": "AI usage",
+  "every": 60,
+  "timeout": 20,
+  "script": "run.js",
+  "params": [
+    { "name": "title", "summary": "widget title", "kind": "text", "default": "Codex usage" },
+    { "name": "window", "summary": "window shown large", "kind": "choice", "choices": ["5-hour", "Weekly"], "default": "5-hour" },
+    { "name": "folder", "summary": "Codex folder", "kind": "text", "default": "~/.codex" }
+  ]
+}

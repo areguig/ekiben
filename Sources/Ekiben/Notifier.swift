@@ -11,6 +11,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     var reportProblem: ((String) -> Void)?
     var onOpen: ((String?) -> Void)?
     var onOpenInbox: ((UUID) -> Void)?
+    var onOpenRelease: ((AppRelease) -> Void)?
 
     override init() {
         center = Bundle.main.bundleURL.pathExtension == "app" ? UNUserNotificationCenter.current() : nil
@@ -52,12 +53,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Quiet failure: release metadata never creates a notification problem banner.
-    func update(_ release: AppRelease) async -> Bool {
+    func update(_ release: AppRelease, installable: Bool) async -> Bool {
         guard let center else { return false }
         let content = UNMutableNotificationContent()
         content.title = "Ekiben \(release.version) is available"
-        content.body = "Open the release page to download it."
-        content.userInfo = ["release": release.url.absoluteString]
+        content.body = installable ? "Click to see what's new and update." : "Open the release page to download it."
+        content.userInfo = ["release": release.url.absoluteString, "version": release.version, "name": release.name]
         do {
             try await center.add(UNNotificationRequest(identifier: "update-" + release.version, content: content, trigger: nil))
             return true
@@ -73,9 +74,14 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let widget = response.notification.request.content.userInfo["widget"] as? String
         let inbox = (response.notification.request.content.userInfo["inbox"] as? String).flatMap(UUID.init(uuidString:))
-        let release = (response.notification.request.content.userInfo["release"] as? String).flatMap(URL.init(string:))
+        let info = response.notification.request.content.userInfo
+        let url = (info["release"] as? String).flatMap(URL.init(string:))
+        let version = info["version"] as? String ?? ""
+        let name = info["name"] as? String ?? version
         Task { @MainActor [weak self] in
-            if let release, UpdateChecker.isReleaseURL(release) { NSWorkspace.shared.open(release) }
+            if let url, UpdateChecker.isReleaseURL(url) {
+                self?.onOpenRelease?(AppRelease(version: version, url: url, name: name))
+            }
             else if let inbox { self?.onOpenInbox?(inbox) } else { self?.onOpen?(widget) }
         }
         completionHandler()

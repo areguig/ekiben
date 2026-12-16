@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "id": "copilot-usage",
+  "revision": 1,
+  "title": "Copilot usage",
+  "summary": "How much of your monthly GitHub Copilot allowance is used.",
+  "details": "Read with gh, signed in with gh auth login. Uses the allowance endpoint Copilot's own editors use, which GitHub does not document, so it may change.",
+  "icon": "gauge.with.dots.needle.50percent",
+  "category": "AI usage",
+  "every": 600,
+  "timeout": 20,
+  "script": "run.js",
+  "params": [
+    { "name": "title", "summary": "widget title", "kind": "text", "default": "Copilot usage" },
+    { "name": "quota", "summary": "allowance shown large", "kind": "choice", "choices": ["Premium", "Chat", "Completions"], "default": "Premium" }
+  ]
+}

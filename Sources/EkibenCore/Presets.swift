@@ -98,7 +98,7 @@ public struct Preset: Sendable, Identifiable {
 }
 
 public extension Preset {
-    static let all: [Preset] = [system, modelServer, agentJob, jsonURL, script]
+    static let all: [Preset] = [system, calendar, reminders, modelServer, agentJob, jsonURL, script]
 
     static func named(_ id: String) -> Preset? { all.first { $0.id == id } }
 
@@ -119,6 +119,36 @@ public extension Preset {
             if let stop = argv(p["stop"]) { actions.append(Action(id: "stop", label: "Stop", command: stop, when: [.ok, .busy, .warn])) }
             return Widget(id: slug(p["title"]!), title: p["title"]!, icon: "brain.head.profile", accent: .blue, every: 5,
                           source: .openai(url: p["url"]!), pinned: true, actions: actions.isEmpty ? nil : actions)
+        })
+
+    /// "Work, Home" → ["Work", "Home"]; empty means every calendar or list.
+    static func names(_ text: String?) -> [String]? {
+        let names = (text ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return names.isEmpty ? nil : names
+    }
+
+    static let calendar = Preset(
+        id: "calendar", title: "Calendar",
+        summary: "What's on now and your next events today and tomorrow.",
+        details: "Built in, no script. macOS asks once for access to your calendars. Nothing leaves this Mac, and agents can't read it unless you allow it.",
+        icon: "calendar", category: "Productivity",
+        params: [Param(name: "title", summary: "widget title", fallback: "Calendar"),
+                 Param(name: "calendars", summary: "calendar names, separated by commas; empty for all", fallback: "")],
+        build: { p in
+            Widget(id: slug(p["title"]!), title: p["title"]!, icon: "calendar", accent: .pink, every: 60,
+                   source: .calendar(show: .events, calendars: names(p["calendars"])))
+        })
+
+    static let reminders = Preset(
+        id: "reminders", title: "Reminders",
+        summary: "Reminders due today, with the overdue ones first.",
+        details: "Built in, no script. macOS asks once for access to your reminders. Nothing leaves this Mac, and agents can't read it unless you allow it.",
+        icon: "checklist", category: "Productivity",
+        params: [Param(name: "title", summary: "widget title", fallback: "Reminders"),
+                 Param(name: "lists", summary: "list names, separated by commas; empty for all", fallback: "")],
+        build: { p in
+            Widget(id: slug(p["title"]!), title: p["title"]!, icon: "checklist", accent: .orange, every: 60,
+                   source: .calendar(show: .reminders, calendars: names(p["lists"])))
         })
 
     static let system = Preset(

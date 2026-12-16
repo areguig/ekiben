@@ -24,6 +24,7 @@ public struct Sampler: Sendable {
     let approvals: Approvals
     let states: StateStore
     let system: SystemStats
+    let calendar = CalendarSource()
     let path: String
     let fetch: Fetch
     private let credentials: @Sendable ([String: String]) throws -> [String: String]
@@ -96,6 +97,7 @@ public struct Sampler: Sendable {
             } else { sample = .waiting }
         case let .system(metric): sample = .output(await system.output(metric))
         case let .openai(url): sample = .output(await ModelServer(url: url, fetch: fetch).output())
+        case let .calendar(show, calendars): sample = .output(await calendar.output(show, calendars: calendars))
         }
         return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: started, sample: sample,
             approval: approval, executable: executable, result: result, output: captured, shortened: shortened, secrets: Array(environment.values)))

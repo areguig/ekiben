@@ -34,7 +34,7 @@ Links open places and refresh widgets, for example from Shortcuts: `ekiben://ope
 - **Pins** show one value, without rotation. `pinShows` selects a reported label or `Main value`. Automatic prefers the script’s `pin`, then the worst error/warning among gauges, rows and tiles, then the main value and unit, then state. Ties keep report order. If a selected label disappears, it falls back to Automatic. Pin text is limited to 24 characters; labels shorten before the chosen value. Repeated labels select the first match: main value, gauges, rows, tiles.
 - **Alert levels** (`all`, `errors`, `never`) filter source-reported attention. Quieted warning/error widgets count as `quiet`, not `fine`; their own colours and words remain, and pins use neutral marks. Approval, script changes and execution/output failures remain actionable. The existing pause and notification opt-out rules still apply.
 - **Failures and freshness:** the last successful data stays visible with its real age after a failed run. Freshness advances on every successful sample, even if the value is unchanged. Sampling pauses during sleep and recovers on wake and after the network returns. Command concurrency, duration and captured output are bounded.
-- **Updates:** once a day Ekiben checks GitHub for a newer release and offers its release-page link in General and the panel. It sends no identifiers and downloads or installs nothing. It can send one notification per new version when global notifications are enabled. Disable the check or use Check Now in General.
+- **Updates:** once a day Ekiben checks GitHub for a newer release and says so in General. It sends no identifiers and downloads nothing on its own. Update… opens Sparkle's window with the release notes; installing needs another click, and Sparkle installs only an update signed with Ekiben's release key. It can send one notification per new version when global notifications are enabled. Disable the check or use Check Now in General.
 
 ## Connect an agent
 
@@ -80,6 +80,7 @@ A widget is a JSON file in `~/.config/ekiben/widgets/<id>.json`. Add one from th
 | `push` | Nothing is polled. Agents call `set_state`, scripts `POST /state/<id>`. |
 | `system` | Set `metric` to `cpu`, `memory`, `disk`, `thermal` or `overview` (rings). |
 | `openai` | An OpenAI-compatible model server: stopped, starting, ready or generating, plus speed and context when the server reports them (MTPLX, llama.cpp). |
+| `calendar` | Built in, read with EventKit after macOS asks once. `"show": "events"` (the default) shows what's on now, how many events are left today, and the next ones today and tomorrow. `"show": "reminders"` shows reminders due today, overdue ones first with a warning. `"calendars": ["Work"]` limits it to calendars or lists by name. Never shared with agents unless you turn that on. |
 
 Required fields: `id` (1–40 lowercase letters, digits or hyphens, starting with a letter or digit), `title` (1–40 characters) and `source`. `source.command` is an argv array: name the program first; shell syntax is not interpreted. For shell scripts, invoke `/bin/sh` explicitly or make the script executable. `source.timeout` is 0.5–60 seconds (default 10). HTTP maps support schema-v1 text/number fields, not nested arrays.
 
@@ -156,7 +157,9 @@ Push from another local program (the widget must already use the `push` source):
 
 ## Templates
 
-Stock quote, GitHub count, YouTube channel, Kubernetes health and Claude usage are editable templates. They live in `~/.config/ekiben/templates/<id>/`: a `template.json` that declares the form (fields, choices, key references, refresh interval) and a `run.js` script run by macOS (`osascript -l JavaScript`). macOS supplies that runner; individual templates may also need a provider CLI such as `gh` or `kubectl`. Edit them or add your own folder in the same format; they appear in the library. App updates never overwrite a template you changed: a newer version is kept aside and the library says so.
+Stock quote, GitHub count, YouTube channel, Kubernetes health and the AI usage templates (Claude, Codex, Copilot) are editable templates. They live in `~/.config/ekiben/templates/<id>/`: a `template.json` that declares the form (fields, choices, key references, refresh interval) and a `run.js` script run by macOS (`osascript -l JavaScript`). macOS supplies that runner; individual templates may also need a provider CLI such as `gh` or `kubectl`. Edit them or add your own folder in the same format; they appear in the library. App updates never overwrite a template you changed: a newer version is kept aside and the library says so.
+
+The AI usage templates show the window you choose as a percentage, every window as a ring, and when it resets. The fullest window sets the colour. When no reading exists they say **Unavailable** or **Sign in again**, with what to do, and never show 0%. Claude usage reads the limits Claude Code passes to your status line command, captured to a file. Codex usage reads the limits Codex writes to its session logs in `~/.codex/sessions`; neither reads a token or sends anything. Copilot usage asks GitHub with your `gh` login, through the allowance endpoint Copilot's editors use, which GitHub does not document.
 
 ## Develop
 

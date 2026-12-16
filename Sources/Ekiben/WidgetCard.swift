@@ -11,6 +11,7 @@ extension Widget {
         case .push: "arrow.down.circle"
         case .system: "gauge.with.dots.needle.50percent"
         case .openai: "brain.head.profile"
+        case let .calendar(show, _): show == .events ? "calendar" : "checklist"
         }
     }
 
@@ -427,7 +428,7 @@ struct Freshness: View {
     }
 
     /// A pushed card says nothing about its age until it is this old: fresh data needs no label.
-    static let quietAge: TimeInterval = 120
+    nonisolated static let quietAge: TimeInterval = 120
 
     nonisolated static func stamp(paused: Bool, stale: Bool, pushed: Bool, last: Date?, now: Date) -> Stamp? {
         if paused { return Stamp(kind: .paused, text: "Paused", short: nil, help: nil) }

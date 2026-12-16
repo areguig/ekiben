@@ -47,6 +47,7 @@ final class AppModel {
     private(set) var availableUpdate: AppRelease?
     private(set) var checkingForUpdates = false
     private let updateChecker: UpdateChecker
+    private let updater: Updater
     private let updateNotification: (@MainActor (AppRelease) async -> Bool)?
     private let appVersion: String
     private var updateSchedule: Task<Void, Never>?
@@ -64,10 +65,12 @@ final class AppModel {
 
     init(paths: Paths = .standard, port: Int = AppModel.defaultPort, serve: Bool = true, menuBarEnabled: Bool = true,
          updateChecker: UpdateChecker = UpdateChecker(),
+         updater: Updater = Updater(),
          updateNotification: (@MainActor (AppRelease) async -> Bool)? = nil,
          appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev") {
         self.updateNotification = updateNotification
         self.updateChecker = updateChecker
+        self.updater = updater
         self.appVersion = appVersion
         self.menuBarEnabled = menuBarEnabled
         instanceIdentity = InstanceIdentity(root: paths.root, labelled: Launch.snapshot == nil)
@@ -99,6 +102,7 @@ final class AppModel {
         }
         notifier.reportProblem = { [weak self] in self?.notificationProblem = $0 }
         notifier.onOpen = { [weak self] _ in self?.openPanel?() }
+        notifier.onOpenRelease = { [weak self] release in self?.installUpdate(release) }
         notifier.onOpenInbox = { [weak self] id in
             guard let self else { return }
             if let openInboxItem { openInboxItem(id) } else { openPanel?() }
@@ -440,7 +444,7 @@ final class AppModel {
                                                    enabled: settings.notificationsEnabled == true) {
             let sent: Bool
             if let updateNotification { sent = await updateNotification(release) }
-            else { sent = await notifier.update(release) }
+            else { sent = await notifier.update(release, installable: updater.canInstall) }
             if sent { settings.updateLastNotified = release.version }
         }
         // A notification submission may suspend: preserve settings changed in the meantime.
@@ -449,6 +453,14 @@ final class AppModel {
         latest.updateLastNotified = settings.updateLastNotified
         do { try latest.save(engine.paths); storedSettings = latest } catch { /* Release checks stay quiet. */ }
         scheduleUpdates()
+    }
+
+    var canInstallUpdates: Bool { updater.canInstall }
+
+    /// Sparkle downloads, checks the signature and relaunches; a build without it opens the release page.
+    func installUpdate(_ release: AppRelease) {
+        if updater.canInstall { updater.install() }
+        else if UpdateChecker.isReleaseURL(release.url) { NSWorkspace.shared.open(release.url) }
     }
 
     func updateAfterWake() {
