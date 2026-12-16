@@ -4,14 +4,16 @@ Widgets for numbers and status in your Mac’s menu bar.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/panel-dark.png">
-  <img src="docs/panel-light.png" width="372" alt="Ekiben’s menu bar panel with grouped widgets and a status summary.">
+  <img src="docs/panel-light.png" width="372" alt="Ekiben’s menu bar panel: a status summary, widgets grouped Home and Today (system rings, backup, homelab, calendar, reminders), and a strip listing the widgets below.">
 </picture>
 
 ## Install
 
 Apple silicon · macOS 15 or later.<br>
 Download and open the [latest DMG](https://github.com/areguig/ekiben/releases/latest).<br>
-Drag Ekiben to Applications, then open it.
+Drag Ekiben to Applications, then open it.<br>
+Or with Homebrew: `brew install --cask areguig/tap/ekiben`<br>
+New versions install from the app: **Update…** in Settings › General, one click and a relaunch.
 
 ## What a widget can show
 
@@ -26,7 +28,7 @@ See the [widget anatomy](https://areguig.github.io/ekiben/#anatomy).
 
 Open the panel with **⌥⌘E**, then **Add Widget**:
 
-- **Template:** pick one and fill in its form.
+- **Template:** pick one and fill in its form: your calendar and reminders, Claude, Codex or Copilot usage, a stock, a GitHub count, a YouTube channel, Kubernetes, your Mac.
 - **Agent:** connect yours in **Agents**, then ask it for a widget.
 - **Script:** choose **Custom script** and point it at a script that prints one JSON object:
 
