@@ -33,10 +33,10 @@ public struct RunReport: Sendable, Equatable, Identifiable {
     /// What changed since the user approved it, when it waits for approval again.
     public let changed: [String]
 
-    init(widget: Widget, startedAt: Date, sample: Sample, approval: Approval,
+    init(widget: Widget, startedAt: Date, finishedAt: Date = Date(), sample: Sample, approval: Approval,
          executable: String? = nil, result: Runner.Result? = nil, output: Data? = nil, shortened: [String] = [], secrets: [String] = []) {
         id = UUID(); widgetID = widget.id; sourceType = widget.source.type
-        self.startedAt = startedAt; finishedAt = Date(); self.approval = approval
+        self.startedAt = startedAt; self.finishedAt = finishedAt; self.approval = approval
         if case let .command(argv, _) = widget.source { command = DiagnosticText.command(argv) } else { command = nil }
         self.executable = executable.map { DiagnosticText.scrub($0) }
         switch widget.source {
