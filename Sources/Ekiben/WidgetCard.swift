@@ -11,6 +11,7 @@ extension Widget {
         case .push: "arrow.down.circle"
         case .system: "gauge.with.dots.needle.50percent"
         case .openai: "brain.head.profile"
+        case let .calendar(show, _): show == .events ? "calendar" : "checklist"
         }
     }
 
