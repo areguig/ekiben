@@ -157,6 +157,9 @@ final class AppModel {
         do { return try await agentConnector.plan(harness) }
         catch { connectionProblem = error.localizedDescription; return nil }
     }
+    func agentInstalled(_ harness: AgentHarness) async -> Bool { await agentConnector.isInstalled(harness) }
+    /// The Agents page checks every agent with read-only previews; a missing agent there is a state, not a problem.
+    func clearConnectionProblem() { connectionProblem = nil }
     func applyAgentConnection(_ plan: AgentConnectionPlan) async -> String? {
         connectionProblem = nil
         do { try await agentConnector.apply(plan); return nil }

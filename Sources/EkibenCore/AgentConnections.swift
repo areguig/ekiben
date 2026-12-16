@@ -53,6 +53,11 @@ public actor AgentConnector {
         }
     }
 
+    /// Whether the agent's command is on the login PATH, the same check a plan makes first.
+    public func isInstalled(_ harness: AgentHarness) async -> Bool {
+        available(harness.executable, await Runner.loginPath())
+    }
+
     public func plan(_ harness: AgentHarness) async throws -> AgentConnectionPlan {
         guard FileManager.default.isExecutableFile(atPath: helper.path) else { throw problem("Rebuild or reinstall Ekiben.app with its ekiben-cli helper first") }
         let file = try configFile(harness)
