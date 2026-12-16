@@ -8,7 +8,7 @@ public enum Accent: String, Codable, Sendable, CaseIterable {
 /// The fields of a widget that take one of a fixed set of words, with those words: what errors, repairs and the
 /// guide all list, so an agent always learns the allowed values for the very field it got wrong.
 public enum Choices {
-    public static let sourceTypes = ["command", "http", "push", "system", "openai"]
+    public static let sourceTypes = ["command", "http", "push", "system", "openai", "calendar"]
 
     /// The allowed words for a field, by its key ("accent", "when", "type", "metric"); nil for free fields.
     public static func allowed(_ key: String) -> [String]? {
@@ -17,6 +17,7 @@ public enum Choices {
         case "when", "status": Status.allCases.map(\.rawValue)
         case "type": sourceTypes
         case "metric": SystemMetric.all
+        case "show": CalendarShow.allCases.map(\.rawValue)
         case "size": WidgetSize.allCases.map(\.rawValue)
         case "alerts": AlertLevel.allCases.map(\.rawValue)
         default: nil
@@ -61,6 +62,8 @@ public enum Source: Sendable, Equatable {
     case system(metric: String)
     /// An OpenAI-compatible model server (MTPLX, llama.cpp, vLLM, LM Studio…): up/loading/busy, model, speed.
     case openai(url: String)
+    /// Built into the app: the next events or the reminders due today, optionally from named calendars or lists only.
+    case calendar(show: CalendarShow, calendars: [String]?)
 
     public var type: String {
         switch self {
@@ -69,12 +72,13 @@ public enum Source: Sendable, Equatable {
         case .push: "push"
         case .system: "system"
         case .openai: "openai"
+        case .calendar: "calendar"
         }
     }
 }
 
 extension Source: Codable {
-    private enum Key: String, CodingKey { case type, command, timeout, url, map, metric }
+    private enum Key: String, CodingKey { case type, command, timeout, url, map, metric, show, calendars }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
@@ -85,6 +89,12 @@ extension Source: Codable {
         case "push": self = .push
         case "system": self = .system(metric: try c.decode(String.self, forKey: .metric))
         case "openai": self = .openai(url: try c.decode(String.self, forKey: .url))
+        case "calendar":
+            let word = try c.decodeIfPresent(String.self, forKey: .show) ?? CalendarShow.events.rawValue
+            guard let show = CalendarShow(rawValue: word) else {
+                throw DecodingError.dataCorruptedError(forKey: .show, in: c, debugDescription: Choices.notAllowed(word, Choices.allowed("show")!))
+            }
+            self = .calendar(show: show, calendars: try c.decodeIfPresent([String].self, forKey: .calendars))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: Choices.notAllowed(other, Choices.sourceTypes))
         }
@@ -103,6 +113,9 @@ extension Source: Codable {
         case .push: break
         case let .system(metric): try c.encode(metric, forKey: .metric)
         case let .openai(url): try c.encode(url, forKey: .url)
+        case let .calendar(show, calendars):
+            try c.encode(show.rawValue, forKey: .show)
+            try c.encodeIfPresent(calendars, forKey: .calendars)
         }
     }
 }
@@ -204,6 +217,10 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
             if !SystemMetric.all.contains(metric) { out.append("source.metric: " + Choices.notAllowed(metric, SystemMetric.all)) }
         case let .openai(url):
             out += Self.urlProblems(url, at: "source.url")
+        case let .calendar(_, calendars):
+            if let calendars, calendars.isEmpty || calendars.count > 20 || calendars.contains(where: { $0.isEmpty || $0.count > 80 }) {
+                out.append("source.calendars: 1 to 20 calendar or list names as shown in Calendar or Reminders; leave it out for all")
+            }
         }
         for (name, reference) in credentials ?? [:] {
             if name.range(of: #"^[A-Z_][A-Z0-9_]{0,79}$"#, options: .regularExpression) == nil || !CredentialStore.validReference(reference) {

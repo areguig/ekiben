@@ -1,12 +1,12 @@
 {
   "v": 1,
   "id": "claude-usage",
-  "revision": 2,
+  "revision": 3,
   "title": "Claude usage",
-  "summary": "How much of your Claude Code usage window is left.",
-  "details": "Reads a captured Claude Code status-line JSON file. A missing window shows as unavailable; no cookies or account scanning.",
-  "icon": "chart.bar",
-  "category": "Local AI",
+  "summary": "How much of your Claude usage limits is used.",
+  "details": "Reads the limits Claude Code passes to its status line, captured to a file by your status line command. Nothing is sent anywhere, and no token is read. Shows the time of the last capture.",
+  "icon": "gauge.with.dots.needle.50percent",
+  "category": "AI usage",
   "every": 30,
   "timeout": 20,
   "script": "run.js",
@@ -25,7 +25,7 @@
     },
     {
       "name": "window",
-      "summary": "usage window",
+      "summary": "window shown large",
       "kind": "choice",
       "choices": [
         "five_hour",
