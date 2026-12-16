@@ -80,6 +80,7 @@ A widget is a JSON file in `~/.config/ekiben/widgets/<id>.json`. Add one from th
 | `push` | Nothing is polled. Agents call `set_state`, scripts `POST /state/<id>`. |
 | `system` | Set `metric` to `cpu`, `memory`, `disk`, `thermal` or `overview` (rings). |
 | `openai` | An OpenAI-compatible model server: stopped, starting, ready or generating, plus speed and context when the server reports them (MTPLX, llama.cpp). |
+| `calendar` | Built in, read with EventKit after macOS asks once. `"show": "events"` (the default) shows what's on now, how many events are left today, and the next ones today and tomorrow. `"show": "reminders"` shows reminders due today, overdue ones first with a warning. `"calendars": ["Work"]` limits it to calendars or lists by name. Never shared with agents unless you turn that on. |
 
 Required fields: `id` (1–40 lowercase letters, digits or hyphens, starting with a letter or digit), `title` (1–40 characters) and `source`. `source.command` is an argv array: name the program first; shell syntax is not interpreted. For shell scripts, invoke `/bin/sh` explicitly or make the script executable. `source.timeout` is 0.5–60 seconds (default 10). HTTP maps support schema-v1 text/number fields, not nested arrays.
 
