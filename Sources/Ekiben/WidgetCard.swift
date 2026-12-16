@@ -675,7 +675,8 @@ struct OutputView: View, Equatable {
         if shownState != nil || output.value != nil || output.spark != nil {
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    if shownState != nil { StateLine(output: output, dimmed: dimmed, lineLimit: nil) }
+                    // With no value, the state is the card's answer: at value size, as in a half cell.
+                    if shownState != nil { StateLine(output: output, dimmed: dimmed, lineLimit: nil, prominent: output.value == nil) }
                     ValueLine(output: output, dimmed: dimmed)
                 }
                 if let spark = output.spark, spark.count > 1 {
