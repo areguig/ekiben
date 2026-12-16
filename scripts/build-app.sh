@@ -14,7 +14,11 @@ printf '%s\n' "$version" | LC_ALL=C grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || {
 [ "$(git -C "$repo" rev-parse --is-shallow-repository)" = false ] || {
   echo "error: fetch full git history for the commit-count build number" >&2; exit 1;
 }
-build=$(git -C "$repo" rev-list --count HEAD)
+build=${EKIBEN_BUILD:-$(git -C "$repo" rev-list --count HEAD)}
+# One-click updates: Sparkle installs only archives signed by the matching private key (a GitHub secret).
+# Without a public key the app links to the release page instead. The overrides are for local update tests.
+sparkle_public_key=${EKIBEN_SPARKLE_PUBLIC_KEY-}
+sparkle_feed=${EKIBEN_SPARKLE_FEED:-https://github.com/areguig/ekiben/releases/latest/download/appcast.xml}
 # Swift 6.4's resource accessor finds SwiftPM bundles in Contents/Resources on another Mac.
 compiler=$(swift --version | sed -n 's/.*Apple Swift version \([0-9]*\)\.\([0-9]*\).*/\1 \2/p')
 set -- $compiler
@@ -27,8 +31,12 @@ swift build -c release --package-path "$repo" --product ekiben-cli
 bin=$(swift build -c release --package-path "$repo" --show-bin-path)
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
 cp "$bin/Ekiben" "$app/Contents/MacOS/$name"
+install_name_tool -add_rpath @executable_path/../Frameworks "$app/Contents/MacOS/$name"
+ditto "$bin/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+# The XPC services are only for sandboxed apps; Ekiben is not sandboxed.
+rm -rf "$app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices" "$app/Contents/Frameworks/Sparkle.framework/XPCServices"
 cp "$bin/ekiben-cli" "$app/Contents/MacOS/ekiben-cli"
 cp -R "$bin/Ekiben_EkibenCore.bundle" "$app/Contents/Resources/"
 cp "$repo/assets/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
@@ -51,15 +59,31 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundleURLSchemes</key><array><string>ekiben</string></array>
     <key>CFBundleTypeRole</key><string>Viewer</string>
   </dict></array>
-</dict></plist>
 PLIST
+if [ -n "$sparkle_public_key" ]; then
+  cat >> "$app/Contents/Info.plist" <<PLIST
+  <key>SUFeedURL</key><string>$sparkle_feed</string>
+  <key>SUPublicEDKey</key><string>$sparkle_public_key</string>
+  <key>SUEnableAutomaticChecks</key><false/>
+  <key>SUVerifyUpdateBeforeExtraction</key><true/>
+PLIST
+fi
+echo '</dict></plist>' >> "$app/Contents/Info.plist"
+plutil -lint -s "$app/Contents/Info.plist"
 identity=${EKIBEN_SIGN_IDENTITY:--}
 timestamp=--timestamp
-[ "$identity" = - ] && timestamp=--timestamp=none
+runtime="--options runtime"
+# Ad hoc builds have no Team ID, so the hardened runtime's library validation would refuse Sparkle.framework.
+# Notarization, which needs the hardened runtime, only applies to Developer ID builds.
+[ "$identity" = - ] && { timestamp=--timestamp=none; runtime=; }
 # Unsandboxed: local networking, notifications, Process and ordinary Keychain items need no entitlements.
 # Sign inside out. Neither executable needs JIT, unsigned libraries, Apple Events or get-task-allow.
-codesign --force --sign "$identity" --options runtime "$timestamp" "$app/Contents/MacOS/ekiben-cli"
-codesign --force --sign "$identity" --options runtime "$timestamp" "$app"
+sparkle="$app/Contents/Frameworks/Sparkle.framework"
+codesign --force --sign "$identity" $runtime "$timestamp" "$sparkle/Versions/B/Autoupdate"
+codesign --force --sign "$identity" $runtime "$timestamp" "$sparkle/Versions/B/Updater.app"
+codesign --force --sign "$identity" $runtime "$timestamp" "$sparkle"
+codesign --force --sign "$identity" $runtime "$timestamp" "$app/Contents/MacOS/ekiben-cli"
+codesign --force --sign "$identity" $runtime "$timestamp" "$app"
 if [ "$identity" != - ]; then
   codesign -dv --verbose=4 "$app" 2>&1 | grep -q '^Authority=Developer ID Application' || {
     echo "error: release signing requires a Developer ID Application certificate" >&2; exit 1;
