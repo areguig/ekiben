@@ -49,6 +49,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.openInboxItem = { id in Windows.shared.show(.inbox(id)) }
         Windows.shared.willShow = { [weak self] in self?.presenter?.hide() }
         if let folder = Launch.snapshot { Task { await Snapshot.take(model: model, to: folder) } }
+        else { showPanelOnFirstLaunch() }
+    }
+
+    /// The very first launch opens the panel under its icon, so a crowded menu bar can't hide that Ekiben started.
+    private func showPanelOnFirstLaunch() {
+        let key = "shownPanelOnFirstLaunch"
+        guard let presenter, !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        // The status item needs a moment to get its place in the menu bar.
+        Task { try? await Task.sleep(for: .milliseconds(600)); presenter.show() }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
