@@ -182,6 +182,13 @@ muter --files-to-mutate Sources/EkibenCore/Runner.swift      # mutation testing 
 
 CI fails when a module's coverage drops below its floor. When a change raises coverage, `scripts/coverage.py --raise` records the new floors in the same change; floors never go down. Before handing over a change, run Muter on the files it touched: every surviving mutant gets a test, or a note in the PR on why it changes nothing observable.
 
+The view snapshot tests draw the panel, the window pages and a widget's panes in light and dark. Their reference images in `Tests/EkibenTests/__Snapshots__` are CI's pictures, and they are compared only on CI, where they must match pixel for pixel: another macOS build draws text a pixel apart. After a visual change, take the new images from the failed run's `snapshots` artifact:
+
+```sh
+gh run download <run-id> -n snapshots -D /tmp/snapshots
+cp /tmp/snapshots/views/ViewSnapshots/*.png Tests/EkibenTests/__Snapshots__/ViewSnapshots/
+```
+
 `Ekiben --home <folder> --port <n> --snapshot <folder>` runs on another data folder and port, saves PNGs of the UI (panel, every page of the window, editor and details), then quits. Add `--no-menu-bar` for isolated tests: no menu bar items and no global shortcut. Debug builds and instances with a custom data folder are labelled in the menu bar and panel.
 
 | Module | Role |
