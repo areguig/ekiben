@@ -18,7 +18,7 @@ import Testing
         let paths = paths(); defer { try? FileManager.default.removeItem(at: paths.root) }
         let result = TemplateStore(paths: paths).prepare()
         #expect(result.problems.isEmpty)
-        #expect(Set(result.presets.map(\.id)) == ["stock-quote", "github-count", "youtube-channel", "kubernetes", "claude-usage"])
+        #expect(Set(result.presets.map(\.id)) == ["stock-quote", "github-count", "youtube-channel", "kubernetes", "claude-usage", "codex-usage", "copilot-usage"])
         let required = ["repo": "owner/repo", "channel": "@example", "key": "test-key"]
         for preset in result.presets {
             let widget = try preset.make(required.filter { key, _ in preset.params.contains { $0.name == key } })
@@ -146,9 +146,6 @@ import Testing
         let hidden = try output(await render("youtube-channel", #"{"items":[{"statistics":{"hiddenSubscriberCount":true}}]}"#, params: ["metric": "subscribers"]))
         #expect(hidden.value == "Hidden" && hidden.status == .muted)
         #expect(try await render("youtube-channel", #"{"items":[]}"#, params: ["metric": "views"]).status != 0)
-        #expect(try await render("claude-usage", #"{"rate_limits":{}}"#, params: ["window": "five_hour"]).status != 0)
-        let usage = try output(await render("claude-usage", #"{"rate_limits":{"five_hour":{"used_percentage":96}}}"#, params: ["window": "five_hour"]))
-        #expect(usage.progress == 0.96 && usage.status == .warn)
     }
 
     @Test func kubernetesAndGitHubParsersKeepTheirSemantics() async throws {
@@ -160,20 +157,59 @@ import Testing
         #expect(count.value == "12" && count.status == .warn)
     }
 
-    @Test func actualClaudeCaptureShowsItsAgeAndMissingWindowsFail() async throws {
-        let paths = FileManager.default.temporaryDirectory.appending(path: "ekiben-capture-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: paths) }
-        try FileManager.default.createDirectory(at: paths, withIntermediateDirectories: true)
-        let file = paths.appending(path: "capture.json")
-        try Data(#"{"rate_limits":{"five_hour":{"used_percentage":32}}}"#.utf8).write(to: file)
-        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-600)], ofItemAtPath: file.path)
-        let script = try #require(TemplateStore.bundledFolder).appending(path: "claude-usage/run.js")
-        let params = String(decoding: try JSONEncoder().encode(["file": file.path, "window": "five_hour"]), as: UTF8.self)
-        let result = await Runner.run(["/usr/bin/osascript", "-l", "JavaScript", script.path, params], timeout: 5, path: "/usr/bin:/bin")
-        let captured = try output(result)
-        #expect(captured.status == .warn)
-        #expect(captured.state == "Capture is old")
-        #expect(captured.rows?.contains { $0.label == "Captured" } == true)
+    func usage(_ template: String, _ params: [String: String]) async throws -> Output {
+        let script = try #require(TemplateStore.bundledFolder).appending(path: "\(template)/run.js")
+        let payload = String(decoding: try JSONEncoder().encode(params), as: UTF8.self)
+        return try output(await Runner.run(["/usr/bin/osascript", "-l", "JavaScript", script.path, payload], timeout: 5, path: "/usr/bin:/bin"))
+    }
+
+    @Test func claudeUsageShowsBothWindowsAndNeverInventsAZero() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ekiben-capture-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "capture.json")
+        let soon = Int(Date().timeIntervalSince1970) + 3600, past = Int(Date().timeIntervalSince1970) - 60
+        try Data(#"{"rate_limits":{"five_hour":{"used_percentage":32,"resets_at":\#(soon)},"seven_day":{"used_percentage":93,"resets_at":\#(soon)}}}"#.utf8).write(to: file)
+        let both = try await usage("claude-usage", ["file": file.path, "window": "five_hour"])
+        #expect(both.value == "32" && both.unit == "% used")
+        #expect(both.status == .warn && both.state == "Weekly 93%", "the nearly full window names itself")
+        #expect(both.gauges?.map(\.label) == ["5-hour", "Weekly"])
+        #expect(both.rows?.contains { $0.label == "As of" } == true)
+
+        try Data(#"{"rate_limits":{"five_hour":{"used_percentage":80,"resets_at":\#(past)}}}"#.utf8).write(to: file)
+        let reset = try await usage("claude-usage", ["file": file.path, "window": "five_hour"])
+        #expect(reset.value == nil && reset.state == "Fresh window", "a window that reset since the capture is not 80%")
+
+        try Data(#"{"model":{}}"#.utf8).write(to: file)
+        let none = try await usage("claude-usage", ["file": file.path])
+        #expect(none.value == nil && none.state == "Unavailable" && none.status == .muted)
+        let missing = try await usage("claude-usage", ["file": folder.appending(path: "none.json").path])
+        #expect(missing.value == nil && missing.state == "Unavailable")
+    }
+
+    @Test func codexUsageReadsTheNewestSessionLogAndAsksToSignInWithoutOne() async throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "ekiben-codex-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let signedOut = try await usage("codex-usage", ["folder": home.path])
+        #expect(signedOut.state == "Sign in again" && signedOut.status == .warn && signedOut.value == nil)
+
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: home.appending(path: "auth.json"))
+        let unused = try await usage("codex-usage", ["folder": home.path])
+        #expect(unused.state == "Unavailable" && unused.value == nil)
+
+        let soon = Int(Date().timeIntervalSince1970) + 3600
+        func line(_ used: Int) -> String {
+            #"{"timestamp":"2026-12-16T13:09:29.397Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":\#(used),"window_minutes":300,"resets_at":\#(soon)},"secondary":{"used_percent":11,"window_minutes":10080,"resets_at":\#(soon)},"plan_type":"plus"}}}"#
+        }
+        let older = home.appending(path: "sessions/2026/12/15"), newer = home.appending(path: "sessions/2026/12/16")
+        for folder in [older, newer] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try Data((line(90) + "\n").utf8).write(to: older.appending(path: "rollout-2026-12-15T09-00-00-a.jsonl"))
+        try Data((line(20) + "\n" + line(41) + "\n{\"type\":\"other\"}\n").utf8).write(to: newer.appending(path: "rollout-2026-12-16T09-00-00-b.jsonl"))
+        let read = try await usage("codex-usage", ["folder": home.path, "window": "Weekly"])
+        #expect(read.value == "11" && read.progress == nil, "two windows read as rings, not a bar too")
+        #expect(read.gauges?.map(\.value) == [0.41, 0.11], "the newest reading of the newest log")
+        #expect(read.rows?.contains { $0.label == "Plan" && $0.value == "Plus" } == true)
     }
 
     @Test func actualJXAPipeReaderStopsAtEOFAndBoundsOutput() async throws {
