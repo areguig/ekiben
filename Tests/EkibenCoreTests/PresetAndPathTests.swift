@@ -90,6 +90,37 @@ import Testing
         #expect(path == "/from/zshrc:/usr/bin:/bin:\(dir.path)/.bun/bin")
     }
 
+    @Test func markersTakeTheLastPairAndNeedTwo() {
+        #expect(Runner.between("#", in: "no marker") == nil)
+        #expect(Runner.between("#", in: "only #one") == nil)
+        #expect(Runner.between("#", in: "rc says #a# then #b#") == "b")
+        #expect(Runner.between("#", in: "##") == "")
+    }
+
+    private actor Reads {
+        private(set) var count = 0
+        func next() -> String { count += 1; return "path\(count)" }
+    }
+    private final class Clock: @unchecked Sendable {
+        var now = Date(timeIntervalSince1970: 0)
+    }
+
+    @Test func loginPathIsReadOnceAMinuteAndOnceForConcurrentCallers() async {
+        let reads = Reads(), clock = Clock()
+        let login = LoginPath(now: { clock.now }) {
+            try? await Task.sleep(for: .milliseconds(50))
+            return await reads.next()
+        }
+        async let a = login.value()
+        async let b = login.value()
+        #expect(await [a, b] == ["path1", "path1"], "concurrent callers share one read")
+        clock.now += 59
+        #expect(await login.value() == "path1", "cached within the minute")
+        clock.now += 2
+        #expect(await login.value() == "path2", "read again after a minute")
+        #expect(await reads.count == 2)
+    }
+
     @Test func loginPathFallsBackWhenTheInteractiveShellFails() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

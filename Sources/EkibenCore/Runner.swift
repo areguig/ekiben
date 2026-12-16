@@ -176,20 +176,27 @@ public enum Runner {
 
 /// The login PATH, read once a minute at most: an interactive shell can take most of a second to start.
 actor LoginPath {
-    static let shared = LoginPath()
+    static let shared = LoginPath {
+        await Runner.readLoginPath(shell: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
+                                   home: NSHomeDirectory(), extra: Runner.usualFolders)
+    }
+    private let read: @Sendable () async -> String
+    private let now: @Sendable () -> Date
     private var cached: (path: String, at: Date)?
     private var reading: Task<String, Never>?
 
+    init(now: @escaping @Sendable () -> Date = Date.init, read: @escaping @Sendable () async -> String) {
+        self.now = now
+        self.read = read
+    }
+
     func value() async -> String {
-        if let cached, Date().timeIntervalSince(cached.at) < 60 { return cached.path }
+        if let cached, now().timeIntervalSince(cached.at) < 60 { return cached.path }
         if let reading { return await reading.value }
-        let task = Task {
-            await Runner.readLoginPath(shell: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
-                                       home: NSHomeDirectory(), extra: Runner.usualFolders)
-        }
+        let task = Task { await read() }
         reading = task
         let path = await task.value
-        cached = (path, Date())
+        cached = (path, now())
         reading = nil
         return path
     }
