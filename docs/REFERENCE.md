@@ -156,7 +156,9 @@ Push from another local program (the widget must already use the `push` source):
 
 ## Templates
 
-Stock quote, GitHub count, YouTube channel, Kubernetes health and Claude usage are editable templates. They live in `~/.config/ekiben/templates/<id>/`: a `template.json` that declares the form (fields, choices, key references, refresh interval) and a `run.js` script run by macOS (`osascript -l JavaScript`). macOS supplies that runner; individual templates may also need a provider CLI such as `gh` or `kubectl`. Edit them or add your own folder in the same format; they appear in the library. App updates never overwrite a template you changed: a newer version is kept aside and the library says so.
+Stock quote, GitHub count, YouTube channel, Kubernetes health and the AI usage templates (Claude, Codex, Copilot) are editable templates. They live in `~/.config/ekiben/templates/<id>/`: a `template.json` that declares the form (fields, choices, key references, refresh interval) and a `run.js` script run by macOS (`osascript -l JavaScript`). macOS supplies that runner; individual templates may also need a provider CLI such as `gh` or `kubectl`. Edit them or add your own folder in the same format; they appear in the library. App updates never overwrite a template you changed: a newer version is kept aside and the library says so.
+
+The AI usage templates show the window you choose as a percentage, every window as a ring, and when it resets. The fullest window sets the colour. When no reading exists they say **Unavailable** or **Sign in again**, with what to do, and never show 0%. Claude usage reads the limits Claude Code passes to your status line command, captured to a file. Codex usage reads the limits Codex writes to its session logs in `~/.codex/sessions`; neither reads a token or sends anything. Copilot usage asks GitHub with your `gh` login, through the allowance endpoint Copilot's editors use, which GitHub does not document.
 
 ## Develop
 
