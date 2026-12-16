@@ -17,7 +17,7 @@ printf '%s\n' "$version" | LC_ALL=C grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || {
 build=${EKIBEN_BUILD:-$(git -C "$repo" rev-list --count HEAD)}
 # One-click updates: Sparkle installs only archives signed by the matching private key (a GitHub secret).
 # Without a public key the app links to the release page instead. The overrides are for local update tests.
-sparkle_public_key=${EKIBEN_SPARKLE_PUBLIC_KEY-}
+sparkle_public_key=${EKIBEN_SPARKLE_PUBLIC_KEY-vGzwGjnz6hWAgwYklm+3ILLhqT1z5uZy8solT/NTFW4=}
 sparkle_feed=${EKIBEN_SPARKLE_FEED:-https://github.com/areguig/ekiben/releases/latest/download/appcast.xml}
 # Swift 6.4's resource accessor finds SwiftPM bundles in Contents/Resources on another Mac.
 compiler=$(swift --version | sed -n 's/.*Apple Swift version \([0-9]*\)\.\([0-9]*\).*/\1 \2/p')
