@@ -24,6 +24,10 @@ struct TemplateManifest: Codable, Sendable {
         var kind: String
         var choices: [String]?
         var environment: String?
+        /// A sample value shown in the empty field: "@handle or UC…".
+        var example: String?
+        /// Where to get the value, for a key: the provider's https page.
+        var link: String?
     }
     var v: Int
     var id: String
@@ -48,6 +52,8 @@ struct TemplateManifest: Codable, Sendable {
         if params.count > 30 || Set(params.map(\.name)).count != params.count { errors.append("params: unique names, at most 30") }
         for p in params {
             if !Self.name(p.name) || p.name.count > 40 || p.summary.count > 240 || (p.default?.utf8.count ?? 0) > 4096 { errors.append("param \(p.name): invalid name, description or default") }
+            if (p.example?.count ?? 0) > 80 { errors.append("\(p.name): example is at most 80 characters") }
+            if let link = p.link, link.count > 300 || URL(string: link)?.scheme != "https" { errors.append("\(p.name): link must be an https URL") }
             switch p.kind {
             case "text": break
             case "choice":
@@ -70,7 +76,8 @@ struct TemplateManifest: Codable, Sendable {
             params: params.map { p in
                 let kind: Preset.Param.Kind
                 switch p.kind { case "choice": kind = .choice(p.choices ?? []); case "credentialReference": kind = .credentialReference; default: kind = .text }
-                return Preset.Param(name: p.name, summary: p.summary, fallback: p.default, kind: kind)
+                return Preset.Param(name: p.name, summary: p.summary, fallback: p.default, kind: kind,
+                                    example: p.example, link: p.link.flatMap(URL.init(string:)))
             }, templateFolder: folder, build: { values in
                 let visible = values.filter { key, _ in !definition.params.contains { $0.name == key && $0.kind == "credentialReference" } }
                 let payload = (try? JSONSerialization.data(withJSONObject: visible, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)

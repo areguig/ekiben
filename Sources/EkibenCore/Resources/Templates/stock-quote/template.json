@@ -1,7 +1,7 @@
 {
   "v": 1,
   "id": "stock-quote",
-  "revision": 2,
+  "revision": 3,
   "title": "Stock quote",
   "summary": "The latest closing price of a stock or fund.",
   "details": "End-of-day quotes from Alpha Vantage, with the trading date. Needs an Alpha Vantage API key. Currency is a label, not a conversion.",
@@ -21,7 +21,8 @@
       "name": "symbol",
       "summary": "provider ticker, e.g. IBM",
       "kind": "text",
-      "default": "IBM"
+      "default": "IBM",
+      "example": "AAPL"
     },
     {
       "name": "currency",
@@ -33,7 +34,8 @@
       "name": "key",
       "summary": "Alpha Vantage Keychain reference",
       "kind": "credentialReference",
-      "environment": "ALPHAVANTAGE_API_KEY"
+      "environment": "ALPHAVANTAGE_API_KEY",
+      "link": "https://www.alphavantage.co/support/#api-key"
     }
   ]
 }

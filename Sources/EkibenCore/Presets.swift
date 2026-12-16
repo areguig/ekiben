@@ -9,9 +9,19 @@ public struct Preset: Sendable, Identifiable {
         public let summary: String
         /// Nil when required.
         public let fallback: String?
-        public init(name: String, summary: String, fallback: String?, kind: Kind = .text) {
+        /// A sample value for the empty field.
+        public var example: String?
+        /// Where to get the value (a key's provider page).
+        public var link: URL?
+        public init(name: String, summary: String, fallback: String?, kind: Kind = .text, example: String? = nil, link: URL? = nil) {
             self.name = name; self.summary = summary; self.fallback = fallback; self.kind = kind
+            self.example = example; self.link = link
         }
+    }
+
+    /// Whether the widget can't work before the user saves a key from a provider.
+    public var needsKey: Bool {
+        params.contains { if case .credentialReference = $0.kind { $0.fallback == nil } else { false } }
     }
 
     public let id: String

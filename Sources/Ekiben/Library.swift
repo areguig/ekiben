@@ -151,6 +151,9 @@ struct PresetCard: View {
                 Text(preset.title).font(.headline)
                 Text(preset.summary).font(.callout).foregroundStyle(.secondary).lineLimit(3).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
+                if preset.needsKey {
+                    Label("Needs an API key", systemImage: "key").font(.caption).foregroundStyle(.secondary)
+                }
             }
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
@@ -279,15 +282,24 @@ struct PresetEditor: View {
             .onAppear { if values[param.name] == nil, let first = param.fallback, !first.isEmpty { values[param.name] = first } }
         case .credentialReference:
             CredentialPicker(model: model, title: label(param), suggested: preset.id, reference: binding(param))
+            if let link = param.link {
+                LabeledContent {
+                    Link("How to get one", destination: link).help(link.absoluteString)
+                } label: {
+                    Text("Don't have a key yet?").foregroundStyle(.secondary)
+                }
+            }
         }
     }
 
     private func label(_ param: Preset.Param) -> String {
-        param.name == "url" ? "URL" : param.name.replacingOccurrences(of: "_", with: " ").capitalized
+        if case .credentialReference = param.kind, param.name == "key" { return "API Key" }
+        return param.name == "url" ? "URL" : param.name.replacingOccurrences(of: "_", with: " ").capitalized
     }
 
     private func prompt(_ param: Preset.Param) -> String {
         if let fallback = param.fallback, !fallback.isEmpty { return fallback }
+        if let example = param.example { return param.fallback == nil ? "Required, e.g. \(example)" : "e.g. \(example)" }
         return param.fallback == nil ? "Required" : "Optional"
     }
 
