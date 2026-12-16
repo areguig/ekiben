@@ -23,6 +23,9 @@ public actor CalendarSource {
     }
 
     private let store = EKEventStore()
+    /// The last permission request. Requests wait for it: two prompts at once stack, and a click meant for one
+    /// answers the other.
+    private var asking: Task<Bool, Never>?
 
     public init() {}
 
@@ -37,9 +40,8 @@ public actor CalendarSource {
         switch EKEventStore.authorizationStatus(for: type) {
         case .fullAccess: break
         case .notDetermined:
-            let granted = (try? await (show == .events ? store.requestFullAccessToEvents() : store.requestFullAccessToReminders())) ?? false
-            guard granted else { return Self.noAccess(place) }
-            store.reset()
+            guard await ask(type) else { return Self.noAccess(place) }
+        case .writeOnly: return Self.noAccess(place, writeOnly: true)
         default: return Self.noAccess(place)
         }
         let all = store.calendars(for: type)
@@ -72,13 +74,29 @@ public actor CalendarSource {
         }
     }
 
+    private func ask(_ type: EKEntityType) async -> Bool {
+        let previous = asking
+        let request = Task {
+            _ = await previous?.value
+            if EKEventStore.authorizationStatus(for: type) == .notDetermined {
+                _ = try? await (type == .event ? store.requestFullAccessToEvents() : store.requestFullAccessToReminders())
+                store.reset()
+            }
+            return EKEventStore.authorizationStatus(for: type) == .fullAccess
+        }
+        asking = request
+        return await request.value
+    }
+
     static func unavailable(_ why: String) -> Output {
         var out = Output(); out.status = .muted; out.state = "Unavailable"; out.subtitle = why; return out
     }
 
-    static func noAccess(_ place: String) -> Output {
+    static func noAccess(_ place: String, writeOnly: Bool = false) -> Output {
         var out = Output(); out.status = .warn; out.state = "No access"
-        out.subtitle = "Allow Ekiben in System Settings › Privacy & Security › \(place)"
+        out.subtitle = writeOnly
+            ? "Ekiben may only add events. Choose Full Access in System Settings › Privacy & Security › \(place)"
+            : "Allow Ekiben in System Settings › Privacy & Security › \(place)"
         return out
     }
 
