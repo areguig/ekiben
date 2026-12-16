@@ -4,7 +4,7 @@ Widgets for numbers and status in your Mac’s menu bar.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/panel-dark.png">
-  <img src="docs/panel-light.png" width="372" alt="Ekiben’s menu bar panel with grouped widgets and a status summary.">
+  <img src="docs/panel-light.png" width="372" alt="Ekiben’s menu bar panel: a status summary, widgets grouped Home and Today (system rings, backup, homelab, calendar, reminders), and a strip listing the widgets below.">
 </picture>
 
 ## Install
