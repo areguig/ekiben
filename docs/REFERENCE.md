@@ -173,6 +173,15 @@ swift test                      # core, MCP and app logic tests
 scripts/e2e.sh                  # runs the real app on a throwaway folder, drives it over MCP and HTTP, saves UI snapshots
 ```
 
+Coverage and mutation testing:
+
+```sh
+swift test --enable-code-coverage && scripts/coverage.py    # line coverage per module against scripts/coverage-floors.json
+muter --files-to-mutate Sources/EkibenCore/Runner.swift      # mutation testing (Muter, configured in muter.conf.yml)
+```
+
+CI fails when a module's coverage drops below its floor. When a change raises coverage, `scripts/coverage.py --raise` records the new floors in the same change; floors never go down. Before handing over a change, run Muter on the files it touched: every surviving mutant gets a test, or a note in the PR on why it changes nothing observable.
+
 `Ekiben --home <folder> --port <n> --snapshot <folder>` runs on another data folder and port, saves PNGs of the UI (panel, every page of the window, editor and details), then quits. Add `--no-menu-bar` for isolated tests: no menu bar items and no global shortcut. Debug builds and instances with a custom data folder are labelled in the menu bar and panel.
 
 | Module | Role |
