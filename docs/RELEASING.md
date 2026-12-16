@@ -1,6 +1,6 @@
 # Releasing Ekiben
 
-Push a stable tag `vX.Y.Z` after reviewing the release commit. The Release workflow tests the code, builds `Ekiben-vX.Y.Z.dmg`, and publishes it with generated notes, a SHA-256 digest and a matching `.sha256` asset. It marks that release Latest, which is what Ekiben's daily version check reads. No Sparkle feed or automatic installer is involved.
+Push a stable tag `vX.Y.Z` after reviewing the release commit. The Release workflow tests the code, builds `Ekiben-vX.Y.Z.dmg`, and publishes it with generated notes, a SHA-256 digest and a matching `.sha256` asset. It marks that release Latest, which is what Ekiben's daily version check reads, and attaches a signed `appcast.xml`, the feed Sparkle reads at `releases/latest/download/appcast.xml` when someone clicks Update.
 
 The release runner is GitHub's hosted `xcode-27` Apple silicon image, the same as lair's, with Xcode 27 / Apple Swift 6.4 or newer and GitHub CLI. Swift 6.4's resource accessor locates the bundled templates after installation; packaging rejects older toolchains. The shipped binary targets macOS 15 or newer. `ci.yml` remains the independent push/PR test workflow. Checkout fetches full history so `CFBundleVersion` remains the commit count; `EKIBEN_VERSION` supplies the three-part marketing version, without the tag's `v`.
 
@@ -31,6 +31,17 @@ gh secret set NOTARY_ISSUER --repo areguig/ekiben --body '<ISSUER_UUID>'
 gh secret list --repo areguig/ekiben
 ```
 
+4. Make the update signing key once, on your Mac. `generate_keys` stores the private key in the login Keychain and prints the public key: put that in `sparkle_public_key` in `scripts/build-app.sh`. Then export the private key straight into a sixth secret, `SPARKLE_ED_PRIVATE_KEY`:
+
+```sh
+swift package resolve
+.build/artifacts/sparkle/Sparkle/bin/generate_keys
+.build/artifacts/sparkle/Sparkle/bin/generate_keys -x /tmp/ekiben-sparkle.key
+gh secret set SPARKLE_ED_PRIVATE_KEY --repo areguig/ekiben < /tmp/ekiben-sparkle.key && rm /tmp/ekiben-sparkle.key
+```
+
+Back the key up (the Keychain item is "Private key for signing Sparkle updates"). If it is lost, installed copies cannot verify a new key's updates and everyone must download the next release by hand once. A tag release fails when the secret is missing or is not the private half of the public key in `build-app.sh` (`scripts/sparkle-public-key.swift` checks this); a trial run without it builds no feed.
+
 Keep the exported files outside the repository. The workflow imports the certificate through `Apple-Actions/import-codesign-certs@v7`, decodes the notary key into a private temporary file, and removes the file in an always-run cleanup step. Checkout v6 and upload-artifact v6 require a current Actions runner (at least 2.327.1 for their Node 24 runtime).
 
 With all five secrets present, signing/notarization failures stop publication. A partial configuration fails before building. With none present, the workflow deliberately produces an ad hoc development artifact and labels it **not notarized** in its release notes; this is not a Gatekeeper-approved distribution build.
@@ -41,9 +52,9 @@ Actions → Release → Run workflow (or `gh workflow run release.yml -f version
 
 ## Signing and entitlements
 
-`scripts/build-app.sh` defaults to `EKIBEN_SIGN_IDENTITY=-`: it never chooses a certificate from the local Keychain. CI explicitly selects the one imported Developer ID Application identity by its certificate hash, avoiding ambiguity with older certificates in the runner’s Keychains. It signs `Contents/MacOS/ekiben-cli` first, then the app, with hardened runtime enabled. Developer ID signatures have secure timestamps; ad hoc signatures explicitly omit timestamps. Signatures are verified before packaging.
+`scripts/build-app.sh` defaults to `EKIBEN_SIGN_IDENTITY=-`: it never chooses a certificate from the local Keychain. CI explicitly selects the one imported Developer ID Application identity by its certificate hash, avoiding ambiguity with older certificates in the runner’s Keychains. It signs inside out: Sparkle's `Autoupdate` and `Updater.app`, `Sparkle.framework`, `Contents/MacOS/ekiben-cli`, then the app. Sparkle's XPC services are removed, since only sandboxed apps need them. Developer ID signatures have secure timestamps and the hardened runtime; ad hoc signatures omit both, because library validation would refuse a framework in an app without a Team ID. Signatures are verified before packaging.
 
-No extra entitlements are currently needed. Ekiben is not App Sandbox-enabled: its loopback server and outbound sources do not require sandbox network permissions. Local notifications use user authorization, not remote-push entitlements. User scripts execute as child processes rather than loaded plug-ins; the app needs no JIT or library-validation exception. Credentials use ordinary generic-password Keychain items, without shared access groups. Release builds do not request `get-task-allow`, Apple Events, sandbox, keychain-sharing or hardened-runtime exceptions. This follows the distinction in Apple's [hardened runtime guidance](https://developer.apple.com/documentation/security/hardened-runtime) and [sandbox server entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.network.server).
+No extra entitlements are currently needed. Ekiben is not App Sandbox-enabled: its loopback server and outbound sources do not require sandbox network permissions. Local notifications use user authorization, not remote-push entitlements. User scripts execute as child processes rather than loaded plug-ins; the app needs no JIT or library-validation exception (Sparkle.framework is signed with the same Developer ID). Credentials use ordinary generic-password Keychain items, without shared access groups. Release builds do not request `get-task-allow`, Apple Events, sandbox, keychain-sharing or hardened-runtime exceptions. This follows the distinction in Apple's [hardened runtime guidance](https://developer.apple.com/documentation/security/hardened-runtime) and [sandbox server entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.network.server).
 
 `scripts/make-dmg.sh` builds only in its temporary staging folder. With the API credentials, it notarizes a ZIP of the signed app, staples and verifies the app, creates a compressed DMG containing `Ekiben.app` and an `/Applications` link, signs/notarizes/staples the DMG, and checks both tickets and Gatekeeper assessments. Only Accepted notarization results pass. See Apple's [notarization requirements](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 
