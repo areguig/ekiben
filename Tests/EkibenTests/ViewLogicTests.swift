@@ -43,6 +43,22 @@ struct ViewLogicTests {
         }
     }
 
+    @Test func panelEndsOnAWholeCardAndListsTheRest() {
+        let fits = PanelOverflow.height(content: 400, budget: 600, bottoms: [120, 250, 400])
+        #expect(fits.height == 400 && !fits.overflows, "everything fits: no strip")
+        let over = PanelOverflow.height(content: 900, budget: 600, bottoms: [120, 250, 380, 560, 700, 900])
+        #expect(over.overflows)
+        #expect(over.height == 380, "ends on the last card bottom that leaves room for the strip (600 - 44)")
+        let tall = PanelOverflow.height(content: 900, budget: 300, bottoms: [800, 900])
+        #expect(tall.height == 300 - PanelOverflow.stripHeight, "a card taller than the room keeps the room")
+
+        let frames = ["a": CGRect(x: 0, y: 0, width: 10, height: 100), "b": CGRect(x: 0, y: 110, width: 10, height: 100),
+                      "c": CGRect(x: 0, y: 220, width: 10, height: 100)]
+        #expect(PanelOverflow.hidden(["a", "b", "c", "gone"], frames: frames, visibleBottom: 210) == ["c"])
+        #expect(PanelOverflow.hidden(["a", "b", "c"], frames: frames, visibleBottom: 320) == [], "scrolled to the end")
+        #expect(PanelOverflow.ordered(["c", "d", "e"], needing: ["e"]) == ["e", "c", "d"], "widgets that need you come first")
+    }
+
     @Test func sparklineHoverLabelStaysInside() {
         #expect(Sparkline.labelCenter(at: 195, labelWidth: 120, in: 200) == 140, "a wide label near the right edge moves in")
         #expect(Sparkline.labelCenter(at: 2, labelWidth: 120, in: 200) == 60)

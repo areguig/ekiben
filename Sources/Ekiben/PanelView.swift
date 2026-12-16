@@ -14,6 +14,11 @@ struct PanelView: View {
     @State private var totalHeight: CGFloat = 0
     @State private var cardsHeight: CGFloat = 0
     @State private var dropTarget: String?
+    /// Where each card sits in the scrolled content, to end the panel on a whole row.
+    @State private var cardFrames: [String: CGRect] = [:]
+    /// The cards not wholly in view; updated only when that set changes, not on every scrolled point.
+    @State private var below: [String] = []
+    @State private var scrollMemo = ScrollMemo()
     @Bindable private var groups = GroupPrefs.shared
     /// The undo banner shows for a few seconds after each change; ⌘Z keeps working after it hides.
     @State private var bannerShown: String?
@@ -151,6 +156,7 @@ struct PanelView: View {
                        || (showsFocus && focusedCard == widget.id),
                    half: half)
             .id(widget.id)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PanelOverflow.space)) } action: { cardFrames[widget.id] = $0 }
             .focusable()
             .focused($focusedCard, equals: widget.id)
             .focusEffectDisabled()
@@ -191,7 +197,38 @@ struct PanelView: View {
         return Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.card($0).sample, halfWidth: half)) }, columns: 2)
     }
 
+    /// The cards on screen, in panel order: collapsed groups' cards keep stale frames, so they are left out.
+    private var shownIDs: [String] { visibleRows.flatMap { $0.map(\.id) } }
+
+    private var fit: (height: CGFloat, overflows: Bool) {
+        let ids = Set(shownIDs)
+        let bottoms = cardFrames.filter { ids.contains($0.key) }.map(\.value.maxY)
+        return PanelOverflow.height(content: contentHeight, budget: budget, bottoms: bottoms)
+    }
+
+    private func updateBelow() {
+        let fit = fit
+        let ids = fit.overflows
+            ? PanelOverflow.hidden(shownIDs, frames: cardFrames, visibleBottom: scrollMemo.offset + fit.height) : []
+        if ids != below { withAnimation(.snappy(duration: 0.25)) { below = ids } }
+    }
+
     private func cards(_ proxy: ScrollViewProxy) -> some View {
+        let fit = fit
+        return VStack(spacing: 0) {
+            scroller(proxy, height: fit.height)
+            if !below.isEmpty {
+                OverflowStrip(model: model, ids: below) { jump(to: $0, proxy) }
+                    .transition(.opacity)
+            }
+        }
+        // The strip belongs to the cards' share, so showing it doesn't shrink the budget it was reserved from.
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardsHeight = $0; chromeHeight = max(0, totalHeight - cardsHeight) }
+        .onChange(of: cardFrames) { updateBelow() }
+        .onChange(of: fit.height) { updateBelow() }
+    }
+
+    private func scroller(_ proxy: ScrollViewProxy, height: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: compact ? 6 : 10) {
                 ForEach(WidgetSection.make(model.widgets, hiding: groups.hidden)) { section in
@@ -233,19 +270,15 @@ struct PanelView: View {
                     .card()
                 }
             }
+            .coordinateSpace(.named(PanelOverflow.space))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
         .scrollIndicators(.never)
         .modifier(OfferedSizeModifier())
-        .frame(height: min(contentHeight, budget))
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardsHeight = $0; chromeHeight = max(0, totalHeight - cardsHeight) }
-        .mask {
-            // Fades the bottom edge when there is more to scroll, so the overflow is visible.
-            VStack(spacing: 0) {
-                Rectangle()
-                LinearGradient(colors: [.black, .black.opacity(contentHeight > budget ? 0 : 1)],
-                               startPoint: .top, endPoint: .bottom).frame(height: 24)
-            }
+        .frame(height: height)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, offset in
+            scrollMemo.offset = offset
+            updateBelow()
         }
     }
 }
@@ -473,4 +506,9 @@ struct ProblemLine: View {
         .font(.caption)
         .help(text)
     }
+}
+
+/// The scroll position, kept out of SwiftUI's state so scrolling doesn't redraw the panel point by point.
+final class ScrollMemo {
+    var offset: CGFloat = 0
 }

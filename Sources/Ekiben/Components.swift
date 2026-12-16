@@ -123,13 +123,13 @@ struct Sparkline: View {
         return "\(value) · \(time.formatted(style))"
     }
 
-    static func format(_ value: Double, unit: String?) -> String {
+    nonisolated static func format(_ value: Double, unit: String?) -> String {
         let text = value.formatted(.number.precision(.fractionLength(0...1)))
         return ValueText.joined(text, unit: unit)
     }
 
     /// "from 38 to 42, low 38, high 44".
-    static func summary(_ values: [Double], unit: String?) -> String {
+    nonisolated static func summary(_ values: [Double], unit: String?) -> String {
         guard let first = values.first, let last = values.last, let low = values.min(), let high = values.max() else { return "" }
         return "from \(format(first, unit: unit)) to \(format(last, unit: unit)), low \(format(low, unit: unit)), high \(format(high, unit: unit))"
     }
