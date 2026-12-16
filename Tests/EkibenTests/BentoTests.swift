@@ -233,8 +233,10 @@ struct HalfSlotTests {
         #expect(HalfSlots(output { $0.value = "91" }, compact: true, paused: false).ageYields)
         #expect(!HalfSlots(output { $0.value = "91" }, compact: false, paused: false).ageYields)
         let now = Date()
-        let pushed = Freshness.stamp(paused: false, stale: false, pushed: true, last: now.addingTimeInterval(-11), now: now)
-        #expect(pushed?.text == "11 s ago" && pushed?.short == "11 s")
+        // A pushed card's age shows only once it is getting old.
+        #expect(Freshness.stamp(paused: false, stale: false, pushed: true, last: now.addingTimeInterval(-11), now: now) == nil)
+        let pushed = Freshness.stamp(paused: false, stale: false, pushed: true, last: now.addingTimeInterval(-360), now: now)
+        #expect(pushed?.text == "6 min ago" && pushed?.short == "6 min")
         let stale = Freshness.stamp(paused: false, stale: true, pushed: false, last: now.addingTimeInterval(-720), now: now)
         #expect(stale?.text == "Stale · 12 min" && stale?.short == "Stale")
         #expect(Freshness.stamp(paused: true, stale: false, pushed: false, last: nil, now: now)?.short == nil)

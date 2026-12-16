@@ -48,7 +48,7 @@ struct WidgetCard: View {
         // The card's one clock: data goes stale with no event, so the card looks again when it does, and every 5 s
         // while it shows an age. Parts that don't depend on the time (OutputView, the sparkline) get equal inputs and
         // aren't redrawn unless staleness flips.
-        TimelineView(CardClock(ticking: showsAge, staleAt: Engine.State.staleDate(widget, lastSuccess: card.lastSuccess))) { context in
+        TimelineView(CardClock(ticksFrom: ageShowsFrom, staleAt: Engine.State.staleDate(widget, lastSuccess: card.lastSuccess))) { context in
             let tick = Tick(now: context.date, stale: card.isStale(at: context.date))
             VStack(alignment: .leading, spacing: compact ? 6 : 12) {
                 header(tick)
@@ -78,14 +78,14 @@ struct WidgetCard: View {
     }
 
     private var output: Output? { sample?.output }
-    /// An age that changes as time passes, from the first tick: a pushed card's, or the last good data's after a failure.
-    /// (A stale card's age starts its ticks when it goes stale.)
-    private var showsAge: Bool {
-        guard !widget.isPaused, card.lastSuccess != nil else { return false }
-        if case .push = widget.source { return true }
+    /// When the card starts showing an age that changes as time passes: a pushed card's once it is getting old, the
+    /// last good data's after a failure right away. (A stale card's age starts its ticks when it goes stale.)
+    private var ageShowsFrom: Date? {
+        guard !widget.isPaused, let last = card.lastSuccess else { return nil }
+        if case .push = widget.source { return last.addingTimeInterval(Freshness.quietAge) }
         switch sample {
-        case .failed?, .schemaError?: return !compact && card.lastGood != nil
-        default: return false
+        case .failed?, .schemaError?: return !compact && card.lastGood != nil ? .distantPast : nil
+        default: return nil
         }
     }
     private var small: Bool { widget.size == .small }
@@ -303,17 +303,18 @@ extension WidgetCard {
     }
 }
 
-/// When a card's look changes with time alone: every 5 s while it shows an age, else once, when its data goes stale,
-/// and every 5 s from then on (its stamp counts the time). A card that is neither never wakes on its own.
+/// When a card's look changes with time alone: every 5 s once it shows an age, or once its data goes stale (its stamp
+/// counts the time), whichever comes first. A card that does neither never wakes on its own.
 struct CardClock: TimelineSchedule {
-    let ticking: Bool
+    let ticksFrom: Date?
     let staleAt: Date?
     static let step: TimeInterval = 5
 
     func entries(from start: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
         var next: Date? = start
         // Just past the deadline: stale means strictly after it.
-        let firstTick = ticking ? start : staleAt.map { max($0.addingTimeInterval(1), start) }
+        let candidates = [ticksFrom, staleAt.map { $0.addingTimeInterval(1) }].compactMap { $0 }
+        let firstTick = candidates.min().map { max($0, start) }
         return AnyIterator {
             guard let date = next else { return nil }
             if let firstTick {
@@ -425,6 +426,9 @@ struct Freshness: View {
         let help: String?
     }
 
+    /// A pushed card says nothing about its age until it is this old: fresh data needs no label.
+    static let quietAge: TimeInterval = 120
+
     nonisolated static func stamp(paused: Bool, stale: Bool, pushed: Bool, last: Date?, now: Date) -> Stamp? {
         if paused { return Stamp(kind: .paused, text: "Paused", short: nil, help: nil) }
         guard let last else { return nil }
@@ -432,7 +436,7 @@ struct Freshness: View {
             return Stamp(kind: .stale, text: staleStamp(last, now: now), short: "Stale",
                          help: "No fresh data since \(last.formatted(date: .omitted, time: .shortened))")
         }
-        guard pushed else { return nil }
+        guard pushed, now.timeIntervalSince(last) >= quietAge else { return nil }
         let ago = TimeText.ago(last, now: now)
         return Stamp(kind: .pushed, text: ago, short: ago.hasSuffix(" ago") ? String(ago.dropLast(4)) : ago,
                      help: "Last pushed at \(last.formatted(date: .omitted, time: .standard))")
@@ -534,12 +538,16 @@ struct StateLine: View {
     var word: String? = nil
     var dimmed = false
     var lineLimit: Int? = 1
+    /// In the value slot of a card that reports no value: the word is the card's answer, at value size.
+    var prominent = false
 
     var body: some View {
         if let state = word ?? output.state {
-            HStack(spacing: 6) {
-                if let status = output.status { StatusDot(status: status, size: 8, dimmed: dimmed) }
-                Text(state).font(.callout.weight(.medium)).lineLimit(lineLimit)
+            HStack(spacing: prominent ? 8 : 6) {
+                if let status = output.status { StatusDot(status: status, size: prominent ? 10 : 8, dimmed: dimmed) }
+                Text(state)
+                    .font(prominent ? .system(.title2, design: .rounded, weight: .semibold) : .callout.weight(.medium))
+                    .lineLimit(lineLimit).minimumScaleFactor(prominent ? 0.7 : 1)
                     .foregroundStyle(OutputView.textStyle(output.status, dimmed: dimmed))
             }
         }
@@ -585,7 +593,7 @@ struct HalfValue: View, Equatable {
             if output.value != nil {
                 ValueLine(output: output, dimmed: dimmed, singleLine: true).layoutPriority(1)
             } else {
-                StateLine(output: output, word: HalfSlots.word(output), dimmed: dimmed)
+                StateLine(output: output, word: HalfSlots.word(output), dimmed: dimmed, prominent: true)
             }
             if let spark = output.spark, spark.count > 1 {
                 Spacer(minLength: 0)
@@ -667,7 +675,8 @@ struct OutputView: View, Equatable {
         if shownState != nil || output.value != nil || output.spark != nil {
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    if shownState != nil { StateLine(output: output, dimmed: dimmed, lineLimit: nil) }
+                    // With no value, the state is the card's answer: at value size, as in a half cell.
+                    if shownState != nil { StateLine(output: output, dimmed: dimmed, lineLimit: nil, prominent: output.value == nil) }
                     ValueLine(output: output, dimmed: dimmed)
                 }
                 if let spark = output.spark, spark.count > 1 {
