@@ -51,3 +51,16 @@ import EkibenCore
         #expect(Settings.load(paths).updateLastCheck != nil)
     }
 }
+
+@Suite struct UpdaterTests {
+    @Test func installsInPlaceOnlyWithAFeedAndAPublicKey() {
+        let key = Data(repeating: 7, count: 32).base64EncodedString()
+        let feed = "https://github.com/areguig/ekiben/releases/latest/download/appcast.xml"
+        #expect(Updater.isConfigured(["SUFeedURL": feed, "SUPublicEDKey": key]))
+        #expect(Updater.isConfigured(["SUFeedURL": "http://127.0.0.1:8765/appcast.xml", "SUPublicEDKey": key]))
+        #expect(!Updater.isConfigured(["SUFeedURL": feed]))
+        #expect(!Updater.isConfigured(["SUFeedURL": feed, "SUPublicEDKey": "not a key"]))
+        #expect(!Updater.isConfigured(["SUFeedURL": "http://example.com/appcast.xml", "SUPublicEDKey": key]))
+        #expect(!Updater.isConfigured([:]))
+    }
+}

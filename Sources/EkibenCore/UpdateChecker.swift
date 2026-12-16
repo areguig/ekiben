@@ -29,6 +29,10 @@ public struct AppRelease: Codable, Equatable, Sendable {
     public let version: String
     public let url: URL
     public let name: String
+
+    public init(version: String, url: URL, name: String) {
+        self.version = version; self.url = url; self.name = name
+    }
 }
 
 /// Only asks GitHub for public release metadata. An unavailable answer is never an actionable error.

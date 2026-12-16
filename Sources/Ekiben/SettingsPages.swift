@@ -89,7 +89,9 @@ struct GeneralPage: View {
             } header: {
                 Text("Updates")
             } footer: {
-                Text("Asks GitHub once a day for release information. Nothing is downloaded or installed.").settingsFooter()
+                Text(model.canInstallUpdates
+                     ? "Asks GitHub once a day for release information. An update is downloaded and installed only when you click Update."
+                     : "Asks GitHub once a day for release information. Nothing is downloaded or installed.").settingsFooter()
             }
 
             Section {
@@ -487,7 +489,11 @@ struct UpdateNotice: View {
             HStack {
                 Text("Ekiben \(release.version) is available").font(.callout)
                 Spacer()
-                Link("Download", destination: release.url)
+                if model.canInstallUpdates {
+                    Button("Update…") { model.installUpdate(release) }
+                } else {
+                    Link("Download", destination: release.url)
+                }
             }
         }
     }
