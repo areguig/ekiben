@@ -136,11 +136,62 @@ public enum Runner {
 
     /// The PATH a login shell has, so scripts find Homebrew tools when the app is opened from Finder.
     public static func loginPath() async -> String {
-        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+        await LoginPath.shared.value()
+    }
+
+    /// The PATH an interactive login shell has, since installers (bun, opencode, nvm…) add their folder in
+    /// ~/.zshrc, which a non-interactive login shell skips. Falls back to the non-interactive shell when the
+    /// user's rc files fail or are too slow, and always appends the usual per-user install folders that exist.
+    static func readLoginPath(shell: String, home: String, extra: [String]) async -> String {
         let fallback = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-        let result = await run([shell, "-l", "-c", "printf %s \"$PATH\""], timeout: 5, path: fallback)
-        let path = String(decoding: result.stdout, as: UTF8.self)
-        return result.status == 0 && !path.isEmpty ? path : fallback
+        let marker = "__EKIBEN_PATH__"
+        let script = "printf '\\n\(marker)%s\(marker)' \"$PATH\""
+        var path = ""
+        for flags in [["-l", "-i", "-c"], ["-l", "-c"]] {
+            let result = await run([shell] + flags + [script], timeout: 5, path: fallback)
+            // A shell that printed the PATH and then failed (an rc or logout file, a timeout) doesn't count.
+            if result.status == 0, let found = between(marker, in: String(decoding: result.stdout, as: UTF8.self)), !found.isEmpty {
+                path = found
+                break
+            }
+        }
+        var parts = (path.isEmpty ? fallback : path).split(separator: ":").map(String.init)
+        for folder in extra.map({ $0.hasPrefix("~/") ? home + $0.dropFirst() : $0 })
+        where !parts.contains(folder) && FileManager.default.fileExists(atPath: folder) {
+            parts.append(folder)
+        }
+        return parts.joined(separator: ":")
+    }
+
+    /// The text between the last pair of markers, so whatever an rc file prints first is ignored.
+    static func between(_ marker: String, in text: String) -> String? {
+        let pieces = text.components(separatedBy: marker)
+        guard pieces.count >= 3 else { return nil }
+        return pieces[pieces.count - 2]
+    }
+
+    /// Where agent CLIs install themselves when the shell setup doesn't say.
+    static let usualFolders = ["~/.local/bin", "~/.bun/bin", "~/.opencode/bin", "~/.cargo/bin"]
+}
+
+/// The login PATH, read once a minute at most: an interactive shell can take most of a second to start.
+actor LoginPath {
+    static let shared = LoginPath()
+    private var cached: (path: String, at: Date)?
+    private var reading: Task<String, Never>?
+
+    func value() async -> String {
+        if let cached, Date().timeIntervalSince(cached.at) < 60 { return cached.path }
+        if let reading { return await reading.value }
+        let task = Task {
+            await Runner.readLoginPath(shell: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
+                                       home: NSHomeDirectory(), extra: Runner.usualFolders)
+        }
+        reading = task
+        let path = await task.value
+        cached = (path, Date())
+        reading = nil
+        return path
     }
 }
 

@@ -72,4 +72,37 @@ import Testing
     @Test func loginPathIsNotEmpty() async {
         #expect(await Runner.loginPath().contains("/usr/bin"))
     }
+
+    @Test func loginPathReadsTheInteractiveShellAndIgnoresWhatItPrints() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent(".bun/bin"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // A fake shell: prints rc noise, and only adds /from/zshrc when started interactive, as zsh does with ~/.zshrc.
+        let shell = dir.appendingPathComponent("sh")
+        try """
+        #!/bin/sh
+        echo "Welcome back"
+        case "$2" in -i) PATH=/from/zshrc:/usr/bin:/bin ;; *) PATH=/usr/bin:/bin ;; esac
+        eval "$4"
+        """.write(to: shell, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell.path)
+        let path = await Runner.readLoginPath(shell: shell.path, home: dir.path, extra: ["~/.bun/bin", "~/.missing/bin"])
+        #expect(path == "/from/zshrc:/usr/bin:/bin:\(dir.path)/.bun/bin")
+    }
+
+    @Test func loginPathFallsBackWhenTheInteractiveShellFails() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let shell = dir.appendingPathComponent("sh")
+        try """
+        #!/bin/sh
+        # The interactive shell prints a PATH, then fails, as a broken ~/.zlogout would: it must not count.
+        case "$2" in -i) PATH=/from/failed/shell:/usr/bin:/bin; eval "$4"; exit 1 ;; esac
+        PATH=/login/only:/usr/bin:/bin
+        eval "$3"
+        """.write(to: shell, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell.path)
+        #expect(await Runner.readLoginPath(shell: shell.path, home: dir.path, extra: []) == "/login/only:/usr/bin:/bin")
+    }
 }
