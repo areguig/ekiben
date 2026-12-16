@@ -59,6 +59,28 @@ struct ViewLogicTests {
         #expect(PanelOverflow.ordered(["c", "d", "e"], needing: ["e"]) == ["e", "c", "d"], "widgets that need you come first")
     }
 
+    @Test func libraryCategoryAndSearchNarrowTogether() {
+        let all = Preset.all
+        let system = all.first { $0.id == "system" }!, server = all.first { $0.id == "model-server" }!
+        #expect(LibraryView.filter(all, category: nil, search: "").count == all.count, "All is every widget")
+        #expect(LibraryView.filter(all, category: system.category, search: "").allSatisfy { $0.category == system.category })
+        #expect(LibraryView.filter(all, category: nil, search: "model").contains { $0.id == server.id })
+        #expect(!LibraryView.filter(all, category: system.category, search: "model").contains { $0.id == server.id },
+                "switching category keeps the search and both apply")
+        #expect(LibraryView.filter(all, category: server.category, search: "model").contains { $0.id == server.id })
+    }
+
+    @Test func anAgentsStandingComesFromItsCommandConfigAndLastAnswer() {
+        #expect(AgentStanding.from(installed: nil, configured: nil, problem: nil, seen: false) == .checking)
+        #expect(AgentStanding.from(installed: false, configured: nil, problem: nil, seen: true) == .notInstalled)
+        #expect(AgentStanding.from(installed: true, configured: false, problem: nil, seen: false) == .notSetUp)
+        #expect(AgentStanding.from(installed: true, configured: true, problem: nil, seen: true) == .connected(seen: true))
+        #expect(AgentStanding.from(installed: true, configured: nil, problem: "Bad config", seen: false) == .problem("Bad config"))
+        #expect(AgentStanding.isClient("claude-code", of: .claude))
+        #expect(AgentStanding.isClient("codex-mcp-client", of: .codex))
+        #expect(!AgentStanding.isClient("claude-code", of: .codex))
+    }
+
     @Test func sparklineHoverLabelStaysInside() {
         #expect(Sparkline.labelCenter(at: 195, labelWidth: 120, in: 200) == 140, "a wide label near the right edge moves in")
         #expect(Sparkline.labelCenter(at: 2, labelWidth: 120, in: 200) == 60)

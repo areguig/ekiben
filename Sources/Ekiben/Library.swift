@@ -1,7 +1,7 @@
 import EkibenCore
 import SwiftUI
 
-/// The widget library: categories in the window's sidebar, presets in a grid, the chosen preset's form and live preview in the inspector.
+/// The widget library: category filters above the presets' grid, the chosen preset's form and live preview in the inspector.
 /// For anything no preset covers, the same ask box as the panel sits on top.
 struct LibraryView: View {
     let model: AppModel
@@ -14,9 +14,12 @@ struct LibraryView: View {
         Set(presets.map(\.category)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
-    private var presets: [Preset] {
-        model.presets.filter { preset in
-            (nav.libraryCategory == nil || preset.category == nav.libraryCategory)
+    private var presets: [Preset] { Self.filter(model.presets, category: nav.libraryCategory, search: search) }
+
+    /// The chosen category and the search narrow the library together; changing one keeps the other.
+    nonisolated static func filter(_ presets: [Preset], category: String?, search: String) -> [Preset] {
+        presets.filter { preset in
+            (category == nil || preset.category == category)
                 && (search.isEmpty || "\(preset.title) \(preset.summary) \(preset.details ?? "") \(preset.category)".localizedCaseInsensitiveContains(search))
         }
     }
@@ -30,6 +33,7 @@ struct LibraryView: View {
                 AskBox(model: model, prompt: "Describe a widget: “my GitLab MRs with CI status”")
             }
             TemplateNotes(model: model)
+            CategoryFilters(categories: Self.categories(model.presets), chosen: nav.libraryCategory) { nav.destination = .add($0) }
             if presets.isEmpty {
                 ContentUnavailableView.search(text: search)
             } else {
@@ -46,7 +50,7 @@ struct LibraryView: View {
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.background)
-        .navigationTitle(nav.libraryCategory ?? "Add Widget")
+        .navigationTitle("Add Widget")
         .searchable(text: $search, placement: .toolbar, prompt: "Search widgets")
         .inspector(isPresented: .constant(current != nil)) {
             if let preset = current {
@@ -55,9 +59,78 @@ struct LibraryView: View {
             }
         }
     }
+}
 
-    static func icon(_ category: String, in presets: [Preset]) -> String {
-        presets.first { $0.category == category }?.icon ?? "square.grid.2x2"
+/// "All" and one pill per category; the chosen one is filled.
+struct CategoryFilters: View {
+    let categories: [String]
+    let chosen: String?
+    let choose: (String?) -> Void
+
+    var body: some View {
+        FlowLayout(spacing: 6) {
+            pill("All", on: chosen == nil) { choose(nil) }
+            ForEach(categories, id: \.self) { category in
+                pill(category, on: chosen == category) { choose(category) }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Categories")
+    }
+
+    private func pill(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.callout.weight(.medium))
+                .padding(.horizontal, 11).padding(.vertical, 4)
+                .foregroundStyle(on ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
+                .background(on ? AnyShapeStyle(.primary) : AnyShapeStyle(.fill.tertiary), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Places its views in rows, wrapping to the next row when one doesn't fit.
+struct FlowLayout: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = rows(subviews, width: proposal.width ?? .infinity)
+        let width = rows.map { $0.width }.max() ?? 0
+        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: proposal.width ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(subviews, width: bounds.width) {
+            var x = bounds.minX
+            for index in row.indices {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct Row { var indices: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func rows(_ subviews: Subviews, width: CGFloat) -> [Row] {
+        var rows = [Row()]
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let needed = rows[rows.count - 1].indices.isEmpty ? size.width : rows[rows.count - 1].width + spacing + size.width
+            if needed > width, !rows[rows.count - 1].indices.isEmpty {
+                rows.append(Row())
+            }
+            let last = rows.count - 1
+            rows[last].width = rows[last].indices.isEmpty ? size.width : rows[last].width + spacing + size.width
+            rows[last].height = max(rows[last].height, size.height)
+            rows[last].indices.append(index)
+        }
+        return rows
     }
 }
 
