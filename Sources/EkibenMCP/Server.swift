@@ -99,10 +99,10 @@ public actor EkibenServer {
     }
 
     func handle(_ request: MCP.HTTPRequest) async -> MCP.HTTPResponse {
-        guard authorized(request.header("Authorization")) else {
+        guard authorized(request.value(forHeader: "Authorization")) else {
             return .error(statusCode: 401, .invalidRequest("Ekiben needs its token: copy the MCP setup from Ekiben's settings"))
         }
-        if let id = request.header(HTTPHeaderName.sessionID), let session = sessions[id] {
+        if let id = request.value(forHeader: HTTPHeaderName.sessionID), let session = sessions[id] {
             sessions[id]?.seen = Date()
             let response = await session.transport.handleRequest(request)
             if request.method == "DELETE", response.statusCode == 200 { sessions[id] = nil }
@@ -114,12 +114,14 @@ public actor EkibenServer {
 
         let id = UUID().uuidString
         let transport = StatefulHTTPServerTransport(sessionIDGenerator: FixedID(id: id))
-        let server = Server(name: "ekiben", version: "1", instructions: Guide.instructions, capabilities: .init(tools: .init()))
+        // Handshake only: a session per initialize is what tells Ekiben which agent is talking to it.
+        let server = Server(name: "ekiben", version: "1", instructions: Guide.instructions, capabilities: .init(tools: .init()),
+                            configuration: .handshake)
         let tools = tools
-        await server.withMethodHandler(ListTools.self) { _ in .init(tools: Tools.list) }
-        await server.withMethodHandler(CallTool.self) { params in
+        await server.setHandler(for: ListTools.self) { _, _ in .init(tools: Tools.list) }
+        await server.setHandler(for: CallTool.self) { params, _ in
             let (text, isError) = await tools.call(params.name, params.arguments ?? [:])
-            return .init(content: [.text(text: text, annotations: nil, _meta: nil)], isError: isError)
+            return .init(content: [.text(text)], isError: isError)
         }
         sessions[id] = Session(server: server, transport: transport, client: initialize.params?.clientInfo?.name ?? "an agent", seen: Date())
         do {
@@ -130,6 +132,9 @@ public actor EkibenServer {
         }
         return await transport.handleRequest(request)
     }
+
+    /// How many agent sessions are open.
+    var sessionCount: Int { sessions.count }
 
     /// Names of the agents that used MCP in the last `minutes`, most recent first.
     public func clients(minutes: Double = 10) -> [String] {
@@ -157,7 +162,7 @@ public actor EkibenServer {
 
     private struct FixedID: SessionIDGenerator {
         let id: String
-        func generateSessionID() -> String { id }
+        func makeSessionID() -> String { id }
     }
 
     private static func response(from response: MCP.HTTPResponse) -> Response {
@@ -166,7 +171,7 @@ public actor EkibenServer {
             if let name = HTTPFields.Element.Name(name) { fields[name] = value }
         }
         let status = HTTPResponse.Status(code: response.statusCode)
-        if case .stream(let events, _) = response {
+        if case .stream(let events) = response.body {
             return Response(status: status, headers: fields, body: .init(asyncSequence: events.map { ByteBuffer(data: $0) }))
         }
         return Response(status: status, headers: fields, body: .init(byteBuffer: ByteBuffer(data: response.bodyData ?? Data())))
