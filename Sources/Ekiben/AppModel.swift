@@ -21,6 +21,8 @@ final class AppModel {
     private(set) var serverProblem: String?
     /// Agents that used MCP in the last few minutes.
     private(set) var connected: [String] = []
+    /// When each connected agent last reached Ekiben: "answered" lasts ten minutes, never indefinitely.
+    private(set) var connectedAt: [String: Date] = [:]
 
     private(set) var problem: String?
     private(set) var undoLabel: String?
@@ -124,9 +126,11 @@ final class AppModel {
         }
         Task { [weak self] in
             while !Task.isCancelled {
-                let names = await server.clients()
+                let seen = await server.lastSeen()
                 guard let self else { return }
+                let names = seen.sorted { $0.value > $1.value }.map(\.key)
                 if names != connected { connected = names }
+                if seen != connectedAt { connectedAt = seen }
                 try? await Task.sleep(for: .seconds(5))
             }
         }

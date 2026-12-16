@@ -133,12 +133,17 @@ public actor EkibenServer {
 
     /// Names of the agents that used MCP in the last `minutes`, most recent first.
     public func clients(minutes: Double = 10) -> [String] {
+        lastSeen(minutes: minutes).sorted { $0.value > $1.value }.map(\.key)
+    }
+
+    /// When each agent last used MCP, for those seen in the last `minutes`.
+    public func lastSeen(minutes: Double = 10) -> [String: Date] {
         let since = Date().addingTimeInterval(-minutes * 60)
-        var names: [String] = []
-        for session in sessions.values.sorted(by: { $0.seen > $1.seen }) where session.seen > since && !names.contains(session.client) {
-            names.append(session.client)
+        var seen: [String: Date] = [:]
+        for session in sessions.values where session.seen > since {
+            seen[session.client] = max(seen[session.client] ?? .distantPast, session.seen)
         }
-        return names
+        return seen
     }
 
     private struct Method: Decodable {

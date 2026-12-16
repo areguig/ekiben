@@ -132,6 +132,9 @@ private struct AgentDetail: View {
     private var installed: Bool { standing != .notInstalled && standing != .checking }
     private var connected: Bool { if case .connected = standing { true } else { false } }
     private var answered: Bool { standing == .connected(seen: true) }
+    private var answeredAt: Date? {
+        model.connectedAt.filter { AgentStanding.isClient($0.key, of: harness) }.values.max()
+    }
     private var question: String { "What Ekiben widgets do I have?" }
 
     var body: some View {
@@ -143,7 +146,8 @@ private struct AgentDetail: View {
                 changes(plan)
             }
             step(3, done: answered, title: "Answered",
-                 detail: answered ? "\(harness.title) talked to Ekiben in the last few minutes."
+                 detail: answered
+                     ? "\(harness.title) last talked to Ekiben at \((answeredAt ?? Date()).formatted(date: .omitted, time: .shortened)). This stays green for 10 minutes after."
                      : "Start a new \(harness.title) session and ask: “\(question)”. This turns green when it answers.")
             HStack {
                 if case let .problem(text) = standing { ProblemLine(text: text) }
