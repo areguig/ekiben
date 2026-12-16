@@ -12,6 +12,7 @@ Widgets for numbers and status in your Mac’s menu bar.
 Apple silicon · macOS 15 or later.<br>
 Download and open the [latest DMG](https://github.com/areguig/ekiben/releases/latest).<br>
 Drag Ekiben to Applications, then open it.<br>
+Or with Homebrew: `brew install --cask areguig/tap/ekiben`<br>
 New versions install from the app: **Update…** in Settings › General, one click and a relaunch.
 
 ## What a widget can show

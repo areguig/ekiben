@@ -261,6 +261,8 @@ summary::-webkit-details-marker{display:none}
 
 details p{margin:8px 0 0;color:var(--plac2);max-width:60ch}
 .small{font-size:.85rem;color:var(--plac2)}
+kbd,.small code{font:600 .8rem/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 5px;border-radius:4px;background:var(--panel2);border:1px solid var(--bezel);color:var(--plac);white-space:nowrap}
+.install{margin:16px 0 0;max-width:52ch;line-height:1.55}
 footer{padding:clamp(60px,9vw,100px) 0 calc(36px + env(safe-area-inset-bottom));color:var(--plac2);font-size:.9rem}
 footer .row{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
 footer .jp{font:700 2.2rem/1 -apple-system,"Hiragino Sans",sans-serif;color:var(--plac)}
@@ -313,9 +315,10 @@ details[open] summary::after{content:"";transform:rotate(90deg)}
         <p class="lead" style="margin-top:20px">Ekiben keeps what you check all day one glance away: your next meeting, how much Claude or Codex you have left, a stock, a build, the basil’s soil. Pick a ready-made widget and fill a short form, or ask the agent you already use. Updates install in one click.</p>
       </div>
       <div class="cta">
-        <a class="dl" href="https://github.com/areguig/ekiben/releases/latest"><span class="lamp" aria-hidden="true"></span><span>Download for macOS<small>Apple silicon, macOS 15 or later · free, MIT</small></span></a>
-        <a class="ghl" href="https://github.com/areguig/ekiben">View on GitHub</a>
+        <a class="dl" href="https://github.com/areguig/ekiben/releases/latest/download/Ekiben.dmg"><span class="lamp" aria-hidden="true"></span><span>Download for macOS<small>Apple silicon, macOS 15 or later · free, MIT</small></span></a>
+        <a class="ghl" href="https://github.com/areguig/ekiben/releases/latest">Release notes</a>
       </div>
+      <p class="small install">Notarized by Apple. Drag Ekiben to Applications, open it, and press <kbd>⌥⌘E</kbd> for the panel.<br>Or <code>brew install --cask areguig/tap/ekiben</code></p>
     </div>
     <div class="plate ip" aria-label="Sample widgets">
       <p class="plac sampletag">Sample data: all values made up</p>
@@ -452,13 +455,12 @@ echo '{"title":"Backup finished",
         <details><summary>What can a widget show?</summary><p>A value with a unit and a sparkline, a state with its status, a progress bar, rows, tiles, up to four rings, and buttons you allow once. Any widget can sit in the menu bar on its own as a pin. <a href="#anatomy">See every part</a>.</p></details>
       </div>
       <div class="plate">
-        <h3>Build it from source</h3>
-        <p class="small" style="margin:6px 0 14px">For developers. Needs Xcode 27 (Swift 6.4) or newer.</p>
-<pre>git clone \
-  https://github.com/areguig/ekiben
-cd ekiben
-scripts/build-app.sh
-open ~/Applications/Ekiben.app</pre>
+        <h3>Get Ekiben</h3>
+        <p class="small" style="margin:6px 0 16px">Free, notarized by Apple. Apple silicon, macOS 15 or later.</p>
+        <a class="dl" href="https://github.com/areguig/ekiben/releases/latest/download/Ekiben.dmg"><span class="lamp" aria-hidden="true"></span><span>Download for macOS<small>Open the DMG, drag Ekiben to Applications</small></span></a>
+        <p class="small" style="margin:16px 0 8px">Or with Homebrew:</p>
+<pre>brew install --cask areguig/tap/ekiben</pre>
+        <p class="small" style="margin-top:12px">Then press <kbd>⌥⌘E</kbd> for the panel. New versions install from Settings › General.</p>
       </div>
     </div>
   </section>
