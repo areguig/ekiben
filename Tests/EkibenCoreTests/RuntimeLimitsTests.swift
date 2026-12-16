@@ -62,9 +62,11 @@ import Testing
 
     @Test func inheritedPipeDoesNotKeepRunnerWaitingForADetachedChild() async {
         let began = Date()
-        let result = await Runner.run(["/bin/sh", "-c", "sleep 3 & echo parent-done"], timeout: 1, path: "/usr/bin:/bin")
+        // The child outlives the parent by far more than any wait for a slot among the other tests' scripts (the
+        // runner shares a limit of 4), so only waiting for the child's pipe could take this long.
+        let result = await Runner.run(["/bin/sh", "-c", "sleep 12 & echo parent-done"], timeout: 1, path: "/usr/bin:/bin")
         #expect(result.status == 0)
         #expect(String(decoding: result.stdout, as: UTF8.self).contains("parent-done"))
-        #expect(Date().timeIntervalSince(began) < 2.5)
+        #expect(Date().timeIntervalSince(began) < 8)
     }
 }
