@@ -38,6 +38,7 @@ struct Sparkline: View {
     let color: Color
     var unit: String?
     @State private var hover: Int?
+    @State private var labelWidth: CGFloat = 48
 
     var body: some View {
         GeometryReader { geometry in
@@ -67,7 +68,8 @@ struct Sparkline: View {
                         .padding(.horizontal, 5).padding(.vertical, 2)
                         .background(.regularMaterial, in: Capsule())
                         .fixedSize()
-                        .position(x: min(max(point.x, 24), geometry.size.width - 24), y: -8)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { labelWidth = $0 }
+                        .position(x: Self.labelCenter(at: point.x, labelWidth: labelWidth, in: geometry.size.width), y: -8)
                 }
             }
             .contentShape(Rectangle())
@@ -93,6 +95,13 @@ struct Sparkline: View {
         return values.indices.map { i in
             CGPoint(x: xs[i] * size.width, y: 2 + (size.height - 4) * (1 - CGFloat((values[i] - low) / span)))
         }
+    }
+
+    /// Keeps the hover label inside the sparkline: centred on the point, pushed in by half its width at the edges.
+    nonisolated static func labelCenter(at x: CGFloat, labelWidth: CGFloat, in width: CGFloat) -> CGFloat {
+        let half = labelWidth / 2
+        guard width > labelWidth else { return width / 2 }
+        return min(max(x, half), width - half)
     }
 
     /// Each point's place from 0 to 1: by time when every point has one and they span some time, else evenly.
