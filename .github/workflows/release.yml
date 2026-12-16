@@ -129,6 +129,14 @@ jobs:
           printf 'SHA-256\n\n```text\n%s  %s\n```\n' "$checksum" "$DMG_NAME" >> "$notes"
           gh release create "$TAG" "$RUNNER_TEMP/$DMG_NAME" "$RUNNER_TEMP/$DMG_NAME.sha256" \
             --verify-tag --title "Ekiben $TAG" --generate-notes --latest --notes-file "$notes"
+      # Asks areguig/homebrew-tap to pick up this release; without the secret, the tap's 6-hourly schedule does it.
+      - name: Update the Homebrew tap
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "HOMEBREW_TAP_TOKEN is not set; skipping"; exit 0; fi
+          gh api repos/areguig/homebrew-tap/dispatches -f event_type=release -f 'client_payload[project]=ekiben'
       - name: Remove the temporary notary key
         if: always()
         run: rm -f "$RUNNER_TEMP/ekiben-notary.p8"
