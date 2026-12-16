@@ -192,6 +192,19 @@ actor FakeControl: EkibenControl {
 
 extension ToolsTests {
     /// Health is not card data: an agent sees why its widget fails even when the card isn't shared, but not what it printed.
+    @Test func noCalendarAccessTellsTheUserHowToAllowIt() {
+        let widget = Widget(id: "todo", title: "Reminders", source: .calendar(show: .reminders, calendars: nil))
+        let denied = Sample.output(CalendarSource.noAccess("Reminders"))
+        let report = RunReport(widget: widget, startedAt: Date(), sample: denied, approval: .notRequired)
+        // First read denied, and denied again after earlier data went stale: the same step either way.
+        for reading in [Reading(sample: denied, report: report),
+                        Reading(sample: denied, last: Date(timeIntervalSinceNow: -7200), stale: true, report: report)] {
+            let health = Tools.health(widget, reading)
+            #expect(health.contains("Health: no access to Calendars or Reminders"))
+            #expect(health.contains("Next: Ask the user to allow Ekiben in System Settings › Privacy & Security › Reminders"))
+        }
+    }
+
     @Test func healthIsAlwaysShownWithoutPrintedText() async throws {
         let json = #"{"id":"mrs","title":"MRs","source":{"type":"command","command":["/bin/sh","/tmp/mrs.sh"]}}"#
         _ = await tools.call("add_widget", ["widget": try widget(json)])
