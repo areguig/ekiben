@@ -59,6 +59,17 @@ struct ViewLogicTests {
         #expect(PanelOverflow.ordered(["c", "d", "e"], needing: ["e"]) == ["e", "c", "d"], "widgets that need you come first")
     }
 
+    @Test func libraryCategoryAndSearchNarrowTogether() {
+        let all = Preset.all
+        let system = all.first { $0.id == "system" }!, server = all.first { $0.id == "model-server" }!
+        #expect(LibraryView.filter(all, category: nil, search: "").count == all.count, "All is every widget")
+        #expect(LibraryView.filter(all, category: system.category, search: "").allSatisfy { $0.category == system.category })
+        #expect(LibraryView.filter(all, category: nil, search: "model").contains { $0.id == server.id })
+        #expect(!LibraryView.filter(all, category: system.category, search: "model").contains { $0.id == server.id },
+                "switching category keeps the search and both apply")
+        #expect(LibraryView.filter(all, category: server.category, search: "model").contains { $0.id == server.id })
+    }
+
     @Test func anAgentsStandingComesFromItsCommandConfigAndLastAnswer() {
         #expect(AgentStanding.from(installed: nil, configured: nil, problem: nil, seen: false) == .checking)
         #expect(AgentStanding.from(installed: false, configured: nil, problem: nil, seen: true) == .notInstalled)

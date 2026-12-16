@@ -14,9 +14,12 @@ struct LibraryView: View {
         Set(presets.map(\.category)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
-    private var presets: [Preset] {
-        model.presets.filter { preset in
-            (nav.libraryCategory == nil || preset.category == nav.libraryCategory)
+    private var presets: [Preset] { Self.filter(model.presets, category: nav.libraryCategory, search: search) }
+
+    /// The chosen category and the search narrow the library together; changing one keeps the other.
+    nonisolated static func filter(_ presets: [Preset], category: String?, search: String) -> [Preset] {
+        presets.filter { preset in
+            (category == nil || preset.category == category)
                 && (search.isEmpty || "\(preset.title) \(preset.summary) \(preset.details ?? "") \(preset.category)".localizedCaseInsensitiveContains(search))
         }
     }
