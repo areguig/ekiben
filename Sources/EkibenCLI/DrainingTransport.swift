@@ -21,9 +21,10 @@ actor DrainingTransport<Inner: Transport>: Transport {
 
     func connect() async throws { try await inner.connect() }
     func disconnect() async { await inner.disconnect() }
+    func didNegotiate(protocolVersion version: String) async { await inner.didNegotiate(protocolVersion: version) }
 
-    func send(_ data: Data) async throws {
-        try await inner.send(data)
+    func send(_ data: Data, options: TransportSendOptions) async throws {
+        try await inner.send(data, options: options)
         for id in Self.ids(in: data, requests: false) { open.remove(id) }
         if open.isEmpty { release() }
     }

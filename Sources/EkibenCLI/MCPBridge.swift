@@ -11,20 +11,38 @@ actor MCPBridge {
     private var problem: MCPError?
     /// Calls that arrived before initialize finished connecting: a piped client sends them without waiting.
     private var waiting: [CheckedContinuation<MCP.Client, Error>] = []
+    /// Set while initialize is opening the app connection, so a repeated initialize can't open a second one.
+    private var connecting = false
 
     init(paths: Paths, port: Int) { self.paths = paths; self.port = port }
 
     static func run(paths: Paths, port: Int) async throws {
+        try await run(paths: paths, port: port, transport: StdioTransport())
+    }
+
+    static func run(paths: Paths, port: Int, transport: some Transport) async throws {
         let bridge = MCPBridge(paths: paths, port: port)
-        let server = Server(name: "ekiben", version: "1", instructions: Guide.instructions, capabilities: .init(tools: .init()))
-        await server.withMethodHandler(ListTools.self) { params in try await bridge.list(cursor: params.cursor) }
-        await server.withMethodHandler(CallTool.self) { params in try await bridge.call(params) }
-        try await server.start(transport: DrainingTransport(StdioTransport()), initializeHook: { info, _ in try await bridge.connect(info) })
-        await server.waitUntilCompleted()
+        // Handshake only: agents connect with initialize, and that is when the bridge reaches the app.
+        let server = Server(name: "ekiben", version: "1", instructions: Guide.instructions, capabilities: .init(tools: .init()),
+                            configuration: .handshake, admissionCheck: { context in
+            if context.method == Initialize.name, let info = context.clientInfo { try await bridge.connect(info) }
+        })
+        await server.setHandler(for: ListTools.self) { params, _ in try await bridge.list(cursor: params.cursor) }
+        await server.setHandler(for: CallTool.self) { params, _ in try await bridge.call(params) }
+        try await server.start(transport: DrainingTransport(transport))
+        do { try await server.waitUntilFinished() } catch { await bridge.close(); throw error }
         await bridge.close()
     }
 
-    private func connect(_ info: MCP.Client.Info) async throws {
+    /// Opens the app connection once. The SDK runs this check for every initialize and marks the session
+    /// initialized only after it returns, so a repeat can't be left to the SDK: any initialize after the first,
+    /// still connecting or connected, is refused here.
+    private func connect(_ info: MCP.Implementation) async throws {
+        if connecting { throw MCPError.invalidRequest("Already initializing") }
+        if client != nil { throw MCPError.invalidRequest("Already initialized") }
+        connecting = true
+        problem = nil
+        defer { connecting = false }
         do { resolve(.success(try await open(info))) }
         catch { resolve(.failure(error)); throw error }
     }
@@ -46,20 +64,18 @@ actor MCPBridge {
         return try await withCheckedThrowingContinuation { waiting.append($0) }
     }
 
-    private func open(_ info: MCP.Client.Info) async throws -> MCP.Client {
+    private func open(_ info: MCP.Implementation) async throws -> MCP.Client {
         guard Self.token(paths) != nil else { throw MCPError.internalError("Open Ekiben first; its local connection token is missing") }
         let paths = paths
         let config = URLSessionConfiguration.ephemeral
         config.connectionProxyDictionary = [:]
         config.timeoutIntervalForRequest = 10
         let transport = HTTPClientTransport(endpoint: URL(string: "http://127.0.0.1:\(port)/mcp")!, configuration: config,
-            streaming: false, requestModifier: { request in
-                var request = request
+            opensStandaloneStream: false, requestModifier: { request in
                 // Read at request time so token rotation needs no harness config changes.
                 if let token = Self.token(paths) { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-                return request
             })
-        let client = MCP.Client(name: info.name, version: info.version)
+        let client = MCP.Client(name: info.name, version: info.version, configuration: .handshake)
         do { _ = try await client.connect(transport: transport) }
         catch {
             await client.disconnect()
@@ -81,7 +97,7 @@ actor MCPBridge {
         return .init(tools: result.tools, nextCursor: result.nextCursor)
     }
     private func call(_ params: CallTool.Parameters) async throws -> CallTool.Result {
-        let result = try await connected().callTool(name: params.name, arguments: params.arguments, meta: params._meta)
+        let result = try await connected().callTool(name: params.name, arguments: params.arguments, meta: params.meta)
         return .init(content: result.content, isError: result.isError)
     }
     private func close() async {

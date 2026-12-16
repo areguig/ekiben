@@ -11,7 +11,7 @@ import Testing
         var input: [Int32] = [0, 0], output: [Int32] = [0, 0]
         #expect(pipe(&input) == 0 && pipe(&output) == 0)
         let server = Server(name: "test", version: "1", capabilities: .init(tools: .init()))
-        await server.withMethodHandler(ListTools.self) { _ in
+        await server.setHandler(for: ListTools.self) { _, _ in
             try await Task.sleep(for: .milliseconds(300))
             return .init(tools: [Tool(name: "slow", description: "Slow", inputSchema: .object([:]))])
         }
@@ -25,7 +25,7 @@ import Testing
             """
         _ = requests.withCString { write(input[1], $0, strlen($0)) }
         close(input[1])
-        await server.waitUntilCompleted()
+        try await server.waitUntilFinished()
         close(output[1])
         let replies = FileHandle(fileDescriptor: output[0], closeOnDealloc: true).readDataToEndOfFile()
         let ids = String(decoding: replies, as: UTF8.self).split(separator: "\n").compactMap {
