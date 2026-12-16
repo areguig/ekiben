@@ -534,12 +534,16 @@ struct StateLine: View {
     var word: String? = nil
     var dimmed = false
     var lineLimit: Int? = 1
+    /// In the value slot of a card that reports no value: the word is the card's answer, at value size.
+    var prominent = false
 
     var body: some View {
         if let state = word ?? output.state {
-            HStack(spacing: 6) {
-                if let status = output.status { StatusDot(status: status, size: 8, dimmed: dimmed) }
-                Text(state).font(.callout.weight(.medium)).lineLimit(lineLimit)
+            HStack(spacing: prominent ? 8 : 6) {
+                if let status = output.status { StatusDot(status: status, size: prominent ? 10 : 8, dimmed: dimmed) }
+                Text(state)
+                    .font(prominent ? .system(.title2, design: .rounded, weight: .semibold) : .callout.weight(.medium))
+                    .lineLimit(lineLimit).minimumScaleFactor(prominent ? 0.7 : 1)
                     .foregroundStyle(OutputView.textStyle(output.status, dimmed: dimmed))
             }
         }
@@ -585,7 +589,7 @@ struct HalfValue: View, Equatable {
             if output.value != nil {
                 ValueLine(output: output, dimmed: dimmed, singleLine: true).layoutPriority(1)
             } else {
-                StateLine(output: output, word: HalfSlots.word(output), dimmed: dimmed)
+                StateLine(output: output, word: HalfSlots.word(output), dimmed: dimmed, prominent: true)
             }
             if let spark = output.spark, spark.count > 1 {
                 Spacer(minLength: 0)
