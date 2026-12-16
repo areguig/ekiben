@@ -11,7 +11,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Unit tests
-        run: swift test
+        run: swift test --enable-code-coverage
+      - name: Coverage floors
+        run: scripts/coverage.py
       - name: End-to-end test
         run: scripts/e2e.sh "$RUNNER_TEMP/snapshots"
       - name: Snapshots
