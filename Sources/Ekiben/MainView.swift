@@ -8,19 +8,14 @@ struct MainView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $nav.destination) {
+            List(selection: sidebarSelection) {
                 Section {
                     // Badges read card state in their own views, so a sample redraws a badge, not the window.
                     SidebarBadge(title: "Widgets", symbol: "square.grid.2x2") { model.widgets.filter { model.needsUser($0) }.count }
                         .tag(Navigation.Destination.widgets)
                     SidebarBadge(title: "Inbox", symbol: "tray") { model.unreadCount }
                         .tag(Navigation.Destination.inbox)
-                }
-                Section("Add Widget") {
-                    row("All Widgets", "plus.square.on.square", .add(nil))
-                    ForEach(LibraryView.categories(model.presets), id: \.self) { category in
-                        row(category, LibraryView.icon(category, in: model.presets), .add(category))
-                    }
+                    row("Add Widget", "plus.square.on.square", .add(nil))
                 }
                 Section("Settings") {
                     row("General", "gearshape", .general)
@@ -32,6 +27,17 @@ struct MainView: View {
         } detail: {
             detail
         }
+    }
+
+    /// The library's category is a filter inside Add Widget, so any category selects the one Add Widget row.
+    private var sidebarSelection: Binding<Navigation.Destination?> {
+        Binding(get: {
+            if case .add = nav.destination { return .add(nil) }
+            return nav.destination
+        }, set: { new in
+            if case .add = new, case .add = nav.destination { return }
+            if let new { nav.destination = new }
+        })
     }
 
     private func row(_ title: String, _ symbol: String, _ destination: Navigation.Destination, badge: Int = 0) -> some View {
