@@ -54,6 +54,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$build</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Calendar widgets show your next events. Nothing leaves this Mac.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>Reminders widgets show what is due today. Nothing leaves this Mac.</string>
   <key>CFBundleURLTypes</key><array><dict>
     <key>CFBundleURLName</key><string>app.ekiben.links</string>
     <key>CFBundleURLSchemes</key><array><string>ekiben</string></array>
@@ -76,14 +78,15 @@ runtime="--options runtime"
 # Ad hoc builds have no Team ID, so the hardened runtime's library validation would refuse Sparkle.framework.
 # Notarization, which needs the hardened runtime, only applies to Developer ID builds.
 [ "$identity" = - ] && { timestamp=--timestamp=none; runtime=; }
-# Unsandboxed: local networking, notifications, Process and ordinary Keychain items need no entitlements.
+# Unsandboxed: local networking, notifications, Process and ordinary Keychain items need no entitlements;
+# Calendar and Reminders widgets need the calendars one (assets/Ekiben.entitlements).
 # Sign inside out. Neither executable needs JIT, unsigned libraries, Apple Events or get-task-allow.
 sparkle="$app/Contents/Frameworks/Sparkle.framework"
 codesign --force --sign "$identity" $runtime "$timestamp" "$sparkle/Versions/B/Autoupdate"
 codesign --force --sign "$identity" $runtime "$timestamp" "$sparkle/Versions/B/Updater.app"
 codesign --force --sign "$identity" $runtime "$timestamp" "$sparkle"
 codesign --force --sign "$identity" $runtime "$timestamp" "$app/Contents/MacOS/ekiben-cli"
-codesign --force --sign "$identity" $runtime "$timestamp" "$app"
+codesign --force --sign "$identity" $runtime "$timestamp" --entitlements "$repo/assets/Ekiben.entitlements" "$app"
 if [ "$identity" != - ]; then
   codesign -dv --verbose=4 "$app" 2>&1 | grep -q '^Authority=Developer ID Application' || {
     echo "error: release signing requires a Developer ID Application certificate" >&2; exit 1;
