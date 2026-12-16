@@ -158,7 +158,9 @@ jobs:
           fi
           printf 'SHA-256\n\n```text\n%s  %s\n```\n' "$checksum" "$DMG_NAME" >> "$notes"
           # appcast.xml rides with the release: releases/latest/download/appcast.xml is the app's feed.
-          gh release create "$TAG" "$RUNNER_TEMP/$DMG_NAME" "$RUNNER_TEMP/$DMG_NAME.sha256" "$RUNNER_TEMP/appcast.xml" \
+          # Ekiben.dmg is the same file under a name that never changes, for the site's Download button.
+          mkdir -p "$RUNNER_TEMP/stable" && cp "$RUNNER_TEMP/$DMG_NAME" "$RUNNER_TEMP/stable/Ekiben.dmg"
+          gh release create "$TAG" "$RUNNER_TEMP/$DMG_NAME" "$RUNNER_TEMP/$DMG_NAME.sha256" "$RUNNER_TEMP/appcast.xml" "$RUNNER_TEMP/stable/Ekiben.dmg" \
             --verify-tag --title "Ekiben $TAG" --generate-notes --latest --notes-file "$notes"
       # Asks areguig/homebrew-tap to pick up this release; without the secret, the tap's 6-hourly schedule does it.
       - name: Update the Homebrew tap

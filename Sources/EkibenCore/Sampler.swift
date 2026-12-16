@@ -35,10 +35,11 @@ public struct Sampler: Sendable {
         self.credentials = credentials
     }
 
-    public func sample(_ widget: Widget) async -> Sample { await run(widget).sample }
+    /// `asks` false keeps a preview from bringing up a macOS permission prompt.
+    public func sample(_ widget: Widget, asks: Bool = true) async -> Sample { await run(widget, asks: asks).sample }
 
     /// Source sampling and its bounded diagnostics are produced together; preview callers may discard the report.
-    public func run(_ widget: Widget) async -> SamplingRun {
+    public func run(_ widget: Widget, asks: Bool = true) async -> SamplingRun {
         let started = Date()
         var approval = RunReport.Approval.notRequired
         var executable: String?
@@ -97,7 +98,7 @@ public struct Sampler: Sendable {
             } else { sample = .waiting }
         case let .system(metric): sample = .output(await system.output(metric))
         case let .openai(url): sample = .output(await ModelServer(url: url, fetch: fetch).output())
-        case let .calendar(show, calendars): sample = .output(await calendar.output(show, calendars: calendars))
+        case let .calendar(show, calendars): sample = .output(await calendar.output(show, calendars: calendars, asks: asks))
         }
         return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: started, sample: sample,
             approval: approval, executable: executable, result: result, output: captured, shortened: shortened, secrets: Array(environment.values)))

@@ -353,6 +353,7 @@ public struct Tools: Sendable {
         switch reading.sample {
         case nil: return "not run yet"
         case .output?:
+            if reading.report?.outcome == .noAccess { return "no access to Calendars or Reminders" }
             let base = reading.stale ? "stale" : "fine"
             return (reading.report?.shortened.isEmpty ?? true) ? base : base + ", with shortened text"
         case .schemaError?: return "output rejected"
@@ -383,6 +384,10 @@ public struct Tools: Sendable {
         if reading.sample?.output != nil { lines += report?.shortened.map { "Warning: \($0)" } ?? [] }
         if widget.paused == true {
             next = "The user paused it; it updates only when they refresh or resume it."
+        } else if report?.outcome == .noAccess {
+            // Agents can't grant it; only the user can, so the step is theirs.
+            let place = if case .calendar(.reminders, _) = widget.source { "Reminders" } else { "Calendars" }
+            next = "Ask the user to allow Ekiben in System Settings › Privacy & Security › \(place) (Full Access), then refresh the widget."
         } else {
             switch reading.sample {
             case nil: next = "It hasn't run yet; check again in a few seconds."

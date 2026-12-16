@@ -1,7 +1,7 @@
 {
   "v": 1,
   "id": "youtube-channel",
-  "revision": 2,
+  "revision": 3,
   "title": "YouTube channel",
   "summary": "Subscribers, views or videos of a YouTube channel.",
   "details": "Public statistics from the YouTube Data API v3; needs an API key. Subscriber counts may be rounded or hidden.",
@@ -20,7 +20,8 @@
     {
       "name": "channel",
       "summary": "channel ID (UC…) or @handle",
-      "kind": "text"
+      "kind": "text",
+      "example": "@handle or UC…"
     },
     {
       "name": "metric",
@@ -37,7 +38,8 @@
       "name": "key",
       "summary": "YouTube API Keychain reference",
       "kind": "credentialReference",
-      "environment": "YOUTUBE_API_KEY"
+      "environment": "YOUTUBE_API_KEY",
+      "link": "https://developers.google.com/youtube/v3/getting-started"
     }
   ]
 }

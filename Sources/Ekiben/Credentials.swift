@@ -97,7 +97,8 @@ struct CredentialPicker: View {
                     Text("\(reference) (not saved)").tag(reference)
                 }
             }
-            Button("New…") { adding = true }
+            Button("Add Key…") { adding = true }
+                .help("Paste a key you got from the provider. Ekiben keeps it in your Keychain.")
         }
         .sheet(isPresented: $adding) {
             NewCredential(model: model, suggested: suggested) { saved in
