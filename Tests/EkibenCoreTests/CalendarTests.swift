@@ -88,4 +88,27 @@ import Testing
         let read = RunReport(widget: widget, startedAt: Date(), sample: .output(CalendarSource.notAsked("Calendars")), approval: .notRequired)
         #expect(read.outcome == .success)
     }
+
+    @Test func noAccessNeverCountsAsGoodData() {
+        let widget = Widget(id: "cal", title: "Calendar", source: .calendar(show: .events, calendars: nil))
+        func run(_ output: Output) -> SamplingRun {
+            let sample = Sample.output(output)
+            return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: Date(), sample: sample, approval: .notRequired))
+        }
+        let denied = run(CalendarSource.noAccess("Calendars"))
+        let earlier = Date(timeIntervalSince1970: 1_797_400_000)
+
+        // Denied before any read: no good data and no read time, and no failure backoff.
+        var fresh = Engine.State()
+        fresh.record(denied, for: "cal", readAt: Date())
+        #expect(fresh.lastGood["cal"] == nil && fresh.lastSuccess["cal"] == nil && fresh.failures["cal"] == nil)
+        #expect(fresh.reports["cal"]?.outcome == .noAccess)
+
+        // Denied after a good read: the earlier data and its time stay.
+        var read = Engine.State()
+        let good = CalendarSource.events([], now: earlier)
+        read.record(run(good), for: "cal", readAt: earlier)
+        read.record(denied, for: "cal", readAt: Date())
+        #expect(read.lastGood["cal"] == good && read.lastSuccess["cal"] == earlier)
+    }
 }

@@ -281,19 +281,8 @@ public actor Engine {
             publish(state)
             return
         }
-        state.reports[widget.id] = run.report
-        if case let .output(output) = sample {
-            state.lastGood[widget.id] = output
-            state.failures[widget.id] = nil
-            if case .push = widget.source { state.lastSuccess[widget.id] = pushedDate(widget.id) }
-            else { state.lastSuccess[widget.id] = Date() }
-        } else {
-            switch sample {
-            case .failed, .schemaError:
-                state.failures[widget.id] = min((state.failures[widget.id] ?? 0) + 1, 1000)
-            default: state.failures[widget.id] = nil
-            }
-        }
+        let readAt: Date? = if case .push = widget.source { pushedDate(widget.id) } else { Date() }
+        state.record(run, for: widget.id, readAt: readAt)
         if state.samples[widget.id] != sample {
             state.samples[widget.id] = sample
             state.updated[widget.id] = Date()
@@ -361,5 +350,25 @@ public actor Engine {
         if result.timedOut { return ("\(found.label) timed out", true) }
         guard result.status == 0 else { return ("\(found.label) failed (exit \(result.status)) \(DiagnosticText.scrub(result.stderr, secrets: Array(environment.values)).prefix(200))", true) }
         return ("\(found.label) done", false)
+    }
+}
+
+extension Engine.State {
+    /// Keeps the last good data and the failure count in step with one attempt. A card without access to Calendars
+    /// or Reminders shows its warning, but read nothing: it neither counts as good data nor backs off as a failure.
+    mutating func record(_ run: SamplingRun, for id: String, readAt: Date?) {
+        reports[id] = run.report
+        if run.report.outcome == .noAccess {
+            failures[id] = nil
+        } else if case let .output(output) = run.sample {
+            lastGood[id] = output
+            failures[id] = nil
+            lastSuccess[id] = readAt
+        } else {
+            switch run.sample {
+            case .failed, .schemaError: failures[id] = min((failures[id] ?? 0) + 1, 1000)
+            default: failures[id] = nil
+            }
+        }
     }
 }
