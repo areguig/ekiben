@@ -22,7 +22,9 @@ jobs:
           git ls-files --others -z -- 'Tests/EkibenTests/__Snapshots__/*.png' |
             xargs -0 -I{} cp {} "$RUNNER_TEMP/snapshots/views/ViewSnapshots/"
       - name: Coverage floors
-        run: scripts/coverage.py
+        run: |
+          python3 -m unittest discover -s scripts
+          scripts/coverage.py
       - name: Coverage by file
         if: failure()
         run: scripts/coverage.py --files || true

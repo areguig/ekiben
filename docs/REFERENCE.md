@@ -177,6 +177,7 @@ Coverage and mutation testing:
 
 ```sh
 swift test --enable-code-coverage && scripts/coverage.py    # line coverage per module against scripts/coverage-floors.json
+python3 -m unittest discover -s scripts                      # the coverage gate's own tests
 muter --files-to-mutate Sources/EkibenCore/Runner.swift      # mutation testing (Muter, configured in muter.conf.yml)
 ```
 
