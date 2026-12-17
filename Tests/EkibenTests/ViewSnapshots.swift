@@ -51,15 +51,16 @@ enum ViewSnapshot {
     }
 
     /// Checks the view in light and dark against `name-light.png` and `name-dark.png`.
-    /// Set by GitHub Actions, where the reference images are drawn.
-    static let onCI = ProcessInfo.processInfo.environment["CI"] == "true"
+    /// On GitHub Actions, unless a workflow on another runner image than CI's, which drew the references, opts out.
+    static let comparing = ProcessInfo.processInfo.environment["CI"] == "true"
+        && ProcessInfo.processInfo.environment["EKIBEN_SKIP_SNAPSHOT_COMPARISON"] != "1"
 
     static func check(_ view: some View, named name: String,
                       fileID: StaticString = #fileID, file: StaticString = #filePath, testName: String = #function,
                       line: UInt = #line, column: UInt = #column) async {
         for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let image = await image(view, appearance: appearance)
-            guard onCI else { continue }
+            guard comparing else { continue }
             assertSnapshot(of: image, as: .image, named: "\(name)-\(mode)",
                            fileID: fileID, file: file, testName: testName, line: line, column: column)
         }
