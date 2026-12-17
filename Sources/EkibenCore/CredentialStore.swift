@@ -3,8 +3,9 @@ import Security
 
 /// Ekiben-owned credential references. Background reads never display authentication prompts.
 public struct CredentialStore: Sendable {
-    private let service = "app.ekiben.credentials"
-    public init() {}
+    private let service: String
+    /// Ekiben's own Keychain service unless told otherwise; widgets' commands read only that one.
+    public init(service: String = "app.ekiben.credentials") { self.service = service }
 
     public static func validReference(_ text: String) -> Bool {
         text.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"#, options: .regularExpression) != nil

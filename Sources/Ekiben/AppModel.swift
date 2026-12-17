@@ -35,6 +35,7 @@ final class AppModel {
     private(set) var templateUpdates: [TemplateUpdate] = []
     private(set) var connectionProblem: String?
     private let agentConnector: AgentConnector
+    private let credentials: CredentialStore
     var openPanel: (() -> Void)?
     var openInboxItem: ((UUID) -> Void)?
     /// Windows a link can open: settings, the widget library, one widget's editor. Never runs anything.
@@ -67,6 +68,8 @@ final class AppModel {
          updateChecker: UpdateChecker = UpdateChecker(),
          updater: Updater = Updater(),
          updateNotification: (@MainActor (AppRelease) async -> Bool)? = nil,
+         agentConnector: AgentConnector? = nil,
+         credentials: CredentialStore = CredentialStore(),
          appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev") {
         self.updateNotification = updateNotification
         self.updateChecker = updateChecker
@@ -78,10 +81,11 @@ final class AppModel {
         storedSettings = Settings.load(paths)
         engine = Engine(paths: paths)
         asker = Asker(paths: paths, port: port)
-        credentialReferences = (try? CredentialStore().references()) ?? []
+        self.credentials = credentials
+        credentialReferences = (try? credentials.references()) ?? []
         self.port = port
         token = (try? paths.readToken()) ?? ""
-        agentConnector = AgentConnector(paths: paths, port: port)
+        self.agentConnector = agentConnector ?? AgentConnector(paths: paths, port: port)
         do { try paths.writeGuide() } catch { connectionProblem = error.localizedDescription }
         let engine = engine
         Task { [weak self] in
@@ -378,16 +382,16 @@ final class AppModel {
 
     func saveCredential(reference: String, value: String) -> String? {
         do {
-            try CredentialStore().save(value, as: reference)
-            credentialReferences = try CredentialStore().references()
+            try credentials.save(value, as: reference)
+            credentialReferences = try credentials.references()
             return nil
         } catch { return error.localizedDescription }
     }
 
     func removeCredential(reference: String) -> String? {
         do {
-            try CredentialStore().remove(reference)
-            credentialReferences = try CredentialStore().references()
+            try credentials.remove(reference)
+            credentialReferences = try credentials.references()
             return nil
         } catch { return error.localizedDescription }
     }
