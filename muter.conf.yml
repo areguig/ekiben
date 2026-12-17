@@ -1,0 +1,12 @@
+executable: /usr/bin/swift
+arguments:
+- test
+- --skip
+- EkibenTests
+exclude:
+- Tests
+- .build
+- Sources/Ekiben/
+excludeCalls:
+- print
+mutationTestWorkers: 4

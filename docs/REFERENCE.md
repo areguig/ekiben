@@ -173,6 +173,23 @@ swift test                      # core, MCP and app logic tests
 scripts/e2e.sh                  # runs the real app on a throwaway folder, drives it over MCP and HTTP, saves UI snapshots
 ```
 
+Coverage and mutation testing:
+
+```sh
+swift test --enable-code-coverage && scripts/coverage.py    # line coverage per module against scripts/coverage-floors.json
+python3 -m unittest discover -s scripts                      # the coverage gate's own tests
+muter --files-to-mutate Sources/EkibenCore/Runner.swift      # mutation testing (Muter, configured in muter.conf.yml)
+```
+
+CI fails when a module's coverage drops below its floor. When a change raises coverage, record the new floors in the same change; floors never go down. They hold CI's numbers, which its coverage step prints: another Mac or Xcode counts lines a little differently, so `scripts/coverage.py --raise` run locally can set a floor CI doesn't reach. `scripts/coverage.py --files` lists each file's coverage, to find what to test next. Before handing over a change, run Muter on the files it touched: every surviving mutant gets a test, or a note in the PR on why it changes nothing observable.
+
+The view snapshot tests draw the panel, the window pages and a widget's panes in light and dark. Their reference images in `Tests/EkibenTests/__Snapshots__` are CI's pictures, and they are compared only on CI, where they must match pixel for pixel: another macOS build draws text a pixel apart. After a visual change, take the new images from the failed run's `snapshots` artifact:
+
+```sh
+gh run download <run-id> -n snapshots -D /tmp/snapshots
+cp /tmp/snapshots/views/ViewSnapshots/*.png Tests/EkibenTests/__Snapshots__/ViewSnapshots/
+```
+
 `Ekiben --home <folder> --port <n> --snapshot <folder>` runs on another data folder and port, saves PNGs of the UI (panel, every page of the window, editor and details), then quits. Add `--no-menu-bar` for isolated tests: no menu bar items and no global shortcut. Debug builds and instances with a custom data folder are labelled in the menu bar and panel.
 
 | Module | Role |

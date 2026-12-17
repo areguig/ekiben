@@ -1,0 +1,169 @@
+import AppKit
+@testable import EkibenCore
+import SnapshotTesting
+import SwiftUI
+import Testing
+@testable import Ekiben
+
+/// Renders a view the way the app shows it and, on CI, compares it with its reference image in __Snapshots__.
+/// The references are CI's pictures: another macOS build draws text a pixel apart, in 2–3 % of the pixels,
+/// more than a tolerance can absorb without missing a changed word. Elsewhere the views are only drawn,
+/// which still runs their code. To update the references, take the images from a CI run's `snapshots`
+/// artifact (`views/ViewSnapshots`). Window materials (the sidebar's) can't be captured this way and
+/// come out blank: their code runs, their look isn't checked.
+@MainActor
+enum ViewSnapshot {
+    static func image(_ view: some View, appearance: NSAppearance.Name) async -> NSImage {
+        // The same words and times on every Mac, whatever its own language and time zone.
+        let host = NSHostingView(rootView: view.environment(\.locale, Locale(identifier: "en_US"))
+                                               .environment(\.timeZone, TimeZone(identifier: "UTC")!))
+        host.frame.size = host.fittingSize
+        // AppKit controls draw only in a window that is on screen.
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        // Grids and late-loading rows keep drawing for a moment: take the picture once two in a row agree.
+        var rep = capture(host)
+        for _ in 0..<20 {
+            try? await Task.sleep(for: .milliseconds(150))
+            let next = capture(host)
+            if next.tiffRepresentation == rep.tiffRepresentation { break }
+            rep = next
+        }
+        let size = host.bounds.size
+        let image = NSImage(size: size)
+        image.addRepresentation(rep)
+        return image
+    }
+
+    /// The view drawn at 2×.
+    private static func capture(_ host: NSView) -> NSBitmapImageRep {
+        host.layoutSubtreeIfNeeded()
+        let size = host.bounds.size
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        rep.size = size
+        host.cacheDisplay(in: host.bounds, to: rep)
+        return rep
+    }
+
+    /// Checks the view in light and dark against `name-light.png` and `name-dark.png`.
+    /// Set by GitHub Actions, where the reference images are drawn.
+    static let onCI = ProcessInfo.processInfo.environment["CI"] == "true"
+
+    static func check(_ view: some View, named name: String,
+                      fileID: StaticString = #fileID, file: StaticString = #filePath, testName: String = #function,
+                      line: UInt = #line, column: UInt = #column) async {
+        for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let image = await image(view, appearance: appearance)
+            guard onCI else { continue }
+            assertSnapshot(of: image, as: .image, named: "\(name)-\(mode)",
+                           fileID: fileID, file: file, testName: testName, line: line, column: column)
+        }
+    }
+}
+
+/// A model on a throwaway folder with one widget for each way a card can look, fed by hand: the engine is
+/// stopped, nothing reads this Mac's own widgets, and no card shows a time, so every render is the same.
+@MainActor
+enum ViewFixture {
+    static func model() async throws -> AppModel {
+        // A fixed path on every Mac: the header and General show it. Tests in this suite run one at a time.
+        let paths = Paths(root: URL(filePath: "/tmp/ekiben-snapshots"))
+        try? FileManager.default.removeItem(at: paths.root)
+        try paths.create()
+        let widgets = cards.map(\.widget)
+        for widget in widgets { try WidgetStore(folder: paths.widgets).save(widget) }
+        // An agent no Mac has: cards offer Show File and Remove, never Ask Agent, whatever this Mac has installed.
+        try Settings(agent: Agent(name: Agent.claude.name, command: ["ekiben-snapshots-no-agent"])).save(paths)
+        let model = AppModel(paths: paths, serve: false, appVersion: "1.2.0")
+        // The engine and the agent check resolve the login PATH first, which can take seconds on a cold machine.
+        let deadline = ContinuousClock.now + .seconds(30)
+        while model.widgets.count < widgets.count || model.agentAvailable == nil {
+            guard ContinuousClock.now < deadline else { throw ModelNotReady() }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        await model.engine.suspend()
+        try await Task.sleep(for: .milliseconds(200))
+        // Only what the fixture says: no run the engine made before it stopped, no real time.
+        var state = model.state
+        state.reports = [:]; state.updated = [:]; state.lastSuccess = [:]; state.nextRefresh = [:]; state.refreshing = []
+        for card in cards {
+            state.samples[card.widget.id] = card.sample
+            state.reports[card.widget.id] = RunReport(widget: card.widget, startedAt: ranAt.addingTimeInterval(-1),
+                                                      finishedAt: ranAt, sample: card.sample, approval: .notRequired)
+            if case .output = card.sample { state.lastSuccess[card.widget.id] = ranAt }
+        }
+        state.lastGood["stale"] = cards.first { $0.widget.id == "stale" }.flatMap { if case let .output(o) = $0.sample { o } else { nil } }
+        model.apply(state)
+        return model
+    }
+
+    struct ModelNotReady: Error {}
+
+    /// When every fixture card last ran: a fixed moment shown in UTC, over a week back, where a card's
+    /// age turns into a date ("6 Nov") and stops following the clock.
+    static let ranAt = Date(timeIntervalSince1970: 1_794_000_000)
+
+    static var cards: [(widget: Widget, sample: Sample)] {
+        func output(_ build: (inout Output) -> Void) -> Sample { var out = Output(); build(&out); return .output(out) }
+        return [
+            (Widget(id: "train", title: "RER B", icon: "tram.fill", accent: .orange, source: .push, order: 1),
+             output { $0.status = .warn; $0.state = "Departs 9:06"; $0.value = "+12"; $0.unit = "min late" }),
+            (Widget(id: "claude", title: "Claude", icon: "sparkles", accent: .purple, source: .push, order: 2),
+             output { $0.status = .ok; $0.value = "27"; $0.unit = "%"; $0.progress = 0.27; $0.progressLabel = "5-hour window" }),
+            (Widget(id: "parcel", title: "Parcel", icon: "shippingbox.fill", accent: .teal, source: .push, order: 3, size: .small),
+             output { $0.status = .busy; $0.state = "Out for delivery" }),
+            (Widget(id: "solar", title: "Solar", icon: "sun.max.fill", accent: .orange, source: .push, order: 4, size: .wide),
+             output { $0.value = "3.4"; $0.unit = "kW"; $0.spark = Spark(values: [0.4, 1.2, 2.1, 2.9, 3.4, 3.1, 3.4]) }),
+            (Widget(id: "deploys", title: "Deploys", icon: "arrow.up.circle", accent: .green, source: .push, order: 5),
+             output { $0.rows = [Row(label: "api", value: "v2.4", status: .ok), Row(label: "web", value: "failed", status: .error)] }),
+            (Widget(id: "rings", title: "Quota", icon: "gauge", accent: .blue, source: .push, order: 6),
+             output { $0.gauges = [Gauge(label: "Day", value: 0.4), Gauge(label: "Week", value: 0.8, status: .warn)] }),
+            (Widget(id: "broken", title: "Weather", icon: "cloud", accent: .gray, source: .push, order: 7),
+             .failed("The server answered 503")),
+            (Widget(id: "schema", title: "Script", icon: "terminal", accent: .gray, source: .push, order: 8),
+             .schemaError(["$.v: missing; set \"v\": 1"])),
+            (Widget(id: "approve", title: "Backup", icon: "externaldrive", accent: .blue,
+                    source: .command(argv: ["/bin/sh", "backup.sh"], timeout: nil), order: 9),
+             .needsApproval(command: ["/bin/sh", "backup.sh"], changed: false)),
+            (Widget(id: "paused", title: "Paused", icon: "pause.circle", accent: .gray, source: .push, order: 10, paused: true),
+             output { $0.value = "1" }),
+        ]
+    }
+}
+
+@MainActor @Suite(.serialized) struct ViewSnapshotTests {
+    @Test func panel() async throws {
+        let model = try await ViewFixture.model()
+        await ViewSnapshot.check(PanelView(model: model).frame(width: 380).background(.background), named: "panel")
+    }
+
+    /// The main window on each page that shows only the fixture's data.
+    @Test(arguments: [("widgets", Navigation.Destination.widgets), ("inbox", .inbox), ("add", .add(nil)), ("general", .general)])
+    func window(page: String, destination: Navigation.Destination) async throws {
+        let model = try await ViewFixture.model()
+        let nav = Navigation()
+        nav.destination = destination
+        await ViewSnapshot.check(MainView(model: model, nav: nav).frame(width: 1080, height: 700), named: page)
+    }
+
+    /// A widget's edit and details panes, rendered on their own: in the window they sit on a material the
+    /// snapshot can't capture. One card in trouble, one that is fine.
+    @Test(arguments: ["broken", "deploys"], Navigation.Pane.allCases)
+    func widgetPane(id: String, pane: Navigation.Pane) async throws {
+        let model = try await ViewFixture.model()
+        let nav = Navigation()
+        nav.select(id, pane: pane)
+        let view = Group {
+            switch pane {
+            case .edit: EditView(model: model, nav: nav, id: id)
+            case .details: DetailsView(model: model, id: id)
+            }
+        }
+        await ViewSnapshot.check(view.frame(width: 460, height: 700).background(.background), named: "\(id)-\(pane.rawValue)")
+    }
+}

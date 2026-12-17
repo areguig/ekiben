@@ -68,7 +68,7 @@ struct DetailsView: View {
                 }
             }
             LabeledContent(report.outcome.ran ? "Finished" : "Checked") {
-                Text(report.finishedAt.formatted(date: .abbreviated, time: .standard))
+                Text(report.finishedAt, format: .dateTime.day().month(.abbreviated).year().hour().minute().second())
             }
             if report.outcome.ran {
                 LabeledContent("Took") { Text(TimeText.interval(report.duration)) }
@@ -76,7 +76,7 @@ struct DetailsView: View {
             if let code = report.exitCode { LabeledContent("Exit code") { Text("\(code)").monospacedDigit() } }
             LabeledContent("Last good data") {
                 if let last = model.state.lastSuccess[widget.id] {
-                    Text(last.formatted(date: .abbreviated, time: .shortened))
+                    Text(last, format: .dateTime.day().month(.abbreviated).year().hour().minute())
                 } else {
                     Text("Never").foregroundStyle(.secondary)
                 }

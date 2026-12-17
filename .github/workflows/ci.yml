@@ -11,7 +11,23 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Unit tests
-        run: swift test
+        run: swift test --enable-code-coverage
+        env:
+          SNAPSHOT_ARTIFACTS: ${{ runner.temp }}/snapshots/views
+      - name: New reference images
+        # A case with no reference yet is recorded into the checkout, not into SNAPSHOT_ARTIFACTS.
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/snapshots/views/ViewSnapshots"
+          git ls-files --others -z -- 'Tests/EkibenTests/__Snapshots__/*.png' |
+            xargs -0 -I{} cp {} "$RUNNER_TEMP/snapshots/views/ViewSnapshots/"
+      - name: Coverage floors
+        run: |
+          python3 -m unittest discover -s scripts
+          scripts/coverage.py
+      - name: Coverage by file
+        if: failure()
+        run: scripts/coverage.py --files || true
       - name: End-to-end test
         run: scripts/e2e.sh "$RUNNER_TEMP/snapshots"
       - name: Snapshots
