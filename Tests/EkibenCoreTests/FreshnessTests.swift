@@ -62,7 +62,14 @@ import Testing
     @Test func metadataChangesDoNotRestartAnActiveCommand() async throws {
         let home = try TempHome()
         let marker = home.paths.root.appending(path: "launches")
-        let script = try home.script("slow.sh", "echo started >> '\(marker.path)'; sleep 1; echo '{\"v\":1,\"value\":\"ready\"}'")
+        let release = home.paths.root.appending(path: "release")
+        // Runs until the test has reloaded (4 s at most), so the reload always meets an active command.
+        let script = try home.script("slow.sh", """
+        echo started >> '\(marker.path)'
+        for i in $(seq 80); do [ -f '\(release.path)' ] && break; sleep 0.05; done
+        [ -f '\(release.path)' ] || exit 1
+        echo '{"v":1,"value":"ready"}'
+        """)
         var widget = Widget(id: "slow", title: "Slow", every: 60, source: .command(argv: [script], timeout: 5))
         let store = WidgetStore(folder: home.paths.widgets)
         try store.save(widget)
@@ -70,11 +77,13 @@ import Testing
         let engine = Engine(paths: home.paths)
         let published = Published()
         await engine.start(path: "/usr/bin:/bin") { published.set($0) }
-        #expect(await published.wait { _ in FileManager.default.fileExists(atPath: marker.path) })
+        // Generous deadlines: a loaded machine (CI, mutation testing) can take seconds to launch the script.
+        #expect(await published.wait(30) { _ in FileManager.default.fileExists(atPath: marker.path) })
         widget.pinned = true; widget.title = "Renamed"
         try store.save(widget)
         await engine.reload()
-        #expect(await published.wait { $0.samples["slow"]?.output?.value == "ready" })
+        try Data().write(to: release)
+        #expect(await published.wait(30) { $0.samples["slow"]?.output?.value == "ready" })
         let launches = try String(contentsOf: marker, encoding: .utf8).split(separator: "\n")
         #expect(launches.count == 1)
         await engine.stop()

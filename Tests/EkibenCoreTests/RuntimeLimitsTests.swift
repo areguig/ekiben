@@ -13,6 +13,13 @@ import Testing
         #expect(result.stdoutTruncated && result.stderrTruncated)
     }
 
+    @Test func oneTruncatedStreamMarksTheResultTruncated() async {
+        let result = await Runner.run(["/bin/sh", "-c", "head -c 4096 /dev/zero"],
+                                      timeout: 10, path: "/usr/bin:/bin", stdoutLimit: 1024, stderrLimit: 1024)
+        #expect(result.stdoutTruncated && !result.stderrTruncated)
+        #expect(result.truncated)
+    }
+
     @Test func queuedCancellationNeverLaunchesTheCommand() async throws {
         let home = try TempHome()
         let gate = ProcessLimiter(limit: 1)
