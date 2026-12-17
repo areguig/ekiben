@@ -79,7 +79,12 @@ enum ViewFixture {
         for widget in widgets { try WidgetStore(folder: paths.widgets).save(widget) }
         // An agent no Mac has: cards offer Show File and Remove, never Ask Agent, whatever this Mac has installed.
         try Settings(agent: Agent(name: Agent.claude.name, command: ["ekiben-snapshots-no-agent"])).save(paths)
-        let model = AppModel(paths: paths, serve: false, appVersion: "1.2.0")
+        // On the Agents page: Claude Code connected, Codex installed but not set up, the others not installed.
+        let agents = try FakeAgents(paths: paths)
+        try agents.connectClaude()
+        // Keys from a Keychain service nothing writes to, so the Keys page shows its empty state on every Mac.
+        let model = AppModel(paths: paths, serve: false, agentConnector: agents.connector { ["claude", "codex"].contains($0) },
+                             credentials: CredentialStore(service: "app.ekiben.snapshots"), appVersion: "1.2.0")
         // The engine and the agent check resolve the login PATH first, which can take seconds on a cold machine.
         let deadline = ContinuousClock.now + .seconds(30)
         while model.widgets.count < widgets.count || model.agentAvailable == nil {
@@ -143,12 +148,24 @@ enum ViewFixture {
     }
 
     /// The main window on each page that shows only the fixture's data.
-    @Test(arguments: [("widgets", Navigation.Destination.widgets), ("inbox", .inbox), ("add", .add(nil)), ("general", .general)])
+    @Test(arguments: [("widgets", Navigation.Destination.widgets), ("inbox", .inbox), ("add", .add(nil)), ("general", .general), ("keys", .keys)])
     func window(page: String, destination: Navigation.Destination) async throws {
         let model = try await ViewFixture.model()
         let nav = Navigation()
         nav.destination = destination
         await ViewSnapshot.check(MainView(model: model, nav: nav).frame(width: 1080, height: 700), named: page)
+    }
+
+    /// The Agents page, rendered on its own once every agent is checked, so no row is caught "Checking…".
+    @Test func agents() async throws {
+        let model = try await ViewFixture.model()
+        let checks = AgentChecks(model: model)
+        await checks.checkAll()
+        #expect(checks.standing(.claude) == .connected(seen: false))
+        #expect(checks.standing(.codex) == .notSetUp)
+        #expect(checks.standing(.copilot) == .notInstalled)
+        await ViewSnapshot.check(AgentsPage(model: model, checks: checks).frame(width: 860, height: 700).background(.background),
+                                 named: "agents")
     }
 
     /// A widget's edit and details panes, rendered on their own: in the window they sit on a material the
