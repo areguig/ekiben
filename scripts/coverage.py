@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Line coverage per package, checked against the floors in scripts/coverage-floors.json.
 
-Run after `swift test --enable-code-coverage`. Fails when a package is below its floor, has no floor, or has a floor but no measure.
+Run after `swift test --enable-code-coverage`. Fails when a package is more than TOLERANCE below its floor, has no floor,
+or has a floor but no measure. The tolerance absorbs the measure's drift on unchanged code (timing and dates moved
+EkibenCore from 90.8 to 90.7 between two days).
 With --raise, writes the current coverage (rounded down to 0.1) as the new floors: they only go up, none is dropped,
 and nothing is written when the check fails.
 With --files, also lists each file's covered and total lines, most uncovered lines first.
@@ -14,6 +16,8 @@ from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
 floors_file = repo / "scripts" / "coverage-floors.json"
+# Points a package may fall under its floor before the check fails.
+TOLERANCE = 0.2
 
 
 def swift(*args):
@@ -60,7 +64,8 @@ def raised(current, floors):
 
 
 def check(current, floors):
-    """A line per package, and whether any is below its floor, has no floor, or has a floor but no measure."""
+    """A line per package, and whether any is more than TOLERANCE below its floor, has no floor, or has a floor but
+    no measure. Within the tolerance it passes and says by how much it is under."""
     lines, failed = [], False
     for package in sorted(current.keys() | floors.keys()):
         percent, floor = current.get(package), floors.get(package)
@@ -68,8 +73,10 @@ def check(current, floors):
             mark, failed = f"✘ not measured, floor {floor:.1f}", True
         elif floor is None:
             mark, failed = "✘ no floor", True
-        elif percent + 1e-9 < floor:
+        elif percent + TOLERANCE + 1e-9 < floor:
             mark, failed = f"✘ below {floor:.1f}", True
+        elif percent + 1e-9 < floor:
+            mark = f"✔ floor {floor:.1f}, {floor - rounded(percent):.1f} under within {TOLERANCE}"
         else:
             mark = f"✔ floor {floor:.1f}"
         shown = "  ---" if percent is None else f"{rounded(percent):5.1f}"
