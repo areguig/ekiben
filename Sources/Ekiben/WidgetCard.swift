@@ -499,20 +499,21 @@ struct HalfSlots: Equatable {
     }
 
     /// What a Small card shows as its main value. A source with no value and no state of its own gives its first tile,
-    /// gauge or row instead (in that order), which then leaves its list; anything else is shown as it is. Without
+    /// gauge or row instead (in that order), which then leaves its list; anything else is shown as it is. The item's
+    /// label takes the unit's place, so the number keeps its meaning on screen and for VoiceOver ("8% CPU"). Without
     /// this, a Small card of tiles or rows showed only a word, or nothing.
     nonisolated static func lead(_ output: Output) -> Output {
         guard output.value == nil, output.state == nil else { return output }
         var out = output
         func rest<T>(_ list: [T]) -> [T]? { list.count > 1 ? Array(list.dropFirst()) : nil }
         if let tiles = out.tiles, let tile = tiles.first {
-            out.value = tile.value
+            out.value = tile.value; out.unit = tile.label
             out.tiles = rest(tiles)
         } else if let gauges = out.gauges, let gauge = gauges.first {
-            out.value = String(Int((gauge.value * 100).rounded())); out.unit = "%"
+            out.value = String(ValueText.percent(gauge.value)); out.unit = "% \(gauge.label)"
             out.gauges = rest(gauges)
         } else if let rows = out.rows, let row = rows.first {
-            out.value = row.value
+            out.value = row.value; out.unit = row.label
             out.rows = rest(rows)
         } else {
             return output

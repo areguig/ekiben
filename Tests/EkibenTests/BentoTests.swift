@@ -271,19 +271,20 @@ struct HalfSlotTests {
         usage.tiles = [Row(label: "7 j · fin dim. 12:00", value: "25 %")]
         usage.rows = [Row(label: "Capture", value: "il y a 10 min")]
         let lead = HalfSlots.lead(usage)
-        #expect(lead.value == "25 %" && lead.tiles == nil && lead.rows?.count == 1)
+        #expect(lead.valueText == "25 % 7 j · fin dim. 12:00" && lead.tiles == nil && lead.rows?.count == 1)
         #expect(HalfSlots(.output(lead), compact: false, paused: false, small: true) == HalfSlots(line: .state, value: .output))
 
         var system = Output()
         system.rows = [Row(label: "WindowServer 19", value: "CPU 8 %"), Row(label: "Docker 2,9", value: "RAM 68 %")]
         let rows = HalfSlots.lead(system)
-        #expect(rows.value == "CPU 8 %" && rows.rows == [Row(label: "Docker 2,9", value: "RAM 68 %")])
+        #expect(rows.valueText == "CPU 8 % WindowServer 19" && rows.rows == [Row(label: "Docker 2,9", value: "RAM 68 %")])
         #expect(HalfSlots(.output(rows), compact: false, paused: false, small: true).line == .firstRow)
 
         var gauges = Output()
         gauges.gauges = [Gauge(label: "CPU", value: 0.08), Gauge(label: "Memory", value: 0.68)]
         let ring = HalfSlots.lead(gauges)
-        #expect(ring.valueText == "8%" && ring.gauges?.map(\.label) == ["Memory"])
+        // A bare "8%" on a card titled System wouldn't say what it measures: the label stays with it.
+        #expect(ring.valueText == "8% CPU" && ring.gauges?.map(\.label) == ["Memory"])
 
         // A value or a state of its own stays the lead.
         #expect(HalfSlots.lead(Fixture.kuma) == Fixture.kuma)
