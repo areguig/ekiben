@@ -156,6 +156,11 @@ ok "actions are checked; widgets can be removed"
   || fail "add small widget"
 [[ $(call set_state '{"id":"todos","output":{"v":1,"value":"83","unit":"pending","rows":[{"label":"Failed pipelines","value":"34"},{"label":"Mentions","value":"24"},{"label":"Can'\''t merge","value":"14"},{"label":"Addressed to you","value":"4"}]}}' | is_error) == false ]] \
   || fail "set small state"
+# A Small card with no value of its own: its first tile becomes its main value (25 %), never a bare word.
+[[ $(call add_widget '{"widget":{"id":"quota","title":"Quota","icon":"chart.bar","accent":"blue","size":"small","source":{"type":"push"}}}' | is_error) == false ]] \
+  || fail "add small widget without a value"
+[[ $(call set_state '{"id":"quota","output":{"v":1,"status":"warn","tiles":[{"label":"7 days","value":"25 %"}],"rows":[{"label":"Captured","value":"10 min ago","status":"warn"}]}}' | is_error) == false ]] \
+  || fail "set small state without a value"
 [[ $(call add_widget '{"widget":{"id":"usage","title":"AI usage","icon":"gauge.with.dots.needle.67percent","accent":"purple","size":"wide","source":{"type":"push"}}}' | is_error) == false ]] \
   || fail "add wide widget"
 [[ $(call set_state '{"id":"usage","output":{"v":1,"status":"ok","state":"Peak 73%","gauges":[{"label":"Claude","value":0.73},{"label":"Codex","value":0.19}],"rows":[{"label":"Claude session","value":"73% · resets in 2h 54m"},{"label":"Codex session","value":"19% · resets in 2h 04m"}]}}' | is_error) == false ]] \
