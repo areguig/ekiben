@@ -264,6 +264,42 @@ struct HalfSlotTests {
         #expect(HalfSlots.word(Fixture.kuma) == "All up")
     }
 
+    /// A Small card with no value of its own leads with its first tile, gauge or row, so its number never disappears.
+    @Test func aSmallCardWithoutAValueLeadsWithItsFirstTileGaugeOrRow() {
+        var usage = Output()
+        usage.status = .warn
+        usage.tiles = [Row(label: "7 j · fin dim. 12:00", value: "25 %")]
+        usage.rows = [Row(label: "Capture", value: "il y a 10 min")]
+        let lead = HalfSlots.lead(usage)
+        #expect(lead.value == "25 %" && lead.tiles == nil && lead.rows?.count == 1)
+        #expect(HalfSlots(.output(lead), compact: false, paused: false, small: true) == HalfSlots(line: .state, value: .output))
+
+        var system = Output()
+        system.rows = [Row(label: "WindowServer 19", value: "CPU 8 %"), Row(label: "Docker 2,9", value: "RAM 68 %")]
+        let rows = HalfSlots.lead(system)
+        #expect(rows.value == "CPU 8 %" && rows.rows == [Row(label: "Docker 2,9", value: "RAM 68 %")])
+        #expect(HalfSlots(.output(rows), compact: false, paused: false, small: true).line == .firstRow)
+
+        var gauges = Output()
+        gauges.gauges = [Gauge(label: "CPU", value: 0.08), Gauge(label: "Memory", value: 0.68)]
+        let ring = HalfSlots.lead(gauges)
+        #expect(ring.valueText == "8%" && ring.gauges?.map(\.label) == ["Memory"])
+
+        // A value or a state of its own stays the lead.
+        #expect(HalfSlots.lead(Fixture.kuma) == Fixture.kuma)
+        var running = system
+        running.state = "Running"
+        #expect(HalfSlots.lead(running) == running)
+    }
+
+    /// With nothing to draw, the value slot is empty: a lone Small card no longer keeps a blank band.
+    @Test func aValueSlotWithNothingToDrawIsEmpty() {
+        var rowsOnly = Output()
+        rowsOnly.rows = [Row(label: "a", value: "b")]
+        #expect(HalfSlots(.output(rowsOnly), compact: false, paused: false).value == .empty)
+        #expect(HalfSlots(.output(Output()), compact: false, paused: false).value == .empty)
+    }
+
     @Test func voiceOverReadsWhatASmallCardLeavesOut() {
         let spoken = HalfSlots.spokenDetails(Fixture.aiUsage)
         #expect(spoken.hasPrefix("Claude session, 73% · resets in 2h 54m. "))
@@ -275,6 +311,11 @@ struct HalfSlotTests {
         #expect(HalfSlots.leftOut(Fixture.aiUsage) == "5 rows and 3 gauges in Details")
         #expect(HalfSlots.leftOut(Fixture.otto) == "2 rows in Details")
         #expect(HalfSlots.leftOut(Fixture.kuma) == "")
+        var mixed = Fixture.otto
+        mixed.tiles = [Row(label: "a", value: "1")]
+        #expect(HalfSlots.leftOut(mixed) == "2 rows and 1 tile in Details")
+        mixed.gauges = [Gauge(label: "g", value: 0.5)]
+        #expect(HalfSlots.leftOut(mixed) == "2 rows, 1 gauge and 1 tile in Details")
     }
 }
 

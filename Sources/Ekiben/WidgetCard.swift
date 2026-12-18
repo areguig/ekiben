@@ -184,7 +184,9 @@ struct WidgetCard: View {
     /// cells share a baseline whatever else a card says: a line for the state and the age, then the value.
     /// Compact cards have the line only, with the value at its start.
     private func halfSlots(_ tick: Tick) -> some View {
-        let slots = HalfSlots(sample, compact: compact, paused: widget.isPaused, small: small)
+        // A Small card's main value may come from its first tile, gauge or row (HalfSlots.lead).
+        let output = small ? self.output.map(HalfSlots.lead) : self.output
+        let slots = HalfSlots(output.map(Sample.output) ?? sample, compact: compact, paused: widget.isPaused, small: small)
         return VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .leading) {
                 Text(verbatim: " ").font(.callout).hidden().accessibilityHidden(true)
@@ -199,7 +201,8 @@ struct WidgetCard: View {
                     Freshness(card: card, tick: tick, tight: slots.ageYields)
                 }
             }
-            if !compact {
+            // The value slot keeps its height in a shared row, so neighbours' values line up; alone, an empty one goes.
+            if !compact && (half || slots.value != .empty) {
                 Group {
                     switch slots.value {
                     case .output: if let output { HalfValue(output: output, tint: tint, dimmed: tick.stale).equatable() }
@@ -482,7 +485,9 @@ struct HalfSlots: Equatable {
             else if out.value != nil && Self.word(out) != nil { line = .state }
             else if small, !(out.rows ?? []).isEmpty { line = .firstRow }
             else { line = .age }
-            value = .output
+            // Nothing for the value slot to draw: no value, no words, no sparkline.
+            let shows = out.value != nil || Self.word(out) != nil || (out.spark?.count ?? 0) > 1
+            value = shows ? .output : .empty
         case .waiting?:
             line = .age
             value = .note("Waiting for its first update")
@@ -493,6 +498,28 @@ struct HalfSlots: Equatable {
         }
     }
 
+    /// What a Small card shows as its main value. A source with no value and no state of its own gives its first tile,
+    /// gauge or row instead (in that order), which then leaves its list; anything else is shown as it is. Without
+    /// this, a Small card of tiles or rows showed only a word, or nothing.
+    nonisolated static func lead(_ output: Output) -> Output {
+        guard output.value == nil, output.state == nil else { return output }
+        var out = output
+        func rest<T>(_ list: [T]) -> [T]? { list.count > 1 ? Array(list.dropFirst()) : nil }
+        if let tiles = out.tiles, let tile = tiles.first {
+            out.value = tile.value
+            out.tiles = rest(tiles)
+        } else if let gauges = out.gauges, let gauge = gauges.first {
+            out.value = String(Int((gauge.value * 100).rounded())); out.unit = "%"
+            out.gauges = rest(gauges)
+        } else if let rows = out.rows, let row = rows.first {
+            out.value = row.value
+            out.rows = rest(rows)
+        } else {
+            return output
+        }
+        return out
+    }
+
     /// The state a half cell shows: the source's own words, else the word for a warning or error, so a card that
     /// keeps its half cell while warning still says so in words.
     nonisolated static func word(_ output: Output) -> String? {
@@ -501,9 +528,11 @@ struct HalfSlots: Equatable {
 
     /// A Small card's tooltip: what it leaves out and where it is. Empty when nothing is left out.
     nonisolated static func leftOut(_ output: Output) -> String {
-        let rows = (output.rows ?? []).count, gauges = (output.gauges ?? []).count
-        let parts = [rows > 0 ? "\(rows) row\(rows == 1 ? "" : "s")" : nil, gauges > 0 ? "\(gauges) gauge\(gauges == 1 ? "" : "s")" : nil].compactMap { $0 }
-        return parts.isEmpty ? "" : parts.joined(separator: " and ") + " in Details"
+        func count(_ n: Int, _ word: String) -> String? { n > 0 ? "\(n) \(word)\(n == 1 ? "" : "s")" : nil }
+        let parts = [count((output.rows ?? []).count, "row"), count((output.gauges ?? []).count, "gauge"),
+                     count((output.tiles ?? []).count, "tile")].compactMap { $0 }
+        guard !parts.isEmpty else { return "" }
+        return (parts.count > 1 ? parts.dropLast().joined(separator: ", ") + " and " + parts.last! : parts[0]) + " in Details"
     }
 
     /// What a Small card doesn't show, for VoiceOver: "Mentions, 24. Claude, 73 percent."
