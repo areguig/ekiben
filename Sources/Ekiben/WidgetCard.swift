@@ -554,7 +554,8 @@ struct FirstRow: View {
             Text(row.label).foregroundStyle(.secondary)
             Text(verbatim: "·").foregroundStyle(.tertiary)
             if let status = row.status { StatusMark(status: status, dimmed: dimmed) }
-            Text(row.value).foregroundStyle(OutputView.textStyle(row.status, dimmed: dimmed))
+            // The value is the answer: the label shortens first ("Docker… · RAM 68 %").
+            Text(row.value).foregroundStyle(OutputView.textStyle(row.status, dimmed: dimmed)).layoutPriority(1)
         }
         .font(.callout).monospacedDigit().lineLimit(1)
         .accessibilityElement(children: .combine)
