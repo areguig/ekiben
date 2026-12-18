@@ -286,6 +286,10 @@ struct HalfSlotTests {
         // A bare "8%" on a card titled System wouldn't say what it measures: the label stays with it.
         #expect(ring.valueText == "8% CPU" && ring.gauges?.map(\.label) == ["Memory"])
 
+        // A sparkline is the lead: its points keep their unit, never a promoted label ("10% CPU" for latency).
+        var latency = gauges
+        latency.spark = Spark(values: [10, 12]); latency.unit = "ms"
+        #expect(HalfSlots.lead(latency) == latency)
         // A value or a state of its own stays the lead.
         #expect(HalfSlots.lead(Fixture.kuma) == Fixture.kuma)
         var running = system

@@ -501,9 +501,10 @@ struct HalfSlots: Equatable {
     /// What a Small card shows as its main value. A source with no value and no state of its own gives its first tile,
     /// gauge or row instead (in that order), which then leaves its list; anything else is shown as it is. The item's
     /// label takes the unit's place, so the number keeps its meaning on screen and for VoiceOver ("8% CPU"). Without
-    /// this, a Small card of tiles or rows showed only a word, or nothing.
+    /// this, a Small card of tiles or rows showed only a word, or nothing. A sparkline is already a main value, and
+    /// its points are read in the output's unit, so a card with one is left as it is.
     nonisolated static func lead(_ output: Output) -> Output {
-        guard output.value == nil, output.state == nil else { return output }
+        guard output.value == nil, output.state == nil, (output.spark?.count ?? 0) < 2 else { return output }
         var out = output
         func rest<T>(_ list: [T]) -> [T]? { list.count > 1 ? Array(list.dropFirst()) : nil }
         if let tiles = out.tiles, let tile = tiles.first {
