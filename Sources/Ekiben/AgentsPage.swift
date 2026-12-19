@@ -109,7 +109,7 @@ private struct AgentDetail: View {
                     Button("Check Again") { Task { await recheck() } }
                 }
             }
-            if let problem = model.connectionProblem { ProblemLine(text: problem) }
+            if let problem = model.connectionFailures[harness] ?? model.connectionProblem { ProblemLine(text: problem) }
         } header: {
             Text(harness.title)
         } footer: {

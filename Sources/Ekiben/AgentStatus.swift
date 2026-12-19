@@ -78,12 +78,15 @@ final class AgentChecks {
         let present = await model.agentInstalled(harness)
         installed[harness] = present
         guard present else { plans[harness] = nil; problems[harness] = nil; return }
-        let plan = await model.planAgentConnection(harness)
-        plans[harness] = plan
-        problems[harness] = plan == nil ? model.connectionProblem : nil
-        if plan == nil { model.clearConnectionProblem() }
+        switch await model.planAgentConnection(harness) {
+        case let .success(plan): plans[harness] = plan; problems[harness] = nil
+        case let .failure(problem): plans[harness] = nil; problems[harness] = problem.text
+        }
     }
 }
+
+/// Why an agent's setup can't be previewed.
+struct AgentPlanProblem: Error { let text: String }
 
 /// An agent's three steps (installed, connected, answered) and what each says.
 struct AgentSteps {

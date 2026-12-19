@@ -88,6 +88,22 @@ struct AgentChecksTests {
         #expect(steps.connectedDetail == "Claude Code runs /old/Ekiben.app/Contents/MacOS/ekiben-cli, which is gone, so it has lost Ekiben's tools. Repair points it here and keeps its other settings.")
     }
 
+    /// The check that follows a failed Repair keeps the reason on that agent's row.
+    @Test func aFailedRepairIsStillExplainedAfterTheCheck() async throws {
+        let made = try fixture(installed: ["claude", "codex"])
+        let config = made.agents.home.appending(path: ".claude.json")
+        try Data(#"{"mcpServers": {"ekiben": {"type": "stdio", "command": "/old/Ekiben.app/Contents/MacOS/ekiben-cli", "args": ["mcp"]}}}"#.utf8).write(to: config)
+        let checks = AgentChecks(model: made.model)
+        await checks.check(.claude)
+        let plan = try #require(checks.plans[.claude])
+        try Data(#"{"mcpServers": {"ekiben": {"type": "stdio", "command": "/older/Ekiben.app/Contents/MacOS/ekiben-cli", "args": ["mcp"]}}}"#.utf8).write(to: config)
+        #expect(await made.model.repairAgentConnection(plan) != nil)
+        await checks.check(.claude)
+        #expect(checks.plans[.claude]?.otherCopy != nil, "Repair is offered again")
+        #expect(made.model.connectionFailures[.claude]?.contains("changed") == true, "and the failure is still said")
+        #expect(made.model.connectionFailures[.codex] == nil, "on that agent's row only")
+    }
+
     @Test func aPreviewThatFailsIsThatAgentsProblemNotThePages() async throws {
         let made = try fixture(installed: ["claude"])
         try FileManager.default.removeItem(at: made.agents.helper)
