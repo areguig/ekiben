@@ -11,9 +11,16 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(lines, ["Core          90.6%  ✔ floor 90.6"])
 
     def test_coverage_below_its_floor_fails(self):
-        lines, failed = check({"Core": 90.59, "CLI": 80.0}, {"Core": 90.6, "CLI": 70.0})
+        lines, failed = check({"Core": 90.39, "CLI": 80.0}, {"Core": 90.6, "CLI": 70.0})
         self.assertTrue(failed)
         self.assertIn("✘ below 90.6", lines[1])
+
+    def test_drift_within_the_tolerance_passes_and_says_so(self):
+        lines, failed = check({"Core": 90.72}, {"Core": 90.8})
+        self.assertFalse(failed)
+        self.assertEqual(lines, ["Core          90.7%  ✔ floor 90.8, 0.1 under within 0.2"])
+        _, failed = check({"Core": 90.6}, {"Core": 90.8})
+        self.assertFalse(failed)
 
     def test_a_floor_with_no_measure_fails(self):
         lines, failed = check({"Core": 95.0}, {"Core": 90.6, "MCP": 89.5})

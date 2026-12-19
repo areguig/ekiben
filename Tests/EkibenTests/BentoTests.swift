@@ -114,6 +114,23 @@ struct BentoTests {
         #expect(items.allSatisfy { !Bento.isHalf($0.id, in: one, columns: 1) })
     }
 
+    /// An empty value slot keeps its height beside a neighbour, half or not, and goes on a card alone on its row.
+    @Test func anEmptyValueSlotStaysBesideANeighbourAndGoesAlone() {
+        // Three columns: a Small card after another widens to two, out of the half layout but still beside it.
+        let three = Bento.rows([("a", .half), ("b", .half), ("c", .full)], columns: 3)
+        #expect(three.map { $0.map(\.span) } == [[1, 2], [3]])
+        #expect(!Bento.isHalf("b", in: three, columns: 3) && Bento.sharesRow("b", in: three))
+        #expect(!Bento.sharesRow("c", in: three))
+        // Two columns: a lone Small card widens to the row with no one beside it.
+        let two = Bento.rows([("a", .half), ("b", .full)], columns: 2)
+        #expect(!Bento.sharesRow("a", in: two))
+
+        let empty = HalfSlots(line: .age, value: .empty)
+        #expect(empty.drawsValue(compact: false, beside: true) && !empty.drawsValue(compact: false, beside: false))
+        #expect(HalfSlots(line: .age, value: .output).drawsValue(compact: false, beside: false))
+        #expect(!HalfSlots(line: .compactValue, value: .output).drawsValue(compact: true, beside: true))
+    }
+
     @Test func columnsFollowTheWidth() {
         #expect(Bento.columns(width: 344) == 1)
         #expect(Bento.columns(width: 344, minimum: 150) == 2)
@@ -264,6 +281,82 @@ struct HalfSlotTests {
         #expect(HalfSlots.word(Fixture.kuma) == "All up")
     }
 
+    /// A Small card with no value of its own leads with its first tile, gauge or row, so its number never disappears.
+    @Test func aSmallCardWithoutAValueLeadsWithItsFirstTileGaugeOrRow() {
+        var usage = Output()
+        usage.status = .warn
+        usage.tiles = [Row(label: "7 j · fin dim. 12:00", value: "25 %")]
+        usage.rows = [Row(label: "Capture", value: "il y a 10 min")]
+        let lead = HalfSlots.lead(usage)
+        #expect(lead.valueText == "25 % 7 j · fin dim. 12:00" && lead.tiles == nil && lead.rows?.count == 1)
+        #expect(HalfSlots(.output(lead), compact: false, paused: false, small: true) == HalfSlots(line: .state, value: .output))
+
+        var system = Output()
+        system.rows = [Row(label: "WindowServer 19", value: "CPU 8 %"), Row(label: "Docker 2,9", value: "RAM 68 %")]
+        let rows = HalfSlots.lead(system)
+        #expect(rows.valueText == "CPU 8 % WindowServer 19" && rows.rows == [Row(label: "Docker 2,9", value: "RAM 68 %")])
+        #expect(HalfSlots(.output(rows), compact: false, paused: false, small: true).line == .firstRow)
+
+        var gauges = Output()
+        gauges.gauges = [Gauge(label: "CPU", value: 0.08), Gauge(label: "Memory", value: 0.68)]
+        let ring = HalfSlots.lead(gauges)
+        // A bare "8%" on a card titled System wouldn't say what it measures: the label stays with it.
+        #expect(ring.valueText == "8% CPU" && ring.gauges?.map(\.label) == ["Memory"])
+
+        // A sparkline is the lead: its points keep their unit, never a promoted label ("10% CPU" for latency).
+        var latency = gauges
+        latency.spark = Spark(values: [10, 12]); latency.unit = "ms"
+        #expect(HalfSlots.lead(latency) == latency)
+        // A value or a state of its own stays the lead.
+        #expect(HalfSlots.lead(Fixture.kuma) == Fixture.kuma)
+        var running = system
+        running.state = "Running"
+        #expect(HalfSlots.lead(running) == running)
+    }
+
+    /// A promoted item's warning or error stays on the card: its line says it, and VoiceOver reads it.
+    @Test func aPromotedItemKeepsItsWarningOrError() {
+        var backup = Output()
+        backup.rows = [Row(label: "Backup", value: "Failed", status: .error), Row(label: "Disk", value: "40 %")]
+        let lead = HalfSlots.lead(backup)
+        #expect(lead.valueText == "Failed Backup" && lead.status == .error && HalfSlots.word(lead) != nil)
+        #expect(HalfSlots(.output(lead), compact: false, paused: false, small: true).line == .state)
+
+        var rings = Output()
+        rings.gauges = [Gauge(label: "Disk", value: 0.92, status: .warn)]
+        #expect(HalfSlots.lead(rings).status == .warn)
+        var quota = Output()
+        quota.tiles = [Row(label: "7 days", value: "95 %", status: .error)]
+        #expect(HalfSlots.lead(quota).status == .error)
+        // A card's own error isn't softened by its item's warning.
+        rings.status = .error
+        #expect(HalfSlots.lead(rings).status == .error)
+        // An ok item changes nothing.
+        var fine = Output()
+        fine.rows = [Row(label: "Backup", value: "Done", status: .ok)]
+        #expect(HalfSlots.lead(fine).status == nil)
+    }
+
+    /// A compact card shows its pin or state, never a value: nothing is promoted, so nothing leaves its details.
+    @Test func aCompactSmallCardKeepsItsItems() {
+        var system = Output()
+        system.pin = "System"
+        system.gauges = [Gauge(label: "CPU", value: 0.68)]
+        let shown = HalfSlots.shown(system, small: true, compact: true)
+        #expect(shown == system && HalfSlots.leftOut(shown) == "1 gauge in Details")
+        #expect(HalfSlots.spokenDetails(shown).contains("CPU"))
+        #expect(HalfSlots.shown(system, small: true, compact: false).gauges == nil)
+        #expect(HalfSlots.shown(system, small: false, compact: false) == system)
+    }
+
+    /// With nothing to draw, the value slot is empty: a lone Small card no longer keeps a blank band.
+    @Test func aValueSlotWithNothingToDrawIsEmpty() {
+        var rowsOnly = Output()
+        rowsOnly.rows = [Row(label: "a", value: "b")]
+        #expect(HalfSlots(.output(rowsOnly), compact: false, paused: false).value == .empty)
+        #expect(HalfSlots(.output(Output()), compact: false, paused: false).value == .empty)
+    }
+
     @Test func voiceOverReadsWhatASmallCardLeavesOut() {
         let spoken = HalfSlots.spokenDetails(Fixture.aiUsage)
         #expect(spoken.hasPrefix("Claude session, 73% · resets in 2h 54m. "))
@@ -275,6 +368,11 @@ struct HalfSlotTests {
         #expect(HalfSlots.leftOut(Fixture.aiUsage) == "5 rows and 3 gauges in Details")
         #expect(HalfSlots.leftOut(Fixture.otto) == "2 rows in Details")
         #expect(HalfSlots.leftOut(Fixture.kuma) == "")
+        var mixed = Fixture.otto
+        mixed.tiles = [Row(label: "a", value: "1")]
+        #expect(HalfSlots.leftOut(mixed) == "2 rows and 1 tile in Details")
+        mixed.gauges = [Gauge(label: "g", value: 0.5)]
+        #expect(HalfSlots.leftOut(mixed) == "2 rows, 1 gauge and 1 tile in Details")
     }
 }
 

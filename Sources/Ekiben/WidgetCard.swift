@@ -38,6 +38,8 @@ struct WidgetCard: View {
     var highlighted = false
     /// In a half cell of the bento: the age or the compact value goes under the title, which keeps the room it needs.
     var half = false
+    /// Beside another card on its row: an empty value slot keeps its height, so the neighbours' values line up.
+    var shared = false
     @State private var hovering = false
     @FocusState private var focused: Bool
 
@@ -184,7 +186,9 @@ struct WidgetCard: View {
     /// cells share a baseline whatever else a card says: a line for the state and the age, then the value.
     /// Compact cards have the line only, with the value at its start.
     private func halfSlots(_ tick: Tick) -> some View {
-        let slots = HalfSlots(sample, compact: compact, paused: widget.isPaused, small: small)
+        // A Small card's main value may come from its first tile, gauge or row (HalfSlots.lead).
+        let output = self.output.map { HalfSlots.shown($0, small: small, compact: compact) }
+        let slots = HalfSlots(output.map(Sample.output) ?? sample, compact: compact, paused: widget.isPaused, small: small)
         return VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .leading) {
                 Text(verbatim: " ").font(.callout).hidden().accessibilityHidden(true)
@@ -199,7 +203,7 @@ struct WidgetCard: View {
                     Freshness(card: card, tick: tick, tight: slots.ageYields)
                 }
             }
-            if !compact {
+            if slots.drawsValue(compact: compact, beside: half || shared) {
                 Group {
                     switch slots.value {
                     case .output: if let output { HalfValue(output: output, tint: tint, dimmed: tick.stale).equatable() }
@@ -298,9 +302,9 @@ struct WidgetCard: View {
 extension WidgetCard {
     /// A preview of a widget that may not exist yet (the library, the editor): its own sample, the model's times.
     init(model: AppModel, widget: Widget, sample: Sample?, interactive: Bool = true, compact: Bool = false,
-         highlighted: Bool = false, half: Bool = false) {
+         highlighted: Bool = false, half: Bool = false, shared: Bool = false) {
         self.init(model: model, card: CardState(widget, sample: sample, times: model.state), interactive: interactive,
-                  compact: compact, highlighted: highlighted, half: half)
+                  compact: compact, highlighted: highlighted, half: half, shared: shared)
     }
 }
 
@@ -469,6 +473,10 @@ struct HalfSlots: Equatable {
 
     let line: Line
     let value: Value
+    /// Whether the value slot is drawn: beside another card it keeps its height, so neighbours' values line up; alone,
+    /// an empty one goes. Compact cards have the line only.
+    nonisolated func drawsValue(compact: Bool, beside: Bool) -> Bool { !compact && (beside || value != .empty) }
+
     /// The age gives way to what leads the line: it shortens, then drops to the tooltip, so "All up" never becomes "All…".
     nonisolated var ageYields: Bool { line != .age }
 
@@ -482,7 +490,9 @@ struct HalfSlots: Equatable {
             else if out.value != nil && Self.word(out) != nil { line = .state }
             else if small, !(out.rows ?? []).isEmpty { line = .firstRow }
             else { line = .age }
-            value = .output
+            // Nothing for the value slot to draw: no value, no words, no sparkline.
+            let shows = out.value != nil || Self.word(out) != nil || (out.spark?.count ?? 0) > 1
+            value = shows ? .output : .empty
         case .waiting?:
             line = .age
             value = .note("Waiting for its first update")
@@ -493,6 +503,42 @@ struct HalfSlots: Equatable {
         }
     }
 
+    /// The output a half cell draws: a Small card's lead (below); compact cards show their pin or state, never a
+    /// value, so they keep every item in its list.
+    nonisolated static func shown(_ output: Output, small: Bool, compact: Bool) -> Output {
+        small && !compact ? lead(output) : output
+    }
+
+    /// What a Small card shows as its main value. A source with no value and no state of its own gives its first tile,
+    /// gauge or row instead (in that order), which then leaves its list; anything else is shown as it is. The item's
+    /// label takes the unit's place, so the number keeps its meaning on screen and for VoiceOver ("8% CPU"). Without
+    /// this, a Small card of tiles or rows showed only a word, or nothing. A sparkline is already a main value, and
+    /// its points are read in the output's unit, so a card with one is left as it is. A warning or error on the item
+    /// becomes the card's, so its line still says so ("Error") and VoiceOver reads it.
+    nonisolated static func lead(_ output: Output) -> Output {
+        guard output.value == nil, output.state == nil, (output.spark?.count ?? 0) < 2 else { return output }
+        var out = output
+        func rest<T>(_ list: [T]) -> [T]? { list.count > 1 ? Array(list.dropFirst()) : nil }
+        func alarm(_ status: Status?) -> Bool { status == .warn || status == .error }
+        func carry(_ status: Status?) { if alarm(status), out.status != .error { out.status = status } }
+        if let tiles = out.tiles, let tile = tiles.first {
+            out.value = tile.value; out.unit = tile.label
+            out.tiles = rest(tiles)
+            carry(tile.status)
+        } else if let gauges = out.gauges, let gauge = gauges.first {
+            out.value = String(ValueText.percent(gauge.value)); out.unit = "% \(gauge.label)"
+            out.gauges = rest(gauges)
+            carry(gauge.status)
+        } else if let rows = out.rows, let row = rows.first {
+            out.value = row.value; out.unit = row.label
+            out.rows = rest(rows)
+            carry(row.status)
+        } else {
+            return output
+        }
+        return out
+    }
+
     /// The state a half cell shows: the source's own words, else the word for a warning or error, so a card that
     /// keeps its half cell while warning still says so in words.
     nonisolated static func word(_ output: Output) -> String? {
@@ -501,9 +547,11 @@ struct HalfSlots: Equatable {
 
     /// A Small card's tooltip: what it leaves out and where it is. Empty when nothing is left out.
     nonisolated static func leftOut(_ output: Output) -> String {
-        let rows = (output.rows ?? []).count, gauges = (output.gauges ?? []).count
-        let parts = [rows > 0 ? "\(rows) row\(rows == 1 ? "" : "s")" : nil, gauges > 0 ? "\(gauges) gauge\(gauges == 1 ? "" : "s")" : nil].compactMap { $0 }
-        return parts.isEmpty ? "" : parts.joined(separator: " and ") + " in Details"
+        func count(_ n: Int, _ word: String) -> String? { n > 0 ? "\(n) \(word)\(n == 1 ? "" : "s")" : nil }
+        let parts = [count((output.rows ?? []).count, "row"), count((output.gauges ?? []).count, "gauge"),
+                     count((output.tiles ?? []).count, "tile")].compactMap { $0 }
+        guard !parts.isEmpty else { return "" }
+        return (parts.count > 1 ? parts.dropLast().joined(separator: ", ") + " and " + parts.last! : parts[0]) + " in Details"
     }
 
     /// What a Small card doesn't show, for VoiceOver: "Mentions, 24. Claude, 73 percent."
@@ -525,7 +573,8 @@ struct FirstRow: View {
             Text(row.label).foregroundStyle(.secondary)
             Text(verbatim: "·").foregroundStyle(.tertiary)
             if let status = row.status { StatusMark(status: status, dimmed: dimmed) }
-            Text(row.value).foregroundStyle(OutputView.textStyle(row.status, dimmed: dimmed))
+            // The value is the answer: the label shortens first ("Docker… · RAM 68 %").
+            Text(row.value).foregroundStyle(OutputView.textStyle(row.status, dimmed: dimmed)).layoutPriority(1)
         }
         .font(.callout).monospacedDigit().lineLimit(1)
         .accessibilityElement(children: .combine)
