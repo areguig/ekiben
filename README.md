@@ -15,7 +15,7 @@ Drag Ekiben to Applications, then open it.<br>
 Or with Homebrew: `brew install --cask areguig/tap/ekiben`<br>
 New versions install from the app: **Update…** in Settings › General, one click and a relaunch.
 
-Installed from the DMG and want Homebrew to manage it? `brew install --cask --adopt areguig/tap/ekiben` takes over the app you have, whatever its version, and leaves it in place. `brew upgrade --cask areguig/tap/ekiben` updates it after that. Only to replace the app bundle with the cask's version on purpose, use `--force` instead of `--adopt` (your widgets and settings stay in `~/.config/ekiben`).<br>
+Installed from the DMG and want Homebrew to manage it? `brew install --cask --adopt areguig/tap/ekiben` takes over the app you have, whatever its version, and leaves it in place. Homebrew then counts it as the current cask version, so `brew upgrade --cask areguig/tap/ekiben` brings later releases; to bring an older copy up to date now, use **Update…** in Settings › General. Only to replace the app bundle with the cask's version on purpose, use `--force` instead of `--adopt` (your widgets and settings stay in `~/.config/ekiben`).<br>
 Homebrew 7 asks once to trust the cask when you install it by its full name, as above. With the short name `ekiben`, trust it first: `brew trust --cask areguig/tap/ekiben`.
 
 ## What a widget can show
