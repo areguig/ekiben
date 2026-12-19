@@ -94,4 +94,11 @@ if [ "$identity" != - ]; then
 fi
 codesign --verify --strict --verbose=2 "$app/Contents/MacOS/ekiben-cli"
 codesign --verify --deep --strict --verbose=2 "$app"
+# Both version commands must print what this script stamped, and exit without launching the app.
+for exe in Ekiben ekiben-cli; do
+  printed=$("$app/Contents/MacOS/$exe" --version)
+  [ "$printed" = "Ekiben $version ($build)" ] || {
+    echo "error: $exe --version printed '$printed', expected 'Ekiben $version ($build)'" >&2; exit 1;
+  }
+done
 echo "Built $app (version $version, build $build)"
