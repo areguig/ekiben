@@ -61,7 +61,8 @@ public enum LaunchArguments {
             let value: String
             if parts.count == 2 { value = String(parts[1]) }
             else {
-                guard index < arguments.count, !arguments[index].hasPrefix("--") else { return .usageError("\(flag) needs a value") }
+                // An option where the value should be (`--home -h`, `--home --no-menu-bar`) means the value is missing.
+                guard index < arguments.count, !arguments[index].hasPrefix("-") else { return .usageError("\(flag) needs a value") }
                 value = arguments[index]
                 index += 1
             }

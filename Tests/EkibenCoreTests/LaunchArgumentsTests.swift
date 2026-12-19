@@ -28,6 +28,9 @@ struct LaunchArgumentsTests {
         #expect(LaunchArguments.parse(["--bogus"]) == .usageError("Unknown option: --bogus"))
         #expect(LaunchArguments.parse(["--home", "--no-menu-bar"]) == .usageError("--home needs a value"))
         #expect(LaunchArguments.parse(["--home"]) == .usageError("--home needs a value"))
+        #expect(LaunchArguments.parse(["--home", "-h"]) == .usageError("--home needs a value"))
+        #expect(LaunchArguments.parse(["--snapshot", "-h"]) == .usageError("--snapshot needs a value"))
+        #expect(LaunchArguments.parse(["--port", "-5"]) == .usageError("--port needs a value"))
         #expect(LaunchArguments.parse(["--home="]) == .usageError("--home needs a value"))
         #expect(LaunchArguments.parse(["--port", "seventy"]) == .usageError("Invalid port: seventy"))
         #expect(LaunchArguments.parse(["--port", "0"]) == .usageError("Invalid port: 0"))
@@ -74,10 +77,16 @@ struct LaunchArgumentsTests {
         return url.path == "/" ? nil : url.deletingLastPathComponent()
     }
 
-    private func run(_ executable: URL, _ arguments: [String]) throws -> Run {
+    /// Every child gets a throwaway data folder through EKIBEN_HOME and a throwaway working directory, whatever its
+    /// arguments, so a parsing regression that starts the app can't reach the real ~/.config/ekiben or write a
+    /// folder named after an option where the test runs.
+    private func run(_ executable: URL, _ arguments: [String], isolation: URL) throws -> Run {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
+        process.environment = ProcessInfo.processInfo.environment.merging(
+            ["EKIBEN_HOME": isolation.appending(path: "env-home").path, "EKIBEN_PORT": "1"]) { $1 }
+        process.currentDirectoryURL = isolation.appending(path: "cwd")
         let out = Pipe(), err = Pipe()
         process.standardOutput = out
         process.standardError = err
@@ -112,6 +121,9 @@ struct LaunchArgumentsTests {
             try FileManager.default.createSymbolicLink(at: macOS.appending(path: framework), withDestinationURL: built.appending(path: framework))
         }
         let ekiben = macOS.appending(path: "Ekiben"), cli = macOS.appending(path: "ekiben-cli")
+        let isolation = app.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: isolation.appending(path: "cwd"), withIntermediateDirectories: true)
+        let run = { (exe: URL, args: [String]) in try self.run(exe, args, isolation: isolation) }
 
         let version = try run(ekiben, ["--home", home, "--version"])
         #expect(version.status == 0 && version.out == "Ekiben 9.8.7 (654)\n" && version.err.isEmpty)
@@ -121,6 +133,8 @@ struct LaunchArgumentsTests {
         #expect(unknown.status == 64 && unknown.out.isEmpty && unknown.err.contains("Unknown option: --bogus"))
         let missing = try run(ekiben, ["--home", "--no-menu-bar"])
         #expect(missing.status == 64 && missing.err.contains("--home needs a value"))
+        let swallowed = try run(ekiben, ["--home", "-h"])
+        #expect(swallowed.status == 64 && swallowed.err.contains("--home needs a value"))
 
         let cliVersion = try run(cli, ["--version"])
         #expect(cliVersion.status == 0 && cliVersion.out == "Ekiben 9.8.7 (654)\n")
@@ -132,5 +146,8 @@ struct LaunchArgumentsTests {
         let development = try run(built.appending(path: "Ekiben"), ["--home", home, "--version"])
         #expect(development.status == 0 && development.out == "Ekiben development build\n")
         #expect(!FileManager.default.fileExists(atPath: home), "a version or usage run created the data folder")
+        #expect(!FileManager.default.fileExists(atPath: isolation.appending(path: "env-home").path), "a run started the app on EKIBEN_HOME")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: isolation.appending(path: "cwd").path).isEmpty,
+                "a run wrote into its working directory")
     }
 }
