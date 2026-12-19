@@ -123,7 +123,15 @@ Schema v1. Every field is optional except `v`:
 }
 ```
 
-`status` is one of `ok`, `warn`, `error`, `busy`, `muted`. `title`, `subtitle` and `icon` can also change what the widget shows. At most 12 rows, 4 tiles and 4 gauges; `progress` and gauge values go from 0 to 1. Text that's too long is shortened with "…" and lists that are too long keep their first items (spark keeps its newest 120), so a long title never blanks a widget. Only the shortened text is kept in stored output. Details shows shortening notes only when `showWarnings` is true; copied reports and MCP replies always include them. `get_widget` keeps reporting the note until fresh output replaces it. Wrong types, a missing `v`, or an unknown status or field are errors. The guide's reference (`guide` with `{"topic":"reference"}`) lists every limit.
+`status` is one of `ok`, `warn`, `error`, `busy`, `muted`, and the top-level one decides what Ekiben does:
+
+- `ok`: fine. `busy`: working, nothing to do. `muted`: off on purpose.
+- `warn`: worth a look. The card keeps its size and can join the panel summary.
+- `error`: blocked or broken, you need to act.
+
+A nearly full quota (90 % used, requests still succeed) is `warn`; an exhausted one (requests blocked) is `error`. In the panel, an actionable error takes the full row and is listed in the summary ahead of warnings. An error isn't actionable while the widget is paused or when its alert level (`alerts`) is `never`; with `errors`, warnings stop asking for attention but errors still do (see alert levels).
+
+`title`, `subtitle` and `icon` can also change what the widget shows. At most 12 rows, 4 tiles and 4 gauges; `progress` and gauge values go from 0 to 1. Text that's too long is shortened with "…" and lists that are too long keep their first items (spark keeps its newest 120), so a long title never blanks a widget. Only the shortened text is kept in stored output. Details shows shortening notes only when `showWarnings` is true; copied reports and MCP replies always include them. `get_widget` keeps reporting the note until fresh output replaces it. Wrong types, a missing `v`, or an unknown status or field are errors. The guide's reference (`guide` with `{"topic":"reference"}`) lists every limit.
 
 
 ### Output fields and limits

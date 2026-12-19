@@ -98,6 +98,12 @@ public enum Guide {
         Output, schema v1: {"v":1,"status":"ok","value":42,"unit":"items"}.
         Only v is required. status: ok/busy/warn/error/muted; value is a number or a string; progress and gauge
         values are 0…1; icon is an SF Symbol name; rows/tiles items are {label,value,status?}; gauges items are {label,value 0…1,status?}.
+        Top-level status decides what Ekiben does: ok fine; busy working, nothing to do; muted off on purpose;
+        warn worth a look: the card keeps its size and can join the panel summary; error blocked or broken, the user
+        must act. A nearly full quota (90% used, requests still succeed) is warn; an exhausted one (requests blocked)
+        is error. In the panel, an actionable error (widget not paused, its alerts not set to never) takes the full
+        row and is listed in the summary ahead of warnings. The owner's alert setting (all, errors, never) decides
+        which source warnings and errors ask for attention; a paused widget asks for none.
         spark is numbers oldest first, or {"t":unix seconds,"v":number} points (never a mix) to show each point's time on hover.
         \(Limits.summary)
         What was shortened is listed by validate_output and get_widget; shorten it in the script.
