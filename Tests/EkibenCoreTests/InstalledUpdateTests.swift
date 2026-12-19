@@ -1,11 +1,11 @@
 import Darwin
-import EkibenCore
+@testable import EkibenCore
 import Foundation
 import Testing
 
 /// #40: a newer Ekiben installed under the running one is noticed, and Restart leaves that version running.
 struct InstalledUpdateTests {
-    /// A bundle at `folder/Ekiben.app` whose executable writes the version in its Info.plist to `marker`.
+    /// A bundle at `folder/Ekiben.app` whose executable writes the version in its Info.plist and its arguments to `marker`.
     static func app(in folder: URL, version: String, marker: URL? = nil) throws -> URL {
         let app = folder.appending(path: "Ekiben.app")
         try? FileManager.default.removeItem(at: app)
@@ -17,9 +17,14 @@ struct InstalledUpdateTests {
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: app.appending(path: "Contents/Info.plist"))
         let script = macOS.appending(path: "run")
+        // The version, then each argument on its own line, so argument boundaries show.
+        let body = marker.map { """
+            { /usr/bin/plutil -extract CFBundleShortVersionString raw "${0%/MacOS/run}/Info.plist"; printf '%s\\n' "$@"; } > '\($0.path).part'
+            mv '\($0.path).part' '\($0.path)'
+            """ } ?? "true"
         try Data("""
             #!/bin/sh
-            echo "$(/usr/bin/plutil -extract CFBundleShortVersionString raw "${0%/MacOS/run}/Info.plist") $*" > '\(marker?.path ?? "/dev/null")'
+            \(body)
             """.utf8).write(to: script)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         return app
@@ -58,27 +63,32 @@ struct InstalledUpdateTests {
         #expect(InstalledUpdate.version(of: folder.appending(path: "Gone.app"), newerThan: "1.2.1") == nil)
     }
 
-    /// Through Launch Services, as Restart does: the app at that path opens only after the old process exits, and the
-    /// version that runs is the one installed there now.
+    /// Through Launch Services, as Restart does: the old app starts the helper with its own pid and quits. The helper
+    /// outlives it, opens the app at that path only once it has exited, and the version installed there now runs with
+    /// the same arguments, one for one.
     @Test func restartOpensTheInstalledVersionOnceTheOldProcessHasExited() async throws {
         let folder = try folder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let marker = folder.appending(path: "running-version")
+        let marker = folder.appending(path: "running")
         _ = try Self.app(in: folder, version: "1.2.1", marker: marker)
         let app = try Self.app(in: folder, version: "1.2.2", marker: marker)
-        let old = Process()
-        old.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        old.arguments = ["30"]
-        try old.run()
-        defer { if old.isRunning { old.terminate() } }
+        let arguments = ["--home", "/tmp/my data", "--port", "7651"]
+        let helper = InstalledUpdate.relaunchArguments(app, after: "PID", arguments: arguments, open: "/usr/bin/open")
 
-        try InstalledUpdate.relaunch(app, after: old.processIdentifier, arguments: ["--home", "/tmp/my data"])
-        try await Task.sleep(for: .milliseconds(800))
-        #expect(!FileManager.default.fileExists(atPath: marker.path), "opened while the old process still ran")
-        old.terminate()
+        // Stands in for the running app: starts the helper with its own pid, keeps running a moment, then exits.
+        let old = Process()
+        old.executableURL = URL(fileURLWithPath: "/bin/sh")
+        old.arguments = ["-c", #"s=$1; shift 3; /bin/sh -c "$s" relaunch $$ "$@" </dev/null >/dev/null 2>&1 & sleep 1.5; exit 0"#,
+                         "old"] + helper.dropFirst()
+        try old.run()
+        try await Task.sleep(for: .milliseconds(1000))
+        #expect(old.isRunning && !FileManager.default.fileExists(atPath: marker.path), "opened while the old process still ran")
+        old.waitUntilExit()
+        #expect(old.terminationStatus == 0)
+
         let deadline = Date().addingTimeInterval(15)
-        while !FileManager.default.fileExists(atPath: marker.path) || (try? String(contentsOf: marker, encoding: .utf8))?.isEmpty != false,
-              Date() < deadline { try await Task.sleep(for: .milliseconds(100)) }
-        #expect((try? String(contentsOf: marker, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) == "1.2.2 --home /tmp/my data")
+        while !FileManager.default.fileExists(atPath: marker.path), Date() < deadline { try await Task.sleep(for: .milliseconds(100)) }
+        let lines = (try? String(contentsOf: marker, encoding: .utf8))?.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
+        #expect(lines.map(Array.init) == ["1.2.2"] + arguments.map { Substring($0) })
     }
 }

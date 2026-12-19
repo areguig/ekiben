@@ -137,12 +137,17 @@ public enum InstalledUpdate {
     public static func relaunch(_ app: URL, after pid: Int32, arguments: [String] = [], open: String = "/usr/bin/open") throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        // Waits at most a minute for the old process, then opens the app anyway.
-        process.arguments = ["-c", "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done; o=$2; a=$3; shift 3; exec \"$o\" \"$a\" --args \"$@\"",
-                             "relaunch", String(pid), open, app.path] + arguments
+        process.arguments = relaunchArguments(app, after: String(pid), arguments: arguments, open: open)
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
+    }
+
+    /// The arguments of the `/bin/sh` that relaunches: it waits at most a minute for the old process, then opens the
+    /// app anyway, passing each argument on as it was.
+    static func relaunchArguments(_ app: URL, after pid: String, arguments: [String], open: String) -> [String] {
+        ["-c", "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done; o=$2; a=$3; shift 3; exec \"$o\" \"$a\" --args \"$@\"",
+         "relaunch", pid, open, app.path] + arguments
     }
 }
