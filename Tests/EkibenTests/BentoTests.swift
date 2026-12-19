@@ -308,6 +308,9 @@ struct HalfSlotTests {
         var rings = Output()
         rings.gauges = [Gauge(label: "Disk", value: 0.92, status: .warn)]
         #expect(HalfSlots.lead(rings).status == .warn)
+        var quota = Output()
+        quota.tiles = [Row(label: "7 days", value: "95 %", status: .error)]
+        #expect(HalfSlots.lead(quota).status == .error)
         // A card's own error isn't softened by its item's warning.
         rings.status = .error
         #expect(HalfSlots.lead(rings).status == .error)

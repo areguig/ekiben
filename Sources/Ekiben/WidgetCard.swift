@@ -519,6 +519,7 @@ struct HalfSlots: Equatable {
         if let tiles = out.tiles, let tile = tiles.first {
             out.value = tile.value; out.unit = tile.label
             out.tiles = rest(tiles)
+            carry(tile.status)
         } else if let gauges = out.gauges, let gauge = gauges.first {
             out.value = String(ValueText.percent(gauge.value)); out.unit = "% \(gauge.label)"
             out.gauges = rest(gauges)
