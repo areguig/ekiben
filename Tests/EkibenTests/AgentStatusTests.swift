@@ -65,13 +65,27 @@ struct AgentChecksTests {
 
     @Test func anOlderEkibenEntryIsReplaced() async throws {
         let made = try fixture(installed: ["claude"])
-        let old = #"{"mcpServers": {"ekiben": {"type": "stdio", "command": "/old/ekiben-cli", "args": ["mcp"]}}}"#
+        let old = #"{"mcpServers": {"ekiben": {"type": "http", "url": "http://127.0.0.1:7650/mcp"}}}"#
         try Data(old.utf8).write(to: made.agents.home.appending(path: ".claude.json"))
         let checks = AgentChecks(model: made.model)
         await checks.check(.claude)
         #expect(checks.standing(.claude) == .notSetUp)
         let steps = AgentSteps(harness: .claude, standing: checks.standing(.claude), plan: checks.plans[.claude], answeredAt: nil)
         #expect(steps.connectedDetail == "An older Ekiben entry is there; Connect replaces it.")
+    }
+
+    /// #31: an entry running a copy of Ekiben that's gone is said on the row, with Repair.
+    @Test func anEntryUsingACopyThatsGoneNeedsRepair() async throws {
+        let made = try fixture(installed: ["claude"])
+        let old = #"{"mcpServers": {"ekiben": {"type": "stdio", "command": "/old/Ekiben.app/Contents/MacOS/ekiben-cli", "args": ["mcp"]}}}"#
+        try Data(old.utf8).write(to: made.agents.home.appending(path: ".claude.json"))
+        let checks = AgentChecks(model: made.model)
+        await checks.check(.claude)
+        #expect(checks.standing(.claude) == .otherCopy(missing: true))
+        #expect(checks.standing(.claude).word == "Uses a copy of Ekiben that's gone")
+        let steps = AgentSteps(harness: .claude, standing: checks.standing(.claude), plan: checks.plans[.claude], answeredAt: nil)
+        #expect(!steps.connected)
+        #expect(steps.connectedDetail == "Claude Code runs /old/Ekiben.app/Contents/MacOS/ekiben-cli, which is gone, so it has lost Ekiben's tools. Repair points it here and keeps its other settings.")
     }
 
     @Test func aPreviewThatFailsIsThatAgentsProblemNotThePages() async throws {

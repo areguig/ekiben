@@ -178,6 +178,13 @@ final class AppModel {
         catch { connectionProblem = error.localizedDescription; return connectionProblem }
     }
 
+    /// Points an agent's entry that uses another copy of Ekiben at this one, changing only its command.
+    func repairAgentConnection(_ plan: AgentConnectionPlan) async -> String? {
+        connectionProblem = nil
+        do { try await agentConnector.repair(plan); return nil }
+        catch { connectionProblem = error.localizedDescription; return connectionProblem }
+    }
+
     func report(_ report: InboxReport) async -> String? {
         do { _ = try await engine.report(report); return nil } catch { return error.localizedDescription }
     }
