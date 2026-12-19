@@ -190,7 +190,7 @@ gh run download <run-id> -n snapshots -D /tmp/snapshots
 cp /tmp/snapshots/views/ViewSnapshots/*.png Tests/EkibenTests/__Snapshots__/ViewSnapshots/
 ```
 
-`Ekiben --home <folder> --port <n> --snapshot <folder>` runs on another data folder and port, saves PNGs of the UI (panel, every page of the window, editor and details), then quits. Add `--no-menu-bar` for isolated tests: no menu bar items and no global shortcut. Debug builds and instances with a custom data folder are labelled in the menu bar and panel.
+`Ekiben --home <folder> --port <n> --snapshot <folder>` runs on another data folder and port, saves PNGs of the UI (panel, every page of the window, editor and details), then quits. Add `--no-menu-bar` for isolated tests: no menu bar items and no global shortcut. Debug builds and instances with a custom data folder are labelled in the menu bar and panel. `Ekiben --version` and `ekiben-cli --version` print the installed version and build, `--help` lists the options, and an unknown option prints the usage and exits with status 64; none of them starts the app.
 
 | Module | Role |
 |---|---|
