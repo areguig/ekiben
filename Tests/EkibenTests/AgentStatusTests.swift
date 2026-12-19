@@ -88,6 +88,23 @@ struct AgentChecksTests {
         #expect(steps.connectedDetail == "Claude Code runs /old/Ekiben.app/Contents/MacOS/ekiben-cli, which is gone, so it has lost Ekiben's tools. Repair points it here and keeps its other settings.")
     }
 
+    /// A temporary copy never offers its own path to type in by hand: following it would recreate #31.
+    @Test func aTemporaryCopySaysMoveFirstEvenWhenTheFileNeedsAHandRepair() async throws {
+        let made = try fixture(installed: ["claude"])
+        let gone = "/tmp/gone/Ekiben.app/Contents/MacOS/ekiben-cli"
+        try Data(#"{"mcpServers":{"ekiben":{"command":"\#(gone)"}},"projects":{"/x":{"mcpServers":{"ekiben":{"command":"\#(gone)"}}}}}"#.utf8)
+            .write(to: made.agents.home.appending(path: ".claude.json"))
+        let temporary = made.agents.paths.root.appending(path: "Downloads/Ekiben.app/Contents/MacOS/ekiben-cli")
+        try FileManager.default.createDirectory(at: temporary.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: made.agents.helper, to: temporary)
+        let connector = AgentConnector(paths: made.agents.paths, port: FakeAgents.port, home: made.agents.home, environment: [:],
+                                       helper: temporary, available: { _, _ in true })
+        let plan = try await connector.plan(.claude)
+        #expect(plan.manualRepair != nil && !plan.installedCopy)
+        let steps = AgentSteps(harness: .claude, standing: .otherCopy(missing: true), plan: plan, answeredAt: nil)
+        #expect(steps.connectedDetail.hasSuffix(AgentSteps.moveFirst) && !steps.connectedDetail.contains("Downloads"))
+    }
+
     /// The check that follows a failed Repair keeps the reason on that agent's row.
     @Test func aFailedRepairIsStillExplainedAfterTheCheck() async throws {
         let made = try fixture(installed: ["claude", "codex"])

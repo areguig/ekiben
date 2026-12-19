@@ -113,8 +113,9 @@ struct AgentSteps {
         guard let plan else { return "Once it's installed, Ekiben can add itself to its settings." }
         if let other = plan.otherCopy {
             let gone = plan.otherCopyMissing ? ", which is gone, so it has lost Ekiben's tools" : ", not this Ekiben"
-            let fix = plan.manualRepair ?? (plan.installedCopy ? "Repair points it here and keeps its other settings."
-                                                               : AgentSteps.moveFirst)
+            // A copy that isn't installed offers no path to copy by hand either: it would recreate the problem.
+            let fix = !plan.installedCopy ? AgentSteps.moveFirst
+                : plan.manualRepair ?? "Repair points it here and keeps its other settings."
             return "\(harness.title) runs \((other as NSString).abbreviatingWithTildeInPath)\(gone). \(fix)"
         }
         if !plan.installedCopy { return AgentSteps.moveFirst }
