@@ -86,4 +86,22 @@ struct PushedWarningTests {
         #expect(!reread.shortened.isEmpty && reread.shortened != pushed.shortened)
     }
 
+    /// A number whose full text is longer than the field's limit reads the same after save and reload, with the same
+    /// notes, whether it came from a push or from a hand-written file.
+    @Test func aLongNumberIsStableAcrossSaveAndReload() throws {
+        let home = try TempHome()
+        let states = StateStore(folder: home.paths.state)
+        for json in [#"{"v":1,"value":1e25}"#, #"{"v":1,"value":-123456789012345678901234567890.5,"rows":[{"label":"big","value":1e70}]}"#] {
+            let pushed = try Output.check(Data(json.utf8)).get()
+            states.save("big", pushed.output, shortened: pushed.shortened)
+            let reread = try #require(states.loadChecked("big"))
+            #expect(reread.output == pushed.output, "\(json)")
+            #expect(reread.shortened == pushed.shortened && pushed.shortened.isEmpty, "\(json)")
+            #expect(pushed.output.value?.count ?? 0 <= Limits.text("value") && pushed.output.value?.contains("…") == false)
+            try Data(json.utf8).write(to: home.paths.state.appending(path: "big.json"))
+            #expect(states.loadChecked("big") == pushed, "a hand-written file reads like the push")
+        }
+        #expect(try Output.check(Data(#"{"v":1,"value":1e25}"#.utf8)).get().output.value == "1e+25")
+    }
+
 }

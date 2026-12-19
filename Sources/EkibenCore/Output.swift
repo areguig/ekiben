@@ -163,6 +163,18 @@ public extension Output {
         return String(format: abs(x) >= 100 ? "%.0f" : "%.1f", x)
     }
 
+    /// A number as text that fits `limit` characters: in full when it fits, else in scientific notation ("1e+25"),
+    /// so the stored value is the same text when it is read back and never shortened like words.
+    static func format(_ x: Double, within limit: Int) -> String {
+        let plain = format(x)
+        guard plain.count > limit else { return plain }
+        for digits in stride(from: 6, through: 1, by: -1) {
+            let scientific = String(format: "%.\(digits)g", x)
+            if scientific.count <= limit { return scientific }
+        }
+        return plain
+    }
+
     static func isBool(_ n: NSNumber) -> Bool { CFGetTypeID(n) == CFBooleanGetTypeID() }
 
     static func number(_ any: Any) -> Double? {
@@ -303,7 +315,7 @@ private struct Reader {
     mutating func value(_ any: Any?, at path: String, field: String) -> String? {
         switch any {
         case nil, is NSNull: return nil
-        case let n as NSNumber where !Output.isBool(n): return Output.format(n.doubleValue)
+        case let n as NSNumber where !Output.isBool(n): return fitted(Output.format(n.doubleValue, within: Limits.text(field)), field: field)
         case let s as String: return fitted(s, field: field)
         default: problems.append("\(path): must be a number or a string"); return nil
         }
