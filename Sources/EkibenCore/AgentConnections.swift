@@ -61,7 +61,9 @@ public actor AgentConnector {
                 installRoots: [URL]? = nil) {
         self.paths = paths; self.port = port; self.home = home; self.environment = environment
         self.installRoots = installRoots ?? [URL(fileURLWithPath: "/Applications"), home.appending(path: "Applications")]
-        self.helper = helper ?? URL(fileURLWithPath: Preset.helper)
+        // Resolved once: the path checked as installed is the path written, so removing a link to the app later
+        // doesn't break the agent's command.
+        self.helper = (helper ?? URL(fileURLWithPath: Preset.helper)).resolvingSymlinksInPath()
         self.available = available
         self.execute = execute ?? { argv, path in
             await Runner.run(argv, timeout: 15, path: path, stdoutLimit: 256 << 10, stderrLimit: 8 << 10, environment: environment)
@@ -176,7 +178,7 @@ public actor AgentConnector {
         guard plan.owner == owner, !applying else { throw problem("Setup is already running or this preview is no longer valid") }
         guard try Self.snapshot(plan.file) == plan.original else { throw problem("The agent config changed; preview the setup again") }
         guard !plan.alreadyConfigured else { return }
-        guard plan.installedCopy else { throw problem(Self.moveToApplications) }
+        try checkHelper(plan)
         applying = true
         defer { applying = false }
         let backup = plan.file.deletingLastPathComponent().appending(path: ".\(plan.file.lastPathComponent).ekiben-backup-\(UUID().uuidString)")
@@ -205,7 +207,7 @@ public actor AgentConnector {
     public func repair(_ plan: AgentConnectionPlan) async throws {
         guard plan.owner == owner, !applying else { throw problem("Setup is already running or this preview is no longer valid") }
         guard plan.otherCopy != nil else { return }
-        guard plan.installedCopy else { throw problem(Self.moveToApplications) }
+        try checkHelper(plan)
         guard let repaired = plan.repaired else { throw problem(plan.manualRepair ?? "Repair this entry by hand") }
         guard try Self.snapshot(plan.file) == plan.original else { throw problem("The agent config changed; check it again") }
         applying = true
@@ -222,6 +224,14 @@ public actor AgentConnector {
               (object?["enabled"] as? Bool ?? true) == plan.repairEnabled else {
             if let original = plan.original { try Self.write(original, to: plan.file) }
             throw problem(plan.manualRepair ?? "Codex read the repaired entry differently, so it was restored. In its ekiben entry, change the command to \(helper.path).")
+        }
+    }
+
+    /// Only an installed copy whose helper is still there may be written into an agent's settings.
+    private func checkHelper(_ plan: AgentConnectionPlan) throws {
+        guard plan.installedCopy, Self.isInstalled(helper, roots: installRoots) else { throw problem(Self.moveToApplications) }
+        guard FileManager.default.isExecutableFile(atPath: helper.path) else {
+            throw problem("Ekiben's ekiben-cli helper is no longer at \(helper.path); reinstall Ekiben, then check again")
         }
     }
 

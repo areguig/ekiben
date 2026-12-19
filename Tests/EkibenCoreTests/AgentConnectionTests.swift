@@ -207,4 +207,28 @@ import Testing
         }
     }
 
+    /// The path checked as installed is the one written: a link to the installed app can go away afterwards. A helper
+    /// removed after the preview is never written.
+    @Test func connectWritesTheInstalledPathNotALinkToIt() async throws {
+        let (paths, helper) = try fixture(); defer { try? FileManager.default.removeItem(at: paths.root) }
+        let link = paths.root.appending(path: "Desktop/Ekiben.app")
+        try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: paths.root.appending(path: "Applications/Ekiben.app"))
+        let connector = AgentConnector(paths: paths, port: 7650, home: paths.root, environment: [:],
+                                       helper: link.appending(path: "Contents/MacOS/ekiben-cli"), available: { _, _ in true })
+        let plan = try await connector.plan(.omp)
+        #expect(plan.installedCopy)
+        try await connector.apply(plan)
+        try FileManager.default.removeItem(at: link)
+        let written = try String(contentsOf: plan.file, encoding: .utf8)
+        #expect(written.contains(helper.resolvingSymlinksInPath().path) && !written.contains("Desktop"))
+
+        try FileManager.default.removeItem(at: plan.file)
+        let fresh = AgentConnector(paths: paths, port: 7650, home: paths.root, environment: [:], helper: helper, available: { _, _ in true })
+        let preview = try await fresh.plan(.omp)
+        try FileManager.default.removeItem(at: helper)
+        await #expect(throws: (any Error).self) { try await fresh.apply(preview) }
+        #expect(!FileManager.default.fileExists(atPath: plan.file.path))
+    }
+
 }
