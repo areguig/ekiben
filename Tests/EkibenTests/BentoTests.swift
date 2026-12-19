@@ -1,5 +1,6 @@
 import EkibenCore
 import Foundation
+import AppKit
 import SwiftUI
 import Testing
 @testable import Ekiben
@@ -270,11 +271,23 @@ struct HalfSlotTests {
 
     /// #37: a Small card keeps its two slots beside a neighbour; alone on its row it shows everything.
     @Test func aLoneSmallCardGetsTheFullLayout() {
-        #expect(WidgetCard.halfLayout(half: false, small: true, shared: true, needsYou: false))
-        #expect(!WidgetCard.halfLayout(half: false, small: true, shared: false, needsYou: false))
-        #expect(!WidgetCard.halfLayout(half: false, small: true, shared: true, needsYou: true))
-        #expect(WidgetCard.halfLayout(half: true, small: false, shared: true, needsYou: false))
-        #expect(!WidgetCard.halfLayout(half: false, small: false, shared: false, needsYou: false))
+        #expect(WidgetCard.halfLayout(half: false, small: true, shared: true, compact: false, needsYou: false))
+        #expect(!WidgetCard.halfLayout(half: false, small: true, shared: false, compact: false, needsYou: false))
+        #expect(!WidgetCard.halfLayout(half: false, small: true, shared: true, compact: false, needsYou: true))
+        #expect(WidgetCard.halfLayout(half: true, small: false, shared: true, compact: false, needsYou: false))
+        #expect(!WidgetCard.halfLayout(half: false, small: false, shared: false, compact: false, needsYou: false))
+    }
+
+    /// In Compact Widgets a card shows no full content, so a lone Small card keeps its slots, and a gauge- or
+    /// row-only one still tells VoiceOver what it holds.
+    @Test func aLoneCompactSmallCardKeepsItsSpokenSummary() {
+        #expect(WidgetCard.halfLayout(half: false, small: true, shared: false, compact: true, needsYou: false))
+        var gauges = Output()
+        gauges.gauges = [Gauge(label: "5 h", value: 0.62), Gauge(label: "Week", value: 0.41)]
+        #expect(!HalfSlots.spokenDetails(HalfSlots.shown(gauges, small: true, compact: true)).isEmpty)
+        var rows = Output()
+        rows.rows = [Row(label: "Used", value: "58 %"), Row(label: "Volume", value: "Macintosh HD")]
+        #expect(!HalfSlots.spokenDetails(HalfSlots.shown(rows, small: true, compact: true)).isEmpty)
     }
 
     /// A first row's label shortens before the value, but leaves when only a letter or two of it would show.
@@ -410,5 +423,43 @@ struct PanelKeyTests {
         #expect(PanelKeys.outcome(.return, from: "b", showsFocus: true, rows: rows) == .open("b"))
         #expect(PanelKeys.outcome(.return, from: "b", showsFocus: false, rows: rows) == .ignored)
         #expect(PanelKeys.outcome(.space, from: "b", showsFocus: true, rows: rows) == .ignored)
+    }
+}
+
+/// #37: the first row as drawn. On a tight line it draws its value alone, whole; with room, label · value.
+@MainActor @Suite(.serialized) struct FirstRowRenderTests {
+    private let row = Row(label: "Claude", value: "Weekly 82 %")
+
+    private func pixels(_ view: some View, width: CGFloat) async -> Data? {
+        let image = await ViewSnapshot.image(view.frame(width: width, height: 22, alignment: .leading).background(.white),
+                                             appearance: .aqua)
+        return image.tiffRepresentation
+    }
+
+    private var valueAlone: some View {
+        Text(row.value).foregroundStyle(OutputView.textStyle(nil, dimmed: false))
+            .font(.callout).monospacedDigit().lineLimit(1)
+    }
+
+    private var labelDotValue: some View {
+        HStack(spacing: 4) {
+            Text(row.label).foregroundStyle(.secondary)
+            Text(verbatim: "·").foregroundStyle(.tertiary)
+            valueAlone
+        }
+        .font(.callout).monospacedDigit().lineLimit(1)
+    }
+
+    @Test func aTightRowDrawsItsValueAloneAndWhole() async {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular)
+        let valueWidth = ceil((row.value as NSString).size(withAttributes: [.font: font]).width) + 4
+        let tight = await pixels(FirstRow(row: row), width: valueWidth + 12)
+        #expect(tight == (await pixels(valueAlone, width: valueWidth + 12)), "the label or its dot was drawn, or the value cut")
+    }
+
+    @Test func aRoomyRowDrawsLabelDotAndValue() async {
+        let roomy = await pixels(FirstRow(row: row), width: 260)
+        #expect(roomy == (await pixels(labelDotValue, width: 260)))
+        #expect(roomy != (await pixels(valueAlone, width: 260)))
     }
 }

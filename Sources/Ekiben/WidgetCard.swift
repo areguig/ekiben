@@ -93,14 +93,15 @@ struct WidgetCard: View {
     }
     private var small: Bool { widget.size == .small }
     private var halfLayout: Bool {
-        Self.halfLayout(half: half, small: small, shared: shared, needsYou: CardWidth.needsYou(sample, widget: widget))
+        Self.halfLayout(half: half, small: small, shared: shared, compact: compact, needsYou: CardWidth.needsYou(sample, widget: widget))
     }
 
     /// The two-slot layout is for a half cell. A Small card keeps it beside a neighbour, so their values line up, but
     /// alone on its row (its neighbour is Wide, it's last in its group, or one column) it has the room for everything
-    /// and shows it, as it does when it needs you (#37).
-    nonisolated static func halfLayout(half: Bool, small: Bool, shared: Bool, needsYou: Bool) -> Bool {
-        half || (small && shared && !needsYou)
+    /// and shows it, as it does when it needs you (#37). Compact cards show no full content, so a compact Small card
+    /// keeps its slots: their one line, and VoiceOver's summary of what it leaves out.
+    nonisolated static func halfLayout(half: Bool, small: Bool, shared: Bool, compact: Bool, needsYou: Bool) -> Bool {
+        half || (small && (shared || compact) && !needsYou)
     }
 
     /// Buttons go in the card's footer, except on a Small card, in compact mode, or when more than two would crowd a
