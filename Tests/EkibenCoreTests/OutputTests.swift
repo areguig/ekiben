@@ -23,9 +23,10 @@ import Testing
     @Test func guideSaysWhatEachStatusDoes() {
         let guide = Guide.reference.replacingOccurrences(of: "\n", with: " ")
         #expect(guide.contains("warn worth a look: the card keeps its size"))
-        #expect(guide.contains("error blocked or broken, the user must act: the card takes the full row"))
+        #expect(guide.contains("error blocked or broken, the user must act."))
         #expect(guide.contains("A nearly full quota (90% used, requests still succeed) is warn; an exhausted one (requests blocked) is error."))
-        #expect(guide.contains("alert settings"))
+        #expect(guide.contains("an actionable error (widget not paused, its alerts not set to never) takes the full row and is listed in the summary ahead of warnings."))
+        #expect(guide.contains("a paused widget asks for none"))
     }
 
     @Test func listsEveryProblemWithItsPath() {
