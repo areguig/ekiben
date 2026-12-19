@@ -185,7 +185,7 @@ struct WidgetCard: View {
     /// Compact cards have the line only, with the value at its start.
     private func halfSlots(_ tick: Tick) -> some View {
         // A Small card's main value may come from its first tile, gauge or row (HalfSlots.lead).
-        let output = small ? self.output.map(HalfSlots.lead) : self.output
+        let output = self.output.map { HalfSlots.shown($0, small: small, compact: compact) }
         let slots = HalfSlots(output.map(Sample.output) ?? sample, compact: compact, paused: widget.isPaused, small: small)
         return VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .leading) {
@@ -496,6 +496,12 @@ struct HalfSlots: Equatable {
             // Paused already says so on the line.
             value = paused ? .empty : .note("Loading…")
         }
+    }
+
+    /// The output a half cell draws: a Small card's lead (below); compact cards show their pin or state, never a
+    /// value, so they keep every item in its list.
+    nonisolated static func shown(_ output: Output, small: Bool, compact: Bool) -> Output {
+        small && !compact ? lead(output) : output
     }
 
     /// What a Small card shows as its main value. A source with no value and no state of its own gives its first tile,

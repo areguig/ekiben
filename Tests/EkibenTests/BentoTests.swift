@@ -297,6 +297,18 @@ struct HalfSlotTests {
         #expect(HalfSlots.lead(running) == running)
     }
 
+    /// A compact card shows its pin or state, never a value: nothing is promoted, so nothing leaves its details.
+    @Test func aCompactSmallCardKeepsItsItems() {
+        var system = Output()
+        system.pin = "System"
+        system.gauges = [Gauge(label: "CPU", value: 0.68)]
+        let shown = HalfSlots.shown(system, small: true, compact: true)
+        #expect(shown == system && HalfSlots.leftOut(shown) == "1 gauge in Details")
+        #expect(HalfSlots.spokenDetails(shown).contains("CPU"))
+        #expect(HalfSlots.shown(system, small: true, compact: false).gauges == nil)
+        #expect(HalfSlots.shown(system, small: false, compact: false) == system)
+    }
+
     /// With nothing to draw, the value slot is empty: a lone Small card no longer keeps a blank band.
     @Test func aValueSlotWithNothingToDrawIsEmpty() {
         var rowsOnly = Output()
