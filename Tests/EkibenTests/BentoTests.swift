@@ -297,6 +297,26 @@ struct HalfSlotTests {
         #expect(HalfSlots.lead(running) == running)
     }
 
+    /// A promoted item's warning or error stays on the card: its line says it, and VoiceOver reads it.
+    @Test func aPromotedItemKeepsItsWarningOrError() {
+        var backup = Output()
+        backup.rows = [Row(label: "Backup", value: "Failed", status: .error), Row(label: "Disk", value: "40 %")]
+        let lead = HalfSlots.lead(backup)
+        #expect(lead.valueText == "Failed Backup" && lead.status == .error && HalfSlots.word(lead) != nil)
+        #expect(HalfSlots(.output(lead), compact: false, paused: false, small: true).line == .state)
+
+        var rings = Output()
+        rings.gauges = [Gauge(label: "Disk", value: 0.92, status: .warn)]
+        #expect(HalfSlots.lead(rings).status == .warn)
+        // A card's own error isn't softened by its item's warning.
+        rings.status = .error
+        #expect(HalfSlots.lead(rings).status == .error)
+        // An ok item changes nothing.
+        var fine = Output()
+        fine.rows = [Row(label: "Backup", value: "Done", status: .ok)]
+        #expect(HalfSlots.lead(fine).status == nil)
+    }
+
     /// A compact card shows its pin or state, never a value: nothing is promoted, so nothing leaves its details.
     @Test func aCompactSmallCardKeepsItsItems() {
         var system = Output()

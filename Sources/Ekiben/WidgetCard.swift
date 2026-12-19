@@ -508,20 +508,25 @@ struct HalfSlots: Equatable {
     /// gauge or row instead (in that order), which then leaves its list; anything else is shown as it is. The item's
     /// label takes the unit's place, so the number keeps its meaning on screen and for VoiceOver ("8% CPU"). Without
     /// this, a Small card of tiles or rows showed only a word, or nothing. A sparkline is already a main value, and
-    /// its points are read in the output's unit, so a card with one is left as it is.
+    /// its points are read in the output's unit, so a card with one is left as it is. A warning or error on the item
+    /// becomes the card's, so its line still says so ("Error") and VoiceOver reads it.
     nonisolated static func lead(_ output: Output) -> Output {
         guard output.value == nil, output.state == nil, (output.spark?.count ?? 0) < 2 else { return output }
         var out = output
         func rest<T>(_ list: [T]) -> [T]? { list.count > 1 ? Array(list.dropFirst()) : nil }
+        func alarm(_ status: Status?) -> Bool { status == .warn || status == .error }
+        func carry(_ status: Status?) { if alarm(status), out.status != .error { out.status = status } }
         if let tiles = out.tiles, let tile = tiles.first {
             out.value = tile.value; out.unit = tile.label
             out.tiles = rest(tiles)
         } else if let gauges = out.gauges, let gauge = gauges.first {
             out.value = String(ValueText.percent(gauge.value)); out.unit = "% \(gauge.label)"
             out.gauges = rest(gauges)
+            carry(gauge.status)
         } else if let rows = out.rows, let row = rows.first {
             out.value = row.value; out.unit = row.label
             out.rows = rest(rows)
+            carry(row.status)
         } else {
             return output
         }
