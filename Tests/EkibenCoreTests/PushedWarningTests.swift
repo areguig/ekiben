@@ -104,4 +104,23 @@ struct PushedWarningTests {
         #expect(try Output.check(Data(#"{"v":1,"value":1e25}"#.utf8)).get().output.value == "1e+25")
     }
 
+    /// State an older Ekiben saved (a long number kept as a 26-character string, with its matching notes) reads
+    /// unclipped on the first read after the upgrade, with no new push. A hand edit is still checked.
+    @Test func stateSavedByAnOlderVersionReadsUnchangedAfterTheUpgrade() throws {
+        let home = try TempHome()
+        let states = StateStore(folder: home.paths.state)
+        var legacy = Output(); legacy.v = 1; legacy.value = "10000000000000000000000000"
+        states.save("big", legacy, shortened: ["an older note"]) // the same writer as before: bytes and their digest
+        let bytes = try Data(contentsOf: home.paths.state.appending(path: "big.json"))
+        #expect(String(decoding: bytes, as: UTF8.self).contains(#""10000000000000000000000000""#), "kept as text")
+        let first = try #require(states.loadChecked("big"))
+        #expect(first.output.value == "10000000000000000000000000" && first.shortened == ["an older note"])
+
+        // The same text edited by hand no longer matches the notes: checked, shortened, and its own note only.
+        try Data(String(decoding: bytes, as: UTF8.self).replacingOccurrences(of: "100000", with: "200000").utf8)
+            .write(to: home.paths.state.appending(path: "big.json"))
+        let edited = try #require(states.loadChecked("big"))
+        #expect(edited.output.value?.hasSuffix("…") == true && edited.shortened.count == 1 && edited.shortened != ["an older note"])
+    }
+
 }

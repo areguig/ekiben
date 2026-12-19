@@ -192,16 +192,17 @@ public struct StateStore: Sendable {
             if (error as NSError).domain == NSCocoaErrorDomain, (error as NSError).code == NSFileReadNoSuchFileError { return .missing }
             return .unreadable("state/\(id).json can't be read: \((error as NSError).localizedFailureReason ?? error.localizedDescription)")
         }
+        // Bytes Ekiben saved itself (their digest matches the notes saved with them) were checked when pushed: read
+        // them as saved, with their notes, so state from an older version (a long number kept as text) reads the same
+        // after an upgrade. Anything written or edited elsewhere goes through the checker and reports its own notes.
+        let notes = folder.appending(path: ".warnings/\(id).json")
+        let metadata = (try? Data(contentsOf: notes)).flatMap { try? JSONDecoder().decode(WarningNotes.self, from: $0) }
+        if let metadata, metadata.digest == Self.digest(data), let saved = try? JSONDecoder().decode(Output.self, from: data) {
+            return .output(CheckedOutput(output: saved, shortened: metadata.shortened))
+        }
         switch Output.check(data) {
         case let .failure(errors): return .invalid(errors.problems.map { "state/\(id).json: \($0)" })
-        case let .success(checked):
-            // Notes saved with these exact bytes win; a hand edit reports only what checking it shortened.
-            let notes = folder.appending(path: ".warnings/\(id).json")
-            let metadata = (try? Data(contentsOf: notes)).flatMap { try? JSONDecoder().decode(WarningNotes.self, from: $0) }
-            if let metadata, metadata.digest == Self.digest(data) {
-                return .output(CheckedOutput(output: checked.output, shortened: metadata.shortened))
-            }
-            return .output(checked)
+        case let .success(checked): return .output(checked)
         }
     }
 
