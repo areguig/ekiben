@@ -114,6 +114,23 @@ struct BentoTests {
         #expect(items.allSatisfy { !Bento.isHalf($0.id, in: one, columns: 1) })
     }
 
+    /// An empty value slot keeps its height beside a neighbour, half or not, and goes on a card alone on its row.
+    @Test func anEmptyValueSlotStaysBesideANeighbourAndGoesAlone() {
+        // Three columns: a Small card after another widens to two, out of the half layout but still beside it.
+        let three = Bento.rows([("a", .half), ("b", .half), ("c", .full)], columns: 3)
+        #expect(three.map { $0.map(\.span) } == [[1, 2], [3]])
+        #expect(!Bento.isHalf("b", in: three, columns: 3) && Bento.sharesRow("b", in: three))
+        #expect(!Bento.sharesRow("c", in: three))
+        // Two columns: a lone Small card widens to the row with no one beside it.
+        let two = Bento.rows([("a", .half), ("b", .full)], columns: 2)
+        #expect(!Bento.sharesRow("a", in: two))
+
+        let empty = HalfSlots(line: .age, value: .empty)
+        #expect(empty.drawsValue(compact: false, beside: true) && !empty.drawsValue(compact: false, beside: false))
+        #expect(HalfSlots(line: .age, value: .output).drawsValue(compact: false, beside: false))
+        #expect(!HalfSlots(line: .compactValue, value: .output).drawsValue(compact: true, beside: true))
+    }
+
     @Test func columnsFollowTheWidth() {
         #expect(Bento.columns(width: 344) == 1)
         #expect(Bento.columns(width: 344, minimum: 150) == 2)

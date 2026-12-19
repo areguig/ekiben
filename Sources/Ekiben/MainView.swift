@@ -87,9 +87,9 @@ struct WidgetsPage: View {
     /// The card a summary link just pointed at: outlined for a moment.
     @State private var flashed: String?
 
-    private func tile(_ widget: Widget, half: Bool) -> some View {
+    private func tile(_ widget: Widget, half: Bool, shared: Bool) -> some View {
         WidgetCard(model: model, card: model.card(widget),
-                   highlighted: widget.id == nav.selectedWidget || widget.id == flashed, half: half)
+                   highlighted: widget.id == nav.selectedWidget || widget.id == flashed, half: half, shared: shared)
             .id(widget.id)
             .overlay(alignment: .topTrailing) {
                 if nav.drafts[widget.id] != nil {
@@ -176,7 +176,7 @@ struct WidgetsPage: View {
                                 let rows = rows(section)
                                 BentoGrid(rows: rows, columns: columns, spacing: spacing) { id in
                                     if let widget = section.widgets.first(where: { $0.id == id }) {
-                                        tile(widget, half: Bento.isHalf(id, in: rows, columns: columns))
+                                        tile(widget, half: Bento.isHalf(id, in: rows, columns: columns), shared: Bento.sharesRow(id, in: rows))
                                     }
                                 }
                             }

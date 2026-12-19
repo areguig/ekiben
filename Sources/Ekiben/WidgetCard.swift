@@ -38,6 +38,8 @@ struct WidgetCard: View {
     var highlighted = false
     /// In a half cell of the bento: the age or the compact value goes under the title, which keeps the room it needs.
     var half = false
+    /// Beside another card on its row: an empty value slot keeps its height, so the neighbours' values line up.
+    var shared = false
     @State private var hovering = false
     @FocusState private var focused: Bool
 
@@ -201,8 +203,7 @@ struct WidgetCard: View {
                     Freshness(card: card, tick: tick, tight: slots.ageYields)
                 }
             }
-            // The value slot keeps its height in a shared row, so neighbours' values line up; alone, an empty one goes.
-            if !compact && (half || slots.value != .empty) {
+            if slots.drawsValue(compact: compact, beside: half || shared) {
                 Group {
                     switch slots.value {
                     case .output: if let output { HalfValue(output: output, tint: tint, dimmed: tick.stale).equatable() }
@@ -301,9 +302,9 @@ struct WidgetCard: View {
 extension WidgetCard {
     /// A preview of a widget that may not exist yet (the library, the editor): its own sample, the model's times.
     init(model: AppModel, widget: Widget, sample: Sample?, interactive: Bool = true, compact: Bool = false,
-         highlighted: Bool = false, half: Bool = false) {
+         highlighted: Bool = false, half: Bool = false, shared: Bool = false) {
         self.init(model: model, card: CardState(widget, sample: sample, times: model.state), interactive: interactive,
-                  compact: compact, highlighted: highlighted, half: half)
+                  compact: compact, highlighted: highlighted, half: half, shared: shared)
     }
 }
 
@@ -472,6 +473,10 @@ struct HalfSlots: Equatable {
 
     let line: Line
     let value: Value
+    /// Whether the value slot is drawn: beside another card it keeps its height, so neighbours' values line up; alone,
+    /// an empty one goes. Compact cards have the line only.
+    nonisolated func drawsValue(compact: Bool, beside: Bool) -> Bool { !compact && (beside || value != .empty) }
+
     /// The age gives way to what leads the line: it shortens, then drops to the tooltip, so "All up" never becomes "All…".
     nonisolated var ageYields: Bool { line != .age }
 

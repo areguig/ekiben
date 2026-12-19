@@ -92,6 +92,12 @@ enum Bento {
         columns > 1 && rows.contains { $0.contains { $0.id == id && $0.span == 1 } }
     }
 
+    /// Whether a card has a neighbour on its row, which its value slot lines up with. Not the same as `isHalf`: in
+    /// three columns a Small card after another widens to two, and keeps the full layout beside it.
+    nonisolated static func sharesRow(_ id: String, in rows: [[Cell]]) -> Bool {
+        rows.contains { $0.count > 1 && $0.contains { $0.id == id } }
+    }
+
     /// The card an arrow key leads to, over the rows of every visible group in order. Left and right follow the card
     /// order; up and down go to the card above or below the current card's first column.
     nonisolated static func move(from id: String, _ step: CardGrid.Step, in rows: [[Cell]]) -> String? {

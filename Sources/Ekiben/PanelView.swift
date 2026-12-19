@@ -150,11 +150,11 @@ struct PanelView: View {
         return true
     }
 
-    private func card(_ widget: Widget, half: Bool, proxy: ScrollViewProxy) -> some View {
+    private func card(_ widget: Widget, half: Bool, shared: Bool, proxy: ScrollViewProxy) -> some View {
         WidgetCard(model: model, card: model.card(widget), compact: compact,
                    highlighted: model.asker.touched.contains(widget.id) || dropTarget == widget.id || flashed == widget.id
                        || (showsFocus && focusedCard == widget.id),
-                   half: half)
+                   half: half, shared: shared)
             .id(widget.id)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PanelOverflow.space)) } action: { cardFrames[widget.id] = $0 }
             .focusable()
@@ -242,7 +242,7 @@ struct PanelView: View {
                         let rows = rows(section)
                         BentoGrid(rows: rows, columns: 2, spacing: compact ? 6 : Bento.spacing) { id in
                             if let widget = section.widgets.first(where: { $0.id == id }) {
-                                card(widget, half: Bento.isHalf(id, in: rows, columns: 2), proxy: proxy)
+                                card(widget, half: Bento.isHalf(id, in: rows, columns: 2), shared: Bento.sharesRow(id, in: rows), proxy: proxy)
                             }
                         }
                     }
