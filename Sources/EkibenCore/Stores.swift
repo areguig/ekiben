@@ -195,6 +195,9 @@ public struct StateStore: Sendable {
         // Bytes Ekiben saved itself (their digest matches the notes saved with them) were checked when pushed: read
         // them as saved, with their notes, so state from an older version (a long number kept as text) reads the same
         // after an upgrade. Anything written or edited elsewhere goes through the checker and reports its own notes.
+        // Every version since 1.0 writes the notes with the state. Without them (their write failed) the file can't be
+        // told from one written elsewhere, so it is checked too: a number of 1e24 or more an older version kept as
+        // text then shows shortened, with a note, until the next push saves it again.
         let notes = folder.appending(path: ".warnings/\(id).json")
         let metadata = (try? Data(contentsOf: notes)).flatMap { try? JSONDecoder().decode(WarningNotes.self, from: $0) }
         if let metadata, metadata.digest == Self.digest(data), let saved = try? JSONDecoder().decode(Output.self, from: data) {

@@ -123,4 +123,21 @@ struct PushedWarningTests {
         #expect(edited.output.value?.hasSuffix("…") == true && edited.shortened.count == 1 && edited.shortened != ["an older note"])
     }
 
+    @Test func olderStateWithoutItsNotesIsCheckedUntilTheNextPush() throws {
+        let home = try TempHome()
+        let states = StateStore(folder: home.paths.state)
+        // What an older version left when writing its notes failed: the long number as text, and no notes file.
+        try FileManager.default.createDirectory(at: home.paths.state, withIntermediateDirectories: true)
+        try Data(#"{"v":1,"value":"10000000000000000905969664"}"#.utf8).write(to: home.paths.state.appending(path: "big.json"))
+        #expect(!FileManager.default.fileExists(atPath: home.paths.state.appending(path: ".warnings/big.json").path))
+        let first = try #require(states.loadChecked("big"))
+        #expect(first.output.value?.hasSuffix("…") == true && first.shortened.count == 1, "can't be told from a hand-written file")
+
+        // The next push saves it again, with its notes, and it reads in full from then on.
+        guard case let .success(pushed) = Output.check(Data(#"{"v":1,"value":1e25}"#.utf8)) else { Issue.record("rejected"); return }
+        states.save("big", pushed.output, shortened: pushed.shortened)
+        let next = try #require(states.loadChecked("big"))
+        #expect(next.output.value == "1e+25" && next.shortened.isEmpty)
+    }
+
 }
