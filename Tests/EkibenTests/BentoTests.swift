@@ -268,6 +268,25 @@ struct HalfSlotTests {
         #expect(HalfSlots(nil, compact: false, paused: true).value == .empty)
     }
 
+    /// #37: a Small card keeps its two slots beside a neighbour; alone on its row it shows everything.
+    @Test func aLoneSmallCardGetsTheFullLayout() {
+        #expect(WidgetCard.halfLayout(half: false, small: true, shared: true, needsYou: false))
+        #expect(!WidgetCard.halfLayout(half: false, small: true, shared: false, needsYou: false))
+        #expect(!WidgetCard.halfLayout(half: false, small: true, shared: true, needsYou: true))
+        #expect(WidgetCard.halfLayout(half: true, small: false, shared: true, needsYou: false))
+        #expect(!WidgetCard.halfLayout(half: false, small: false, shared: false, needsYou: false))
+    }
+
+    /// A first row's label shortens before the value, but leaves when only a letter or two of it would show.
+    @Test func aFirstRowLabelLeavesRatherThanShrinkToALetter() {
+        #expect(FirstRowLayout.labelWidth(80, room: 200, minimum: 34) == 80)
+        #expect(FirstRowLayout.labelWidth(80, room: 50, minimum: 34) == 50)
+        #expect(FirstRowLayout.labelWidth(80, room: 10, minimum: 34) == nil)
+        #expect(FirstRowLayout.labelWidth(20, room: 20, minimum: 34) == 20, "a short label that fits stays whole")
+        #expect(FirstRowLayout.labelWidth(20, room: 12, minimum: 34) == nil)
+        #expect(FirstRowLayout.labelWidth(80, room: -5, minimum: 34) == nil)
+    }
+
     /// A Small card's line: its state when it has a value, else its first row; a warning is said in words.
     @Test func aSmallCardPutsItsFirstRowOnTheLineWhenItHasNoStateThere() {
         let todos = output { $0.value = "83"; $0.rows = [Row(label: "Failed pipelines", value: "34")] }

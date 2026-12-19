@@ -92,8 +92,16 @@ struct WidgetCard: View {
         }
     }
     private var small: Bool { widget.size == .small }
-    /// A Small card keeps its two slots even alone on a row or in one column, unless it needs you.
-    private var halfLayout: Bool { half || (small && !CardWidth.needsYou(sample, widget: widget)) }
+    private var halfLayout: Bool {
+        Self.halfLayout(half: half, small: small, shared: shared, needsYou: CardWidth.needsYou(sample, widget: widget))
+    }
+
+    /// The two-slot layout is for a half cell. A Small card keeps it beside a neighbour, so their values line up, but
+    /// alone on its row (its neighbour is Wide, it's last in its group, or one column) it has the room for everything
+    /// and shows it, as it does when it needs you (#37).
+    nonisolated static func halfLayout(half: Bool, small: Bool, shared: Bool, needsYou: Bool) -> Bool {
+        half || (small && shared && !needsYou)
+    }
 
     /// Buttons go in the card's footer, except on a Small card, in compact mode, or when more than two would crowd a
     /// half cell: then they're in its menus.
@@ -569,15 +577,64 @@ struct FirstRow: View {
     var dimmed = false
 
     var body: some View {
-        HStack(spacing: 4) {
+        // The value is the answer: the label shortens first ("Docker… · RAM 68 %"), and leaves with its dot when
+        // too little of it would remain to read (FirstRowLayout).
+        FirstRowLayout {
             Text(row.label).foregroundStyle(.secondary)
             Text(verbatim: "·").foregroundStyle(.tertiary)
-            if let status = row.status { StatusMark(status: status, dimmed: dimmed) }
-            // The value is the answer: the label shortens first ("Docker… · RAM 68 %").
-            Text(row.value).foregroundStyle(OutputView.textStyle(row.status, dimmed: dimmed)).layoutPriority(1)
+            HStack(spacing: 4) {
+                if let status = row.status { StatusMark(status: status, dimmed: dimmed) }
+                Text(row.value).foregroundStyle(OutputView.textStyle(row.status, dimmed: dimmed))
+            }
         }
         .font(.callout).monospacedDigit().lineLimit(1)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Label, dot, value on one line. The value keeps its width; the label gets the rest, but never less than
+/// `minimumLabel` (a few letters): with less room it's left out, so "Claude" never shows as "(".
+struct FirstRowLayout: Layout {
+    var spacing: CGFloat = 4
+    var minimumLabel: CGFloat = 34
+
+    struct Widths { let label, dot, value, height: CGFloat }
+
+    func widths(_ subviews: Subviews) -> Widths {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        return Widths(label: sizes[0].width, dot: sizes[1].width, value: sizes[2].width, height: sizes.map(\.height).max() ?? 0)
+    }
+
+    /// The label's width in `width`, or nil when it's left out.
+    nonisolated static func labelWidth(_ ideal: CGFloat, room: CGFloat, minimum: CGFloat) -> CGFloat? {
+        let width = min(ideal, room)
+        return width >= min(ideal, minimum) && width > 0 ? width : nil
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = widths(subviews)
+        let full = w.label + w.dot + w.value + 2 * spacing
+        return CGSize(width: proposal.width.map { min($0, full) } ?? full, height: w.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let w = widths(subviews)
+        let value = min(w.value, bounds.width)
+        let room = bounds.width - value - w.dot - 2 * spacing
+        var x = bounds.minX
+        let place = { (view: LayoutSubview, width: CGFloat) in
+            view.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: w.height))
+            x += width
+        }
+        if let label = Self.labelWidth(w.label, room: room, minimum: minimumLabel) {
+            place(subviews[0], label); x += spacing
+            place(subviews[1], w.dot); x += spacing
+        } else {
+            // Out of sight: zero size, still read by VoiceOver through the combined element.
+            subviews[0].place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: .zero)
+            subviews[1].place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: .zero)
+        }
+        place(subviews[2], value)
     }
 }
 
