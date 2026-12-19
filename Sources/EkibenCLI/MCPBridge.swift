@@ -13,15 +13,25 @@ actor MCPBridge {
     private var waiting: [CheckedContinuation<MCP.Client, Error>] = []
     /// Set while initialize is opening the app connection, so a repeated initialize can't open a second one.
     private var connecting = false
+    /// The agent's client info from initialize, kept to open the app connection again after the app restarts.
+    private var info: MCP.Implementation?
+    /// The one reconnect in flight: concurrent requests that find the session gone all wait for it.
+    private var reconnecting: Task<MCP.Client, Error>?
+    static let notRunning = "Ekiben isn't running; open it and try again"
 
-    init(paths: Paths, port: Int) { self.paths = paths; self.port = port }
+    /// How long one request to the app may take; a test shortens it.
+    private let requestTimeout: TimeInterval
+
+    init(paths: Paths, port: Int, requestTimeout: TimeInterval = 10) {
+        self.paths = paths; self.port = port; self.requestTimeout = requestTimeout
+    }
 
     static func run(paths: Paths, port: Int) async throws {
         try await run(paths: paths, port: port, transport: StdioTransport())
     }
 
-    static func run(paths: Paths, port: Int, transport: some Transport) async throws {
-        let bridge = MCPBridge(paths: paths, port: port)
+    static func run(paths: Paths, port: Int, transport: some Transport, requestTimeout: TimeInterval = 10) async throws {
+        let bridge = MCPBridge(paths: paths, port: port, requestTimeout: requestTimeout)
         // Handshake only: agents connect with initialize, and that is when the bridge reaches the app.
         let server = Server(name: "ekiben", version: "1", instructions: Guide.instructions, capabilities: .init(tools: .init()),
                             configuration: .handshake, admissionCheck: { context in
@@ -43,7 +53,7 @@ actor MCPBridge {
         connecting = true
         problem = nil
         defer { connecting = false }
-        do { resolve(.success(try await open(info))) }
+        do { resolve(.success(try await open(info))); self.info = info }
         catch { resolve(.failure(error)); throw error }
     }
 
@@ -57,11 +67,71 @@ actor MCPBridge {
         waiting.forEach { $0.resume(with: result) }
     }
 
-    /// The app connection, waiting for initialize when a call arrives first.
+    /// The app connection, waiting for initialize when a call arrives first, and opening it again when an earlier
+    /// reconnect failed (the app wasn't running yet).
     private func connected() async throws -> MCP.Client {
         if let client { return client }
+        if info != nil { return try await reconnect(replacing: nil) }
         if let problem { throw problem }
         return try await withCheckedThrowingContinuation { waiting.append($0) }
+    }
+
+    /// Opens a new app session after `stale` stopped working; the agent's stdio session stays initialized. Requests
+    /// that fail together share one reconnect, and one that fails after another request already reconnected uses it.
+    private func reconnect(replacing stale: MCP.Client?) async throws -> MCP.Client {
+        if let client, client !== stale { return client }
+        if let reconnecting { return try await reconnecting.value }
+        guard let info else { throw MCPError.internalError("Not initialized") }
+        client = nil
+        let task = Task { try await self.open(info) }
+        reconnecting = task
+        defer { reconnecting = nil }
+        if let stale { await stale.disconnect() }
+        let fresh = try await task.value
+        client = fresh
+        return fresh
+    }
+
+    /// What a failed request proves. Only an expired session (the server's 404 for an unknown session id, which no
+    /// handler saw) or a refused connection (nothing was sent) proves a request never ran.
+    enum Failure: Equatable {
+        case sessionExpired, refused
+        /// The connection broke or timed out: the request may have run.
+        case connectionLost
+        /// An answer from the app (auth, protocol, a tool error): the session is fine.
+        case answered
+    }
+
+    static func failure(_ error: Error) -> Failure {
+        var error = error
+        if case let .transportError(inner)? = error as? MCPError {
+            if let status = inner as? HTTPStatusError { return status.isSessionExpired ? .sessionExpired : .answered }
+            error = inner
+        }
+        guard let url = error as? URLError else { return .answered }
+        switch url.code {
+        case .cannotConnectToHost: return .refused
+        case .timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotFindHost, .secureConnectionFailed: return .connectionLost
+        default: return .answered
+        }
+    }
+
+    /// Runs `request` on the app session. When the session is gone it reconnects once; the request is sent again
+    /// only when `replay` allows it for what the failure proves.
+    private func relay<T: Sendable>(replay: (Failure) -> Bool,
+                                    _ request: @Sendable (MCP.Client) async throws -> T) async throws -> T {
+        let client = try await connected()
+        do { return try await request(client) } catch {
+            let failure = Self.failure(error)
+            guard failure != .answered else { throw error }
+            let fresh: MCP.Client
+            do { fresh = try await reconnect(replacing: client) } catch {
+                throw failure == .refused || Self.failure(error) == .refused ? MCPError.internalError(Self.notRunning) : error
+            }
+            guard replay(failure) else { throw error }
+            _ = fresh
+            return try await request(fresh)
+        }
     }
 
     private func open(_ info: MCP.Implementation) async throws -> MCP.Client {
@@ -69,7 +139,7 @@ actor MCPBridge {
         let paths = paths
         let config = URLSessionConfiguration.ephemeral
         config.connectionProxyDictionary = [:]
-        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForRequest = requestTimeout
         let transport = HTTPClientTransport(endpoint: URL(string: "http://127.0.0.1:\(port)/mcp")!, configuration: config,
             opensStandaloneStream: false, requestModifier: { request in
                 // Read at request time so token rotation needs no harness config changes.
@@ -79,7 +149,9 @@ actor MCPBridge {
         do { _ = try await client.connect(transport: transport) }
         catch {
             await client.disconnect()
-            throw MCPError.internalError("Cannot connect to Ekiben; open the app and check its port")
+            // "Open Ekiben" only when nothing answers on the port; an auth or protocol failure says what it is.
+            if Self.failure(error) == .refused { throw MCPError.internalError(Self.notRunning) }
+            throw MCPError.internalError("Cannot connect to Ekiben on port \(port): \(error.localizedDescription)")
         }
         return client
     }
@@ -92,12 +164,17 @@ actor MCPBridge {
         return value
     }
 
+    /// Listing changes nothing, so it is sent once more on the new session whatever broke the old one.
     private func list(cursor: String?) async throws -> ListTools.Result {
-        let result = try await connected().listTools(cursor: cursor)
+        let result = try await relay(replay: { _ in true }) { try await $0.listTools(cursor: cursor) }
         return .init(tools: result.tools, nextCursor: result.nextCursor)
     }
+    /// A call may have done something (run_action) even if its answer was lost: it is sent again only when the
+    /// failure proves it never reached a handler.
     private func call(_ params: CallTool.Parameters) async throws -> CallTool.Result {
-        let result = try await connected().callTool(name: params.name, arguments: params.arguments, meta: params.meta)
+        let result = try await relay(replay: { $0 == .sessionExpired || $0 == .refused }) {
+            try await $0.callTool(name: params.name, arguments: params.arguments, meta: params.meta)
+        }
         return .init(content: result.content, isError: result.isError)
     }
     private func close() async {
