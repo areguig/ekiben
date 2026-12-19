@@ -33,4 +33,57 @@ struct PushedWarningTests {
         #expect(states.load("job") == output)
     }
 
+    /// #32: a state file written by a script, an agent or by hand is read like pushed output.
+    @Test func stateFilesOnDiskAreCheckedLikePushedOutput() async throws {
+        let home = try TempHome()
+        let widget = Widget(id: "job", title: "Job", source: .push)
+        let states = StateStore(folder: home.paths.state)
+        let sampler = Sampler(approvals: Approvals(file: home.paths.approvals), states: states, path: "/usr/bin:/bin")
+        let file = home.paths.state.appending(path: "job.json")
+
+        #expect(await sampler.run(widget).sample == .waiting)
+
+        try Data(#"{"v": 1, "value": 4, "unit": "runners"}"#.utf8).write(to: file)
+        let number = await sampler.run(widget).sample.output
+        #expect(number?.value == "4" && number?.unit == "runners")
+
+        try Data(#"{"value": "4"}"#.utf8).write(to: file)
+        #expect(await sampler.run(widget).sample == .schemaError([#"state/job.json: $.v: missing; set "v": 1"#]))
+        try Data("not json".utf8).write(to: file)
+        guard case let .schemaError(notJSON) = await sampler.run(widget).sample else { Issue.record("not JSON was accepted"); return }
+        #expect(notJSON.first?.hasPrefix("state/job.json: $: not JSON") == true)
+
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        guard case let .failed(reason) = await sampler.run(widget).sample else { Issue.record("an unreadable file wasn't a read error"); return }
+        #expect(reason.hasPrefix("state/job.json can't be read"))
+    }
+
+    @Test func savedOutputRoundTripsThroughTheChecker() throws {
+        let home = try TempHome()
+        let states = StateStore(folder: home.paths.state)
+        let rich = try Output.check(Data("""
+            {"v":1,"status":"warn","value":12.5,"unit":"GB","state":"Filling","title":"Disk","subtitle":"Macintosh HD",
+             "icon":"internaldrive","progress":0.8,"spark":[{"t":1700000000,"v":1},{"t":1700000060,"v":2}],
+             "rows":[{"label":"Free","value":3,"status":"ok"}],"tiles":[{"label":"Used","value":"80%"}],
+             "gauges":[{"label":"Disk","value":0.8,"status":"warn"}]}
+            """.utf8)).get()
+        states.save("disk", rich.output)
+        #expect(states.read("disk") == .output(CheckedOutput(output: rich.output, shortened: [])))
+    }
+
+    /// A reload keeps a push's shortening notes; a hand edit reports its own and never inherits the old ones.
+    @Test func aHandEditReportsItsOwnShorteningOnly() throws {
+        let home = try TempHome()
+        let states = StateStore(folder: home.paths.state)
+        let pushed = try Output.check(Data(#"{"v":1,"state":"\#(String(repeating: "x", count: 128))"}"#.utf8)).get()
+        states.save("job", pushed.output, shortened: pushed.shortened)
+        #expect(states.loadChecked("job")?.shortened == pushed.shortened)
+        let edit = #"{"v":1,"title":"\#(String(repeating: "t", count: 80))"}"#
+        try Data(edit.utf8).write(to: home.paths.state.appending(path: "job.json"))
+        let reread = try #require(states.loadChecked("job"))
+        #expect(reread.shortened == (try Output.check(Data(edit.utf8)).get().shortened))
+        #expect(!reread.shortened.isEmpty && reread.shortened != pushed.shortened)
+    }
+
 }

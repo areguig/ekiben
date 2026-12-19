@@ -167,14 +167,42 @@ public struct StateStore: Sendable {
         } catch { /* Pushed state keeps the existing best-effort save behaviour. */ }
     }
 
+    /// What reading `state/<id>.json` found. A file written by a script, an agent or by hand goes through the same
+    /// checker as pushed output, so what is accepted when pushed is accepted after a restart too.
+    public enum Read: Equatable, Sendable {
+        /// Nobody has pushed yet.
+        case missing
+        /// The file is there but couldn't be read.
+        case unreadable(String)
+        /// Not valid schema v1: the problems, each naming the file and the field.
+        case invalid([String])
+        case output(CheckedOutput)
+    }
+
     public func load(_ id: String) -> Output? { loadChecked(id)?.output }
 
     public func loadChecked(_ id: String) -> CheckedOutput? {
-        guard let data = try? Data(contentsOf: folder.appending(path: "\(id).json")),
-              let output = try? JSONDecoder().decode(Output.self, from: data) else { return nil }
-        let notes = folder.appending(path: ".warnings/\(id).json")
-        let metadata = (try? Data(contentsOf: notes)).flatMap { try? JSONDecoder().decode(WarningNotes.self, from: $0) }
-        return CheckedOutput(output: output, shortened: metadata?.digest == Self.digest(data) ? metadata?.shortened ?? [] : [])
+        if case let .output(checked) = read(id) { checked } else { nil }
+    }
+
+    public func read(_ id: String) -> Read {
+        let file = folder.appending(path: "\(id).json")
+        let data: Data
+        do { data = try Data(contentsOf: file) } catch {
+            if (error as NSError).domain == NSCocoaErrorDomain, (error as NSError).code == NSFileReadNoSuchFileError { return .missing }
+            return .unreadable("state/\(id).json can't be read: \((error as NSError).localizedFailureReason ?? error.localizedDescription)")
+        }
+        switch Output.check(data) {
+        case let .failure(errors): return .invalid(errors.problems.map { "state/\(id).json: \($0)" })
+        case let .success(checked):
+            // Notes saved with these exact bytes win; a hand edit reports only what checking it shortened.
+            let notes = folder.appending(path: ".warnings/\(id).json")
+            let metadata = (try? Data(contentsOf: notes)).flatMap { try? JSONDecoder().decode(WarningNotes.self, from: $0) }
+            if let metadata, metadata.digest == Self.digest(data) {
+                return .output(CheckedOutput(output: checked.output, shortened: metadata.shortened))
+            }
+            return .output(checked)
+        }
     }
 
     private struct WarningNotes: Codable {

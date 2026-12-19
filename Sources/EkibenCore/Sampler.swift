@@ -92,10 +92,12 @@ public struct Sampler: Sendable {
                 } else { (sample, shortened) = Self.parsed(Output.check(data)) }
             } else { sample = .failed("no answer from \(url)") }
         case .push:
-            if let checked = states.loadChecked(widget.id) {
-                sample = .output(checked.output)
-                shortened = checked.shortened
-            } else { sample = .waiting }
+            switch states.read(widget.id) {
+            case .missing: sample = .waiting
+            case let .unreadable(reason): sample = .failed(reason)
+            case let .invalid(problems): sample = .schemaError(problems)
+            case let .output(checked): (sample, shortened) = (.output(checked.output), checked.shortened)
+            }
         case let .system(metric): sample = .output(await system.output(metric))
         case let .openai(url): sample = .output(await ModelServer(url: url, fetch: fetch).output())
         case let .calendar(show, calendars): sample = .output(await calendar.output(show, calendars: calendars, asks: asks))
