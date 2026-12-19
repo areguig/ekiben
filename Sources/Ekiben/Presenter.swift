@@ -100,6 +100,8 @@ final class Presenter: NSObject, NSWindowDelegate {
     private var current: (screen: NSScreen, midX: CGFloat?, top: CGFloat)?
 
     func show() {
+        // The panel is reused: each opening looks whether a newer Ekiben was installed under this one.
+        model.checkInstalledVersion()
         current = nil
         let place = placement()
         current = place

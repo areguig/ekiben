@@ -116,3 +116,33 @@ private final class NoReleaseRedirects: NSObject, URLSessionTaskDelegate, Sendab
         completionHandler(nil)
     }
 }
+
+/// A newer Ekiben installed over the running one (`brew upgrade`, a copy over the app): the process keeps the old
+/// version until it restarts. Read by path each time, never through `Bundle`, which caches its Info.plist.
+public enum InstalledUpdate {
+    /// The version in `app`'s Info.plist when it is strictly newer than `running`. A missing or unreadable plist
+    /// (an installer halfway through replacing the bundle) says nothing.
+    public static func version(of app: URL, newerThan running: String) -> String? {
+        guard let data = try? Data(contentsOf: app.appending(path: "Contents/Info.plist")),
+              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let installed = info["CFBundleShortVersionString"] as? String,
+              let new = ReleaseVersion(installed), let current = ReleaseVersion(running), current < new
+        else { return nil }
+        return installed
+    }
+
+    /// Opens `app` again once process `pid` has exited, from a detached shell that outlives it, so the relaunched app
+    /// is whatever is installed at that path then and never meets the old process on the same port. `arguments` are
+    /// the old process's own (`--home`, `--port`), so an instance comes back on the same data folder.
+    public static func relaunch(_ app: URL, after pid: Int32, arguments: [String] = [], open: String = "/usr/bin/open") throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // Waits at most a minute for the old process, then opens the app anyway.
+        process.arguments = ["-c", "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done; o=$2; a=$3; shift 3; exec \"$o\" \"$a\" --args \"$@\"",
+                             "relaunch", String(pid), open, app.path] + arguments
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+    }
+}

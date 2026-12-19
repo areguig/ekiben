@@ -46,6 +46,9 @@ final class AppModel {
     private let hotkey = Hotkey()
     private let notifier = Notifier()
     private(set) var availableUpdate: AppRelease?
+    /// A newer version installed over this running one: Restart opens it (InstalledUpdate).
+    private(set) var installedUpdate: String?
+    private let appBundle: URL?
     private(set) var checkingForUpdates = false
     private let updateChecker: UpdateChecker
     private let updater: Updater
@@ -70,7 +73,9 @@ final class AppModel {
          updateNotification: (@MainActor (AppRelease) async -> Bool)? = nil,
          agentConnector: AgentConnector? = nil,
          credentials: CredentialStore = CredentialStore(),
-         appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev") {
+         appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev",
+         appBundle: URL? = Bundle.main.bundleURL) {
+        self.appBundle = appBundle
         self.updateNotification = updateNotification
         self.updateChecker = updateChecker
         self.updater = updater
@@ -460,6 +465,26 @@ final class AppModel {
     }
 
     var canInstallUpdates: Bool { updater.canInstall }
+
+    /// What the update spot says: a newer installed version first (restarting needs no download), then a release.
+    var updateBanner: UpdateBanner? { UpdateBanner.of(installed: installedUpdate, available: availableUpdate) }
+
+    /// Called each time the panel opens: reads the bundle's Info.plist by path, so a replaced bundle is seen.
+    func checkInstalledVersion() {
+        guard let appBundle else { return }
+        let found = InstalledUpdate.version(of: appBundle, newerThan: appVersion)
+        if found != installedUpdate { installedUpdate = found }
+    }
+
+    /// Quits and opens the same app path again, which now holds the newer version. Nothing is downloaded.
+    func restartIntoInstalledVersion() {
+        guard let appBundle else { return }
+        do {
+            try InstalledUpdate.relaunch(appBundle, after: ProcessInfo.processInfo.processIdentifier,
+                                          arguments: Array(CommandLine.arguments.dropFirst()))
+            NSApp.terminate(nil)
+        } catch { problem = "Couldn't restart Ekiben: \(error.localizedDescription). Quit it and open it again." }
+    }
 
     /// Sparkle downloads, checks the signature and relaunches; a build without it opens the release page.
     func installUpdate(_ release: AppRelease) {
