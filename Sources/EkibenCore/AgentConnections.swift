@@ -222,8 +222,13 @@ public actor AgentConnector {
         let transport = object?["transport"] as? [String: Any]
         guard transport?["command"] as? String == helper.path, transport?["args"] as? [String] == plan.repairArgs,
               (object?["enabled"] as? Bool ?? true) == plan.repairEnabled else {
-            if let original = plan.original { try Self.write(original, to: plan.file) }
-            throw problem(plan.manualRepair ?? "Codex read the repaired entry differently, so it was restored. In its ekiben entry, change the command to \(helper.path).")
+            let byHand = "In its ekiben entry, change the command to \(helper.path)."
+            // Restore only what Repair wrote: a file saved again meanwhile (an editor, the agent) is left as it is.
+            guard try Self.snapshot(plan.file) == repaired, let original = plan.original else {
+                throw problem("Codex read the repaired entry differently, and \(plan.file.path) changed meanwhile, so it was left as it is. The original is in \(backup.path). \(byHand)")
+            }
+            try Self.write(original, to: plan.file)
+            throw problem("Codex read the repaired entry differently, so it was restored. \(byHand)")
         }
     }
 

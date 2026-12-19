@@ -207,6 +207,27 @@ import Testing
         }
     }
 
+    /// Codex disagrees with the repair, but the file was saved again while it was checking: the newer bytes stay.
+    @Test func aRollbackNeverOverwritesSettingsSavedDuringTheCheck() async throws {
+        let (paths, helper) = try fixture(); defer { try? FileManager.default.removeItem(at: paths.root) }
+        let gone = "/tmp/gone/Ekiben.app/Contents/MacOS/ekiben-cli"
+        let config = paths.root.appending(path: ".codex/config.toml")
+        try save("[mcp_servers.ekiben]\ncommand = \"\(gone)\"\nargs = [\"mcp\"]\n", at: config)
+        let newer = "model = 'newer'\n[mcp_servers.ekiben]\ncommand = \"\(helper.path)\"\nargs = [\"mcp\"]\n"
+        let connector = AgentConnector(paths: paths, port: 7650, home: paths.root, environment: [:], helper: helper, execute: { _, _ in
+            let text = (try? String(contentsOf: config, encoding: .utf8)) ?? ""
+            if text.contains(helper.path) { try? Data(newer.utf8).write(to: config) } // an editor saves meanwhile
+            let command = text.contains(helper.path) ? "/elsewhere" : gone
+            let json = #"{"enabled":true,"transport":{"type":"stdio","command":"\#(command)","args":["mcp"]}}"#
+            return Runner.Result(stdout: Data(json.utf8), stderr: "", status: 0, timedOut: false)
+        }, available: { _, _ in true })
+        let plan = try await connector.plan(.codex)
+        do { try await connector.repair(plan); Issue.record("Codex disagreed") } catch {
+            #expect(error.localizedDescription.contains("left as it is") && error.localizedDescription.contains("ekiben-backup"))
+        }
+        #expect(try String(contentsOf: config, encoding: .utf8) == newer)
+    }
+
     /// The path checked as installed is the one written: a link to the installed app can go away afterwards. A helper
     /// removed after the preview is never written.
     @Test func connectWritesTheInstalledPathNotALinkToIt() async throws {
