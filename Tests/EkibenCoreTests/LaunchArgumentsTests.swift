@@ -60,6 +60,22 @@ struct LaunchArgumentsTests {
             .write(to: app.appending(path: "Contents/Info.plist"))
         return app
     }
+
+    /// Restart passes on this instance's folder and port, resolved where it was started, so the replacement started
+    /// from another working directory reads the same ones back.
+    @Test func relaunchArgumentsKeepTheSameFolderAndPortFromAnyDirectory() throws {
+        let started = URL(fileURLWithPath: "/tmp/work/here", isDirectory: true)
+        for given in [["--home", "./data", "--port", "7651"], ["--home=../data", "--port=7651", "--no-menu-bar", "-AppleLanguages", "(fr)"]] {
+            guard case let .run(options) = LaunchArguments.parse(given) else { Issue.record("rejected \(given)"); continue }
+            let passed = options.relaunchArguments(from: started)
+            guard case let .run(again) = LaunchArguments.parse(passed) else { Issue.record("rejected \(passed)"); continue }
+            let folder = URL(fileURLWithPath: options.home!, relativeTo: started).standardizedFileURL.path
+            #expect(again.home == folder && again.home!.hasPrefix("/"), "\(passed)")
+            #expect(again.port == 7651 && again.noMenuBar == options.noMenuBar)
+        }
+        #expect(LaunchOptions(home: "/Users/me/data", snapshot: "/tmp/shots").relaunchArguments(from: started) == ["--home", "/Users/me/data"])
+        #expect(LaunchOptions().relaunchArguments(from: started).isEmpty)
+    }
 }
 
 /// The real executables, as a person or an agent runs them, in a temporary bundle with its own Info.plist.

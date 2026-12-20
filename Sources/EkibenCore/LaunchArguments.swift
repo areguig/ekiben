@@ -23,6 +23,19 @@ public struct LaunchOptions: Equatable, Sendable {
     }
 }
 
+extension LaunchOptions {
+    /// The arguments that start another instance on the same data folder and port, from any working directory: a
+    /// relative `--home` is resolved against `directory`, where this instance resolved it. A snapshot run quits on its
+    /// own and is never restarted, so `--snapshot` isn't passed on.
+    public func relaunchArguments(from directory: URL) -> [String] {
+        var arguments: [String] = []
+        if let home { arguments += ["--home", URL(fileURLWithPath: home, relativeTo: directory).standardizedFileURL.path] }
+        if let port { arguments += ["--port", String(port)] }
+        if noMenuBar { arguments.append("--no-menu-bar") }
+        return arguments
+    }
+}
+
 public enum LaunchArguments {
     public static let usage = """
         Usage: Ekiben [--home <folder>] [--port <n>] [--snapshot <folder>] [--no-menu-bar]

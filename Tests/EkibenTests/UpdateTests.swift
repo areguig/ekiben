@@ -4,6 +4,19 @@ import EkibenCore
 @testable import Ekiben
 
 @MainActor @Suite struct UpdateTests {
+    /// A data folder given relative to where Ekiben started (`EKIBEN_HOME=./data`, no `--home`) comes back as the
+    /// same absolute folder, with the same port, for the replacement started elsewhere.
+    @Test func restartPassesTheFolderAndPortThisInstanceOpened() throws {
+        let started = FileManager.default.temporaryDirectory.appending(path: "ekiben-restart-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: started) }
+        let paths = Paths(root: URL(fileURLWithPath: "./data", relativeTo: started))
+        let model = AppModel(paths: paths, port: 7651, serve: false, menuBarEnabled: false)
+        let folder = started.appending(path: "data").standardizedFileURL.path
+        #expect(model.restartArguments.prefix(4) == ["--home", folder, "--port", "7651"])
+        guard case let .run(again) = LaunchArguments.parse(model.restartArguments) else { Issue.record("rejected"); return }
+        #expect(again.home == folder && again.port == 7651)
+    }
+
     @Test func noticesArePersistedOnceAndNeverRaiseWidgetAttention() async throws {
         let paths = Paths(root: FileManager.default.temporaryDirectory.appending(path: "ekiben-update-tests-\(UUID().uuidString)"))
         defer { try? FileManager.default.removeItem(at: paths.root) }
@@ -50,6 +63,37 @@ import EkibenCore
         #expect(model.notificationProblem == nil)
         #expect(Settings.load(paths).updateLastCheck != nil)
     }
+    /// #40: the panel's update spot offers Restart for a newer installed version, ahead of a release to download.
+    @Test func aNewerInstalledVersionOffersRestartAheadOfTheDownload() throws {
+        let release = AppRelease(version: "1.3.0", url: URL(string: "https://github.com/areguig/ekiben/releases/tag/v1.3.0")!, name: "1.3.0")
+        #expect(UpdateBanner.of(installed: "1.2.2", available: release) == .restart("1.2.2"))
+        #expect(UpdateBanner.of(installed: nil, available: release) == .update(release))
+        #expect(UpdateBanner.of(installed: nil, available: nil) == nil)
+
+        let root = FileManager.default.temporaryDirectory.appending(path: "ekiben-installed-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = Paths(root: root.appending(path: "data"))
+        var settings = Settings(); settings.checkForUpdates = false
+        try settings.save(paths)
+        let app = root.appending(path: "Ekiben.app")
+        func install(_ version: String) throws {
+            try? FileManager.default.removeItem(at: app)
+            try FileManager.default.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
+            try PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": version], format: .xml, options: 0)
+                .write(to: app.appending(path: "Contents/Info.plist"))
+        }
+        try install("1.2.1")
+        let model = AppModel(paths: paths, serve: false, appVersion: "1.2.1", appBundle: app)
+        model.checkInstalledVersion()
+        #expect(model.updateBanner == nil)
+        try install("1.2.2")
+        model.checkInstalledVersion()
+        #expect(model.updateBanner == .restart("1.2.2"))
+        try FileManager.default.removeItem(at: app.appending(path: "Contents/Info.plist"))
+        model.checkInstalledVersion()
+        #expect(model.updateBanner == nil, "a bundle being replaced leaves the normal notice")
+    }
+
 }
 
 @Suite struct UpdaterTests {

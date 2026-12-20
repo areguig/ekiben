@@ -12,6 +12,8 @@ enum Snapshot {
             try? await Task.sleep(for: .milliseconds(250))
         }
         try? await Task.sleep(for: .seconds(1))
+        // As the panel looks when it opens (Presenter.show).
+        model.checkInstalledVersion()
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let nav = Windows.shared.nav
             await save(PanelView(model: model).background(.background), name: "panel-\(name)", appearance: appearance, to: folder)

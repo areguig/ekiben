@@ -284,7 +284,14 @@ struct UpdateNotice: View {
     let model: AppModel
 
     var body: some View {
-        if let release = model.availableUpdate {
+        switch model.updateBanner {
+        case let .restart(version)?:
+            HStack {
+                Text("Ekiben \(version) is installed").font(.callout)
+                Spacer()
+                Button("Restart") { model.restartIntoInstalledVersion() }
+            }
+        case let .update(release)?:
             HStack {
                 Text("Ekiben \(release.version) is available").font(.callout)
                 Spacer()
@@ -294,6 +301,19 @@ struct UpdateNotice: View {
                     Link("Download", destination: release.url)
                 }
             }
+        case nil: EmptyView()
         }
+    }
+}
+
+/// The update spot's one message: a newer version already installed under the running one wins over a release to
+/// download, since restarting gets it with no download.
+enum UpdateBanner: Equatable {
+    case restart(String)
+    case update(AppRelease)
+
+    static func of(installed: String?, available: AppRelease?) -> UpdateBanner? {
+        if let installed { return .restart(installed) }
+        return available.map(UpdateBanner.update)
     }
 }

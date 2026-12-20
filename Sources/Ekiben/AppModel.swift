@@ -48,6 +48,9 @@ final class AppModel {
     private let hotkey = Hotkey()
     private let notifier = Notifier()
     private(set) var availableUpdate: AppRelease?
+    /// A newer version installed over this running one: Restart opens it (InstalledUpdate).
+    private(set) var installedUpdate: String?
+    private let appBundle: URL?
     private(set) var checkingForUpdates = false
     private let updateChecker: UpdateChecker
     private let updater: Updater
@@ -72,7 +75,9 @@ final class AppModel {
          updateNotification: (@MainActor (AppRelease) async -> Bool)? = nil,
          agentConnector: AgentConnector? = nil,
          credentials: CredentialStore = CredentialStore(),
-         appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev") {
+         appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev",
+         appBundle: URL? = Bundle.main.bundleURL) {
+        self.appBundle = appBundle
         self.updateNotification = updateNotification
         self.updateChecker = updateChecker
         self.updater = updater
@@ -468,6 +473,31 @@ final class AppModel {
     }
 
     var canInstallUpdates: Bool { updater.canInstall }
+
+    /// What the update spot says: a newer installed version first (restarting needs no download), then a release.
+    var updateBanner: UpdateBanner? { UpdateBanner.of(installed: installedUpdate, available: availableUpdate) }
+
+    /// Called each time the panel opens: reads the bundle's Info.plist by path, so a replaced bundle is seen.
+    func checkInstalledVersion() {
+        guard let appBundle else { return }
+        let found = InstalledUpdate.version(of: appBundle, newerThan: appVersion)
+        if found != installedUpdate { installedUpdate = found }
+    }
+
+    /// Quits and opens the same app path again, which now holds the newer version. Nothing is downloaded.
+    /// The folder and port this instance actually opened, absolute, however they were given (`--home`,
+    /// `EKIBEN_HOME`, relative or not): the replacement starts from another working directory.
+    var restartArguments: [String] {
+        LaunchOptions(home: engine.paths.root.standardizedFileURL.path, port: port, noMenuBar: Launch.noMenuBar)
+            .relaunchArguments(from: URL(fileURLWithPath: "/", isDirectory: true))
+    }
+
+    func restartIntoInstalledVersion() {
+        guard let appBundle else { return }
+        do {
+            try InstalledUpdate.restart(appBundle, arguments: restartArguments) { NSApp.terminate(nil) }
+        } catch { problem = "Couldn't restart Ekiben: \(error.localizedDescription). Quit it and open it again." }
+    }
 
     /// Sparkle downloads, checks the signature and relaunches; a build without it opens the release page.
     func installUpdate(_ release: AppRelease) {
