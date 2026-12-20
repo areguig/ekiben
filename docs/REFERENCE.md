@@ -38,7 +38,7 @@ Links open places and refresh widgets, for example from Shortcuts: `ekiben://ope
 
 ## Connect an agent
 
-Setup supports Claude Code, Codex, Copilot CLI, omp and opencode. Open Ekiben's window (**… → Open Ekiben** in the panel), go to **Agents**, pick your agent and click **Preview Setup…**. You see the exact file and entry that change; **Connect** adds only Ekiben's entry and keeps a backup. Agents talk to Ekiben through the bundled `ekiben-cli mcp` bridge, so no token is written into their settings.
+Setup supports Claude Code, Codex, Copilot CLI, omp and opencode. Open Ekiben's window (**… → Open Ekiben** in the panel), go to **Agents**, pick your agent and click **Preview Setup…**. You see the exact file and entry that change; **Connect** adds only Ekiben's entry and keeps a backup. Agents talk to Ekiben through the bundled `ekiben-cli mcp` bridge, so no token is written into their settings. Connect works only from an Ekiben in Applications (`/Applications` or `~/Applications`), so agents never point at a copy that gets deleted. When an agent's Ekiben entry runs another copy's `ekiben-cli`, or one that's gone, its row says so and **Repair** changes only that command, keeping its arguments, environment and on/off state; a file where that can't be done without touching other bytes gets the exact change to make by hand.
 
 For any other agent on this Mac, **Copy Prompt** gives one line that points it to Ekiben's local guide (`~/.config/ekiben/guide.md`, also served at `http://127.0.0.1:7650/guide.md`).
 

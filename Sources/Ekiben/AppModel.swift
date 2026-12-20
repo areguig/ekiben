@@ -34,6 +34,8 @@ final class AppModel {
     private(set) var templateProblems: [Broken] = []
     private(set) var templateUpdates: [TemplateUpdate] = []
     private(set) var connectionProblem: String?
+    /// Why the last Connect or Repair of each agent failed, until its next one: checks don't clear it.
+    private(set) var connectionFailures: [AgentHarness: String] = [:]
     private let agentConnector: AgentConnector
     private let credentials: CredentialStore
     var openPanel: (() -> Void)?
@@ -164,18 +166,24 @@ final class AppModel {
     var agentGuidePrompt: String {
         "Before using Ekiben, read the local guide at \(String(reflecting: agentGuideFile.path)) and follow it. Data folder: \(String(reflecting: engine.paths.root.path)). Then use the configured ekiben MCP tools."
     }
-    func planAgentConnection(_ harness: AgentHarness) async -> AgentConnectionPlan? {
-        connectionProblem = nil
-        do { return try await agentConnector.plan(harness) }
-        catch { connectionProblem = error.localizedDescription; return nil }
+    /// A read-only preview, or why there is none. It leaves `connectionProblem` alone: a check that follows a failed
+    /// Connect or Repair must not hide why it failed.
+    func planAgentConnection(_ harness: AgentHarness) async -> Result<AgentConnectionPlan, AgentPlanProblem> {
+        do { return .success(try await agentConnector.plan(harness)) }
+        catch { return .failure(AgentPlanProblem(text: error.localizedDescription)) }
     }
     func agentInstalled(_ harness: AgentHarness) async -> Bool { await agentConnector.isInstalled(harness) }
-    /// The Agents page checks every agent with read-only previews; a missing agent there is a state, not a problem.
-    func clearConnectionProblem() { connectionProblem = nil }
     func applyAgentConnection(_ plan: AgentConnectionPlan) async -> String? {
-        connectionProblem = nil
+        connectionFailures[plan.harness] = nil
         do { try await agentConnector.apply(plan); return nil }
-        catch { connectionProblem = error.localizedDescription; return connectionProblem }
+        catch { connectionFailures[plan.harness] = error.localizedDescription; return error.localizedDescription }
+    }
+
+    /// Points an agent's entry that uses another copy of Ekiben at this one, changing only its command.
+    func repairAgentConnection(_ plan: AgentConnectionPlan) async -> String? {
+        connectionFailures[plan.harness] = nil
+        do { try await agentConnector.repair(plan); return nil }
+        catch { connectionFailures[plan.harness] = error.localizedDescription; return error.localizedDescription }
     }
 
     func report(_ report: InboxReport) async -> String? {
