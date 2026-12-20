@@ -99,15 +99,15 @@ actor MCPBridge {
         reconnecting = task
         defer { reconnecting = nil }
         if let stale { await end(stale) }
-        let fresh = try await task.value
-        if closed { await end(fresh); throw MCPError.internalError(Self.closing) }
-        client = fresh
-        return fresh
+        return try await task.value
     }
 
-    /// A session that opened after the bridge closed is ended on the app, never used.
+    /// The reconnect itself publishes the new session, so closing finds it even while the request that started the
+    /// reconnect is still busy (ending the old one). A session that opened after the bridge closed is ended on the
+    /// app, never used.
     private func adopt(_ fresh: MCP.Client) async throws -> MCP.Client {
         if closed { await end(fresh); throw MCPError.internalError(Self.closing) }
+        client = fresh
         return fresh
     }
 
@@ -239,3 +239,4 @@ actor MCPBridge {
         resolve(.failure(MCPError.internalError("The bridge is closing")))
     }
 }
+

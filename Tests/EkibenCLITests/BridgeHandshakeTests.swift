@@ -38,12 +38,13 @@ private actor SlowControl: EkibenControl {
 }
 
 /// A TCP relay between the bridge and the app that can drop the next answer (the request reaches the app, its
-/// handler runs, and the connection closes before the reply gets back), or hold initialize requests until released.
+/// handler runs, and the connection closes before the reply gets back), or hold the next initialize or DELETE request
+/// until released.
 private final class DroppingProxy: @unchecked Sendable {
     private let listener: NWListener
     private let lock = NSLock()
     private var drop = false
-    private var holding = false
+    private var holding: Data?
     private var held: [(Data, NWConnection)] = []
     private var connections: [NWConnection] = []
     private(set) var port = 0
@@ -69,10 +70,12 @@ private final class DroppingProxy: @unchecked Sendable {
     }
 
     func dropNextAnswer() { lock.withLock { drop = true } }
-    func holdInitialize() { lock.withLock { holding = true } }
-    var holdsInitialize: Bool { lock.withLock { !held.isEmpty } }
+    func holdInitialize() { lock.withLock { holding = Data(#""method":"initialize""#.utf8) } }
+    func holdDelete() { lock.withLock { holding = Data("DELETE ".utf8) } }
+    var holdsInitialize: Bool { holdsRequest }
+    var holdsRequest: Bool { lock.withLock { !held.isEmpty } }
     func release() {
-        let held = lock.withLock { holding = false; let h = self.held; self.held = []; return h }
+        let held = lock.withLock { holding = nil; let h = self.held; self.held = []; return h }
         held.forEach { data, destination in destination.send(content: data, completion: .contentProcessed { _ in }) }
     }
 
@@ -83,8 +86,11 @@ private final class DroppingProxy: @unchecked Sendable {
                 source.cancel(); destination.cancel()
                 return
             }
-            if !answers, let data, data.range(of: Data(#""method":"initialize""#.utf8)) != nil,
-               self.lock.withLock({ if self.holding { self.held.append((data, destination)) }; return self.holding }) {
+            if !answers, let data, self.lock.withLock({
+                guard let marker = self.holding, data.range(of: marker) != nil else { return false }
+                self.held.append((data, destination)); self.holding = nil // the first match only
+                return true
+            }) {
                 self.pump(from: source, to: destination, answers: answers)
                 return
             }
@@ -421,6 +427,33 @@ private final class Replies: @unchecked Sendable {
         } catch { proxy.release(); await bridge.finish(); restarted?.cancel(); throw error }
         await bridge.finish()
         restarted?.cancel()
+    }
+
+    /// The reconnect finishes while the request that started it is still ending the old session (its DELETE held),
+    /// and the bridge closes then: the new session is ended before the bridge returns.
+    @Test func aReconnectFinishedWhileTheOldSessionIsEndingIsEndedOnClose() async throws {
+        let (app, paths, port, serving) = try await Self.startApp()
+        defer { serving.cancel() }
+        let proxy = try await DroppingProxy(target: port)
+        defer { proxy.stop() }
+        let bridge = Bridge(paths: paths, port: proxy.port, drainPatience: .milliseconds(200))
+        do {
+            _ = try await Self.ask(bridge, Self.codexInitialize, id: 0)
+            bridge.send([Self.initialized])
+            // The answer is lost: the old session is still on the app, so leaving it sends a DELETE, held here.
+            proxy.dropNextAnswer()
+            proxy.holdDelete()
+            bridge.send([Self.list(1)])
+            for _ in 0..<100 where !proxy.holdsRequest { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(proxy.holdsRequest, "the old session's DELETE is held")
+            for _ in 0..<100 where await app.sessionCount < 2 { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(await app.sessionCount == 2, "the new session is open beside the old one")
+            bridge.endInput()
+            _ = try? await bridge.run.value
+            #expect(await app.sessionCount == 1, "only the old session, its DELETE held, may remain when the bridge returns")
+            proxy.release()
+        } catch { proxy.release(); await bridge.finish(); throw error }
+        await bridge.finish()
     }
 
     /// A repeated initialize while the bridge reopens its app session is refused: one upstream handshake only.
