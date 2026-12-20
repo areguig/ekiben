@@ -480,9 +480,7 @@ final class AppModel {
     func restartIntoInstalledVersion() {
         guard let appBundle else { return }
         do {
-            try InstalledUpdate.relaunch(appBundle, after: ProcessInfo.processInfo.processIdentifier,
-                                          arguments: Array(CommandLine.arguments.dropFirst()))
-            NSApp.terminate(nil)
+            try InstalledUpdate.restart(appBundle, arguments: Array(CommandLine.arguments.dropFirst())) { NSApp.terminate(nil) }
         } catch { problem = "Couldn't restart Ekiben: \(error.localizedDescription). Quit it and open it again." }
     }
 

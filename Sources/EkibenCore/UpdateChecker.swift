@@ -134,6 +134,14 @@ public enum InstalledUpdate {
     /// Opens `app` again once process `pid` has exited, from a detached shell that outlives it, so the relaunched app
     /// is whatever is installed at that path then and never meets the old process on the same port. `arguments` are
     /// the old process's own (`--home`, `--port`), so an instance comes back on the same data folder.
+    /// Restart: starts the helper that opens `app` once this process has exited, then quits (`quit`). Nothing quits
+    /// if the helper couldn't start.
+    public static func restart(_ app: URL, arguments: [String], pid: Int32 = getpid(), open: String = "/usr/bin/open",
+                               quit: () -> Void) throws {
+        try relaunch(app, after: pid, arguments: arguments, open: open)
+        quit()
+    }
+
     public static func relaunch(_ app: URL, after pid: Int32, arguments: [String] = [], open: String = "/usr/bin/open") throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")

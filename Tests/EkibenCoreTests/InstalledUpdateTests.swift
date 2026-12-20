@@ -91,4 +91,25 @@ struct InstalledUpdateTests {
         let lines = (try? String(contentsOf: marker, encoding: .utf8))?.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
         #expect(lines.map(Array.init) == ["1.2.2"] + arguments.map { Substring($0) })
     }
+
+    /// The Restart action itself: it starts the helper for the process it quits, and quits. Without the helper nothing
+    /// opens; without quitting, the helper keeps waiting and nothing opens either.
+    @Test func restartStartsTheHelperThenQuits() async throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let marker = folder.appending(path: "running")
+        let app = try Self.app(in: folder, version: "1.2.2", marker: marker)
+        let running = Process() // stands in for the app being restarted
+        running.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        running.arguments = ["30"]
+        try running.run()
+        defer { if running.isRunning { running.terminate() } }
+
+        try InstalledUpdate.restart(app, arguments: ["--home", "/tmp/my data"], pid: running.processIdentifier) {
+            running.terminate()
+        }
+        let deadline = Date().addingTimeInterval(15)
+        while !FileManager.default.fileExists(atPath: marker.path), Date() < deadline { try await Task.sleep(for: .milliseconds(100)) }
+        #expect((try? String(contentsOf: marker, encoding: .utf8)) == "1.2.2\n--home\n/tmp/my data\n")
+    }
 }
