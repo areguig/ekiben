@@ -195,12 +195,13 @@ private final class Replies: @unchecked Sendable {
         let replies: Replies
         let run: Task<Void, Error>
 
-        init(paths: Paths, port: Int, requestTimeout: TimeInterval = 10, drainPatience: Duration = .seconds(30)) {
+        init(paths: Paths, port: Int, requestTimeout: TimeInterval = 10, drainPatience: Duration = .seconds(30),
+             closeTimeout: Duration? = nil) {
             var input: [Int32] = [0, 0], output: [Int32] = [0, 0]
             _ = pipe(&input); _ = pipe(&output)
             let transport = StdioTransport(input: FileDescriptor(rawValue: input[0]), output: FileDescriptor(rawValue: output[1]))
             run = Task { try await MCPBridge.run(paths: paths, port: port, transport: transport, requestTimeout: requestTimeout,
-                                                 drainPatience: drainPatience) }
+                                                 drainPatience: drainPatience, closeTimeout: closeTimeout) }
             pipes = (input[0], input[1], output[1])
             replies = Replies(fd: output[0])
         }
@@ -454,6 +455,35 @@ private final class Replies: @unchecked Sendable {
             proxy.release()
         } catch { proxy.release(); await bridge.finish(); throw error }
         await bridge.finish()
+    }
+
+    /// A handshake that stalls past the close deadline doesn't keep the bridge from returning.
+    @Test func closingWaitsForAStalledReconnectOnlyUntilItsDeadline() async throws {
+        let (_, paths, port, serving) = try await Self.startApp()
+        let proxy = try await DroppingProxy(target: port)
+        defer { proxy.stop() }
+        let bridge = Bridge(paths: paths, port: proxy.port, drainPatience: .milliseconds(200), closeTimeout: .milliseconds(500))
+        var restarted: Task<Void, Never>?
+        do {
+            _ = try await Self.ask(bridge, Self.codexInitialize, id: 0)
+            bridge.send([Self.initialized])
+            await Self.stop(serving, port: port)
+            let (_, _, _, serving2) = try await Self.startApp(paths: paths, port: port)
+            restarted = serving2
+
+            proxy.holdInitialize()
+            bridge.send([Self.list(1)])
+            for _ in 0..<100 where !proxy.holdsInitialize { try await Task.sleep(for: .milliseconds(50)) }
+            bridge.endInput()
+            let ended = Flag()
+            let run = bridge.run
+            Task { _ = try? await run.value; ended.set() }
+            for _ in 0..<60 where !ended.value { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(ended.value, "the bridge kept waiting for a stalled handshake")
+            proxy.release()
+        } catch { proxy.release(); await bridge.finish(); restarted?.cancel(); throw error }
+        await bridge.finish()
+        restarted?.cancel()
     }
 
     /// A repeated initialize while the bridge reopens its app session is refused: one upstream handshake only.

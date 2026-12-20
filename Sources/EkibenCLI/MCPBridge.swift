@@ -26,9 +26,12 @@ actor MCPBridge {
 
     /// How long one request to the app may take; a test shortens it.
     private let requestTimeout: TimeInterval
+    /// How long closing waits for a reconnect in flight before the process exits anyway; a test shortens it.
+    private let closeTimeout: Duration
 
-    init(paths: Paths, port: Int, requestTimeout: TimeInterval = 10) {
+    init(paths: Paths, port: Int, requestTimeout: TimeInterval = 10, closeTimeout: Duration? = nil) {
         self.paths = paths; self.port = port; self.requestTimeout = requestTimeout
+        self.closeTimeout = closeTimeout ?? .seconds(requestTimeout + 2)
     }
 
     static func run(paths: Paths, port: Int) async throws {
@@ -37,8 +40,8 @@ actor MCPBridge {
 
     /// `drainPatience`: how long requests read before input ended may still take; a test shortens it.
     static func run(paths: Paths, port: Int, transport: some Transport, requestTimeout: TimeInterval = 10,
-                    drainPatience: Duration = .seconds(30)) async throws {
-        let bridge = MCPBridge(paths: paths, port: port, requestTimeout: requestTimeout)
+                    drainPatience: Duration = .seconds(30), closeTimeout: Duration? = nil) async throws {
+        let bridge = MCPBridge(paths: paths, port: port, requestTimeout: requestTimeout, closeTimeout: closeTimeout)
         // Handshake only: agents connect with initialize, and that is when the bridge reaches the app.
         let server = Server(name: "ekiben", version: "1", instructions: Guide.instructions, capabilities: .init(tools: .init()),
                             configuration: .handshake, admissionCheck: { context in
@@ -226,12 +229,12 @@ actor MCPBridge {
         // for at most one request's time.
         closed = true
         if let pending = reconnecting {
-            let bound = requestTimeout + 2
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { _ = try? await pending.value }
-                group.addTask { try? await Task.sleep(for: .seconds(bound)) }
-                await group.next()
-                group.cancelAll()
+            // Whichever comes first resumes; the other is left behind (a task group would wait for both).
+            let timeout = closeTimeout
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                let once = Once(done)
+                Task { _ = try? await pending.value; once.resume() }
+                Task { try? await Task.sleep(for: timeout); once.resume() }
             }
         }
         if let client { await end(client) }
@@ -240,3 +243,10 @@ actor MCPBridge {
     }
 }
 
+/// Resumes a continuation the first time only.
+private final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+    init(_ continuation: CheckedContinuation<Void, Never>) { self.continuation = continuation }
+    func resume() { lock.withLock { let c = continuation; continuation = nil; return c }?.resume() }
+}
