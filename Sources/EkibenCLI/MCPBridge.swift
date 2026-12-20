@@ -17,6 +17,11 @@ actor MCPBridge {
     private var info: MCP.Implementation?
     /// The one reconnect in flight: concurrent requests that find the session gone all wait for it.
     private var reconnecting: Task<MCP.Client, Error>?
+    /// Each app session's transport, to end that session on the app when it's left.
+    private var transports: [ObjectIdentifier: HTTPClientTransport] = [:]
+    /// Set once the bridge closes: a handshake that finishes afterwards is ended, never used.
+    private var closed = false
+    static let closing = "The bridge is closing"
     static let notRunning = "Ekiben isn't running; open it and try again"
 
     /// How long one request to the app may take; a test shortens it.
@@ -30,7 +35,9 @@ actor MCPBridge {
         try await run(paths: paths, port: port, transport: StdioTransport())
     }
 
-    static func run(paths: Paths, port: Int, transport: some Transport, requestTimeout: TimeInterval = 10) async throws {
+    /// `drainPatience`: how long requests read before input ended may still take; a test shortens it.
+    static func run(paths: Paths, port: Int, transport: some Transport, requestTimeout: TimeInterval = 10,
+                    drainPatience: Duration = .seconds(30)) async throws {
         let bridge = MCPBridge(paths: paths, port: port, requestTimeout: requestTimeout)
         // Handshake only: agents connect with initialize, and that is when the bridge reaches the app.
         let server = Server(name: "ekiben", version: "1", instructions: Guide.instructions, capabilities: .init(tools: .init()),
@@ -39,7 +46,7 @@ actor MCPBridge {
         })
         await server.setHandler(for: ListTools.self) { params, _ in try await bridge.list(cursor: params.cursor) }
         await server.setHandler(for: CallTool.self) { params, _ in try await bridge.call(params) }
-        try await server.start(transport: DrainingTransport(transport))
+        try await server.start(transport: DrainingTransport(transport, patience: drainPatience))
         do { try await server.waitUntilFinished() } catch { await bridge.close(); throw error }
         await bridge.close()
     }
@@ -53,8 +60,11 @@ actor MCPBridge {
         connecting = true
         problem = nil
         defer { connecting = false }
-        do { resolve(.success(try await open(info))); self.info = info }
-        catch { resolve(.failure(error)); throw error }
+        do {
+            let client = try await open(info)
+            if closed { await end(client); throw MCPError.internalError(Self.closing) }
+            resolve(.success(client)); self.info = info
+        } catch { resolve(.failure(error)); throw error }
     }
 
     private func resolve(_ result: Result<MCP.Client, Error>) {
@@ -70,6 +80,7 @@ actor MCPBridge {
     /// The app connection, waiting for initialize when a call arrives first, and opening it again when an earlier
     /// reconnect failed (the app wasn't running yet).
     private func connected() async throws -> MCP.Client {
+        if closed { throw MCPError.internalError(Self.closing) }
         if let client { return client }
         if info != nil { return try await reconnect(replacing: nil) }
         if let problem { throw problem }
@@ -86,8 +97,9 @@ actor MCPBridge {
         let task = Task { try await self.open(info) }
         reconnecting = task
         defer { reconnecting = nil }
-        if let stale { await stale.disconnect() }
+        if let stale { await end(stale) }
         let fresh = try await task.value
+        if closed { await end(fresh); throw MCPError.internalError(Self.closing) }
         client = fresh
         return fresh
     }
@@ -148,12 +160,36 @@ actor MCPBridge {
         let client = MCP.Client(name: info.name, version: info.version, configuration: .handshake)
         do { _ = try await client.connect(transport: transport) }
         catch {
+            // The app may have opened the session before the handshake failed or was cancelled.
+            await endSession(transport)
             await client.disconnect()
             // "Open Ekiben" only when nothing answers on the port; an auth or protocol failure says what it is.
             if Self.failure(error) == .refused { throw MCPError.internalError(Self.notRunning) }
             throw MCPError.internalError("Cannot connect to Ekiben on port \(port): \(error.localizedDescription)")
         }
+        transports[ObjectIdentifier(client)] = transport
         return client
+    }
+
+    /// Leaves an app session: ends it on the app (the SDK's client only drops it locally, so the app would keep it
+    /// until it expires), then disconnects. Best effort: an app that's gone has nothing to end.
+    private func end(_ client: MCP.Client) async {
+        if let transport = transports.removeValue(forKey: ObjectIdentifier(client)) { await endSession(transport) }
+        await client.disconnect()
+    }
+
+    private func endSession(_ transport: HTTPClientTransport) async {
+        if let id = await transport.sessionID {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/mcp")!, timeoutInterval: 2)
+            request.httpMethod = "DELETE"
+            request.setValue(id, forHTTPHeaderField: HTTPHeaderName.sessionID)
+            if let token = Self.token(paths) { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+            let config = URLSessionConfiguration.ephemeral
+            config.connectionProxyDictionary = [:]
+            // On a task of its own: the request that left the session is often cancelled by then (the agent is gone).
+            let sent = request
+            await Task { _ = try? await URLSession(configuration: config).data(for: sent) }.value
+        }
     }
 
     private static func token(_ paths: Paths) -> String? {
@@ -178,7 +214,10 @@ actor MCPBridge {
         return .init(content: result.content, isError: result.isError)
     }
     private func close() async {
-        await client?.disconnect()
+        // A reconnect in flight is left to finish and then ended: cancelled, its session could open on the app with
+        // an id that never reaches the bridge, and nothing could end it.
+        closed = true
+        if let client { await end(client) }
         client = nil
         resolve(.failure(MCPError.internalError("The bridge is closing")))
     }

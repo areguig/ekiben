@@ -37,12 +37,14 @@ private actor SlowControl: EkibenControl {
     }
 }
 
-/// A TCP relay between the bridge and the app that can drop the next answer: the request reaches the app, its
-/// handler runs, and the connection closes before the reply gets back.
+/// A TCP relay between the bridge and the app that can drop the next answer (the request reaches the app, its
+/// handler runs, and the connection closes before the reply gets back), or hold initialize requests until released.
 private final class DroppingProxy: @unchecked Sendable {
     private let listener: NWListener
     private let lock = NSLock()
     private var drop = false
+    private var holding = false
+    private var held: [(Data, NWConnection)] = []
     private var connections: [NWConnection] = []
     private(set) var port = 0
 
@@ -67,12 +69,23 @@ private final class DroppingProxy: @unchecked Sendable {
     }
 
     func dropNextAnswer() { lock.withLock { drop = true } }
+    func holdInitialize() { lock.withLock { holding = true } }
+    var holdsInitialize: Bool { lock.withLock { !held.isEmpty } }
+    func release() {
+        let held = lock.withLock { holding = false; let h = self.held; self.held = []; return h }
+        held.forEach { data, destination in destination.send(content: data, completion: .contentProcessed { _ in }) }
+    }
 
     private func pump(from source: NWConnection, to destination: NWConnection, answers: Bool) {
         source.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, done, error in
             guard let self else { return }
             if answers, data != nil, self.lock.withLock({ let d = self.drop; self.drop = false; return d }) {
                 source.cancel(); destination.cancel()
+                return
+            }
+            if !answers, let data, data.range(of: Data(#""method":"initialize""#.utf8)) != nil,
+               self.lock.withLock({ if self.holding { self.held.append((data, destination)) }; return self.holding }) {
+                self.pump(from: source, to: destination, answers: answers)
                 return
             }
             if let data { destination.send(content: data, completion: .contentProcessed { _ in }) }
@@ -168,11 +181,12 @@ private final class Replies: @unchecked Sendable {
         let replies: Replies
         let run: Task<Void, Error>
 
-        init(paths: Paths, port: Int, requestTimeout: TimeInterval = 10) {
+        init(paths: Paths, port: Int, requestTimeout: TimeInterval = 10, drainPatience: Duration = .seconds(30)) {
             var input: [Int32] = [0, 0], output: [Int32] = [0, 0]
             _ = pipe(&input); _ = pipe(&output)
             let transport = StdioTransport(input: FileDescriptor(rawValue: input[0]), output: FileDescriptor(rawValue: output[1]))
-            run = Task { try await MCPBridge.run(paths: paths, port: port, transport: transport, requestTimeout: requestTimeout) }
+            run = Task { try await MCPBridge.run(paths: paths, port: port, transport: transport, requestTimeout: requestTimeout,
+                                                 drainPatience: drainPatience) }
             pipes = (input[0], input[1], output[1])
             replies = Replies(fd: output[0])
         }
@@ -306,8 +320,9 @@ private final class Replies: @unchecked Sendable {
             let tools = try await Self.ask(bridge, Self.list(3), id: 3)
             #expect(((tools["result"] as? [String: Any])?["tools"] as? [Any])?.isEmpty == false)
             #expect(await app.sessionCount == 1)
+            await bridge.finish()
+            #expect(await app.sessionCount == 0, "the bridge ends its app session when the agent leaves")
         } catch { await bridge.finish(); restarted?.cancel(); throw error }
-        await bridge.finish()
         restarted?.cancel()
     }
 
@@ -359,6 +374,39 @@ private final class Replies: @unchecked Sendable {
             #expect(await control.runs == 1)
         } catch { await bridge.finish(); throw error }
         await bridge.finish()
+    }
+
+    /// The bridge closes (input ended and the wait for open requests ran out) while it is reopening its app session:
+    /// the handshake that finishes afterwards is ended on the app and never used, so the call waiting for it doesn't run.
+    @Test func aReconnectThatFinishesAfterTheBridgeClosedIsNotUsed() async throws {
+        let control = SlowControl(delay: .milliseconds(10))
+        let (_, paths, port, serving) = try await Self.startApp(control: control)
+        let proxy = try await DroppingProxy(target: port)
+        defer { proxy.stop() }
+        let bridge = Bridge(paths: paths, port: proxy.port, drainPatience: .milliseconds(200))
+        var restarted: Task<Void, Never>?
+        do {
+            _ = try await Self.ask(bridge, Self.codexInitialize, id: 0)
+            bridge.send([Self.initialized])
+            #expect(try await Self.ask(bridge, Self.call(1), id: 1)["result"] != nil)
+            await Self.stop(serving, port: port)
+            let (app, _, _, serving2) = try await Self.startApp(paths: paths, port: port, control: control)
+            restarted = serving2
+
+            // The call finds its session expired, so it would be sent again on the new one.
+            proxy.holdInitialize()
+            bridge.send([Self.call(2, "run_action", #"{"id":"deploy","action":"restart"}"#)])
+            for _ in 0..<100 where !proxy.holdsInitialize { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(proxy.holdsInitialize, "the new handshake is held")
+            bridge.endInput()
+            _ = try? await bridge.run.value // closed while the handshake is still held
+            proxy.release()
+            try await Task.sleep(for: .milliseconds(1000))
+            #expect(await app.sessionCount == 0, "the session opened after the bridge closed is still on the app")
+            #expect(await control.runs == 0, "the call ran on a session opened after the bridge closed")
+        } catch { proxy.release(); await bridge.finish(); restarted?.cancel(); throw error }
+        await bridge.finish()
+        restarted?.cancel()
     }
 
     @Test func onlyAnExpiredSessionOrARefusedConnectionProvesACallNeverRan() {
