@@ -202,14 +202,16 @@ private final class Replies: @unchecked Sendable {
         private var inputOpen = true
         let replies: Replies
         let run: Task<Void, Error>
+        let bridge: MCPBridge
 
         init(paths: Paths, port: Int, requestTimeout: TimeInterval = 10, drainPatience: Duration = .seconds(30),
              closeTimeout: Duration? = nil) {
             var input: [Int32] = [0, 0], output: [Int32] = [0, 0]
             _ = pipe(&input); _ = pipe(&output)
             let transport = StdioTransport(input: FileDescriptor(rawValue: input[0]), output: FileDescriptor(rawValue: output[1]))
-            run = Task { try await MCPBridge.run(paths: paths, port: port, transport: transport, requestTimeout: requestTimeout,
-                                                 drainPatience: drainPatience, closeTimeout: closeTimeout) }
+            let bridge = MCPBridge(paths: paths, port: port, requestTimeout: requestTimeout, closeTimeout: closeTimeout)
+            self.bridge = bridge
+            run = Task { try await bridge.serve(transport, drainPatience: drainPatience) }
             pipes = (input[0], input[1], output[1])
             replies = Replies(fd: output[0])
         }
@@ -532,6 +534,7 @@ private final class Replies: @unchecked Sendable {
 
             let next = try await Self.ask(bridge, Self.list(2), id: 2)
             #expect(uses() == usedBefore, "a request was sent again on the expired session")
+            #expect(await bridge.bridge.openSessions == 1, "the expired client is still held")
             #expect(((next["result"] as? [String: Any])?["tools"] as? [Any])?.isEmpty == false, "\(next)")
             #expect(await app.sessionCount == 1)
         } catch { proxy.release(); await bridge.finish(); restarted?.cancel(); throw error }

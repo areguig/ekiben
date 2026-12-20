@@ -42,6 +42,12 @@ actor MCPBridge {
     static func run(paths: Paths, port: Int, transport: some Transport, requestTimeout: TimeInterval = 10,
                     drainPatience: Duration = .seconds(30), closeTimeout: Duration? = nil) async throws {
         let bridge = MCPBridge(paths: paths, port: port, requestTimeout: requestTimeout, closeTimeout: closeTimeout)
+        try await bridge.serve(transport, drainPatience: drainPatience)
+    }
+
+    /// Serves one agent's stdio session until its input ends, then closes.
+    func serve(_ transport: some Transport, drainPatience: Duration = .seconds(30)) async throws {
+        let bridge = self
         // Handshake only: agents connect with initialize, and that is when the bridge reaches the app.
         let server = Server(name: "ekiben", version: "1", instructions: Guide.instructions, capabilities: .init(tools: .init()),
                             configuration: .handshake, admissionCheck: { context in
@@ -112,10 +118,15 @@ actor MCPBridge {
     }
 
     /// A session that expired is never used again: the SDK has dropped its id, so later requests on it would get a
-    /// plain 404 that proves nothing. The next request opens a new one.
-    private func forget(_ expired: MCP.Client) {
+    /// plain 404 that proves nothing. The next request opens a new one. The client is retired too (it would keep its
+    /// receive loop and URL session); only the same client is cleared, so a late failure never drops a newer one.
+    private func forget(_ expired: MCP.Client) async {
         if client === expired { client = nil }
+        await end(expired)
     }
+
+    /// App sessions the bridge still holds a client for.
+    var openSessions: Int { transports.count }
 
     /// The reconnect itself publishes the new session, so closing finds it even while the request that started the
     /// reconnect is still busy (ending the old one). A session that opened after the bridge closed is ended on the
@@ -165,7 +176,7 @@ actor MCPBridge {
             guard replay(failure) else { throw error }
             do { return try await request(fresh) } catch {
                 // Sent once again only; a new session that expired meanwhile is left for the next request to replace.
-                if Self.failure(error) == .sessionExpired { forget(fresh) }
+                if Self.failure(error) == .sessionExpired { await forget(fresh) }
                 throw error
             }
         }
