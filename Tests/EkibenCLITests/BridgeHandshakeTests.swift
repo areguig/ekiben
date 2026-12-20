@@ -45,6 +45,8 @@ private final class DroppingProxy: @unchecked Sendable {
     private let lock = NSLock()
     private var drop = false
     private var holding: Data?
+    private var skipping = 0
+    private var sent = Data()
     private var held: [(Data, NWConnection)] = []
     private var connections: [NWConnection] = []
     private(set) var port = 0
@@ -72,6 +74,10 @@ private final class DroppingProxy: @unchecked Sendable {
     func dropNextAnswer() { lock.withLock { drop = true } }
     func holdInitialize() { lock.withLock { holding = Data(#""method":"initialize""#.utf8) } }
     func holdDelete() { lock.withLock { holding = Data("DELETE ".utf8) } }
+    /// Holds the request containing `marker` after letting `skip` such requests through.
+    func hold(_ marker: String, after skip: Int) { lock.withLock { holding = Data(marker.utf8); skipping = skip } }
+    /// Everything sent toward the app so far, held requests included.
+    var sentText: String { lock.withLock { String(decoding: sent, as: UTF8.self) } }
     var holdsInitialize: Bool { holdsRequest }
     var holdsRequest: Bool { lock.withLock { !held.isEmpty } }
     func release() {
@@ -86,8 +92,10 @@ private final class DroppingProxy: @unchecked Sendable {
                 source.cancel(); destination.cancel()
                 return
             }
+            if !answers, let data { self.lock.withLock { self.sent.append(data) } }
             if !answers, let data, self.lock.withLock({
                 guard let marker = self.holding, data.range(of: marker) != nil else { return false }
+                if self.skipping > 0 { self.skipping -= 1; return false }
                 self.held.append((data, destination)); self.holding = nil // the first match only
                 return true
             }) {
@@ -481,6 +489,51 @@ private final class Replies: @unchecked Sendable {
             for _ in 0..<60 where !ended.value { try await Task.sleep(for: .milliseconds(50)) }
             #expect(ended.value, "the bridge kept waiting for a stalled handshake")
             proxy.release()
+        } catch { proxy.release(); await bridge.finish(); restarted?.cancel(); throw error }
+        await bridge.finish()
+        restarted?.cancel()
+    }
+
+    /// The new session expires while the request is sent again on it: that request fails (it's sent only once more),
+    /// and the next one opens another session without trying the expired one first, with no second initialize.
+    @Test func aReplacementThatExpiresDuringTheRetryIsReplacedByTheNextRequest() async throws {
+        let (_, paths, port, serving) = try await Self.startApp()
+        let proxy = try await DroppingProxy(target: port)
+        defer { proxy.stop() }
+        let bridge = Bridge(paths: paths, port: proxy.port)
+        var restarted: Task<Void, Never>?
+        do {
+            _ = try await Self.ask(bridge, Self.codexInitialize, id: 0)
+            bridge.send([Self.initialized])
+            await Self.stop(serving, port: port)
+            let (app, _, _, serving2) = try await Self.startApp(paths: paths, port: port)
+            restarted = serving2
+
+            // The first list finds the old session gone; the one sent again on the new session is held.
+            proxy.hold(#""method":"tools/list""#, after: 1)
+            bridge.send([Self.list(1)])
+            for _ in 0..<100 where !proxy.holdsRequest { try await Task.sleep(for: .milliseconds(50)) }
+            // The new session's id, from the last request sent toward the app (the held one).
+            let id = try #require(proxy.sentText.components(separatedBy: "\r\n").last { $0.lowercased().hasPrefix("mcp-session-id:") }
+                .map { $0.split(separator: ":", maxSplits: 1)[1].trimmingCharacters(in: .whitespaces) })
+            // The app forgets that session before the request reaches it.
+            var forget = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/mcp")!)
+            forget.httpMethod = "DELETE"
+            forget.setValue(id, forHTTPHeaderField: "MCP-Session-Id")
+            forget.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+            _ = try await URLSession.shared.data(for: forget)
+            #expect(await app.sessionCount == 0)
+            proxy.release()
+            var first = try await bridge.replies.next(within: 8)
+            while first["id"] as? Int != 1 { first = try await bridge.replies.next(within: 8) }
+            #expect(first["error"] != nil, "sent once more only: \(first)")
+            let uses = { proxy.sentText.lowercased().components(separatedBy: "mcp-session-id: \(id.lowercased())").count - 1 }
+            let usedBefore = uses()
+
+            let next = try await Self.ask(bridge, Self.list(2), id: 2)
+            #expect(uses() == usedBefore, "a request was sent again on the expired session")
+            #expect(((next["result"] as? [String: Any])?["tools"] as? [Any])?.isEmpty == false, "\(next)")
+            #expect(await app.sessionCount == 1)
         } catch { proxy.release(); await bridge.finish(); restarted?.cancel(); throw error }
         await bridge.finish()
         restarted?.cancel()

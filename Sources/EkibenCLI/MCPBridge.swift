@@ -111,6 +111,12 @@ actor MCPBridge {
         return try await adopt(try await open(info))
     }
 
+    /// A session that expired is never used again: the SDK has dropped its id, so later requests on it would get a
+    /// plain 404 that proves nothing. The next request opens a new one.
+    private func forget(_ expired: MCP.Client) {
+        if client === expired { client = nil }
+    }
+
     /// The reconnect itself publishes the new session, so closing finds it even while the request that started the
     /// reconnect is still busy (ending the old one). A session that opened after the bridge closed is ended on the
     /// app, never used.
@@ -157,7 +163,11 @@ actor MCPBridge {
                 throw failure == .refused || Self.failure(error) == .refused ? MCPError.internalError(Self.notRunning) : error
             }
             guard replay(failure) else { throw error }
-            return try await request(fresh)
+            do { return try await request(fresh) } catch {
+                // Sent once again only; a new session that expired meanwhile is left for the next request to replace.
+                if Self.failure(error) == .sessionExpired { forget(fresh) }
+                throw error
+            }
         }
     }
 
