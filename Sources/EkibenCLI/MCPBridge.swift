@@ -94,13 +94,19 @@ actor MCPBridge {
         if let reconnecting { return try await reconnecting.value }
         guard let info else { throw MCPError.internalError("Not initialized") }
         client = nil
-        let task = Task { try await self.open(info) }
+        let task = Task { try await self.adopt(try await self.open(info)) }
         reconnecting = task
         defer { reconnecting = nil }
         if let stale { await end(stale) }
         let fresh = try await task.value
         if closed { await end(fresh); throw MCPError.internalError(Self.closing) }
         client = fresh
+        return fresh
+    }
+
+    /// A session that opened after the bridge closed is ended on the app, never used.
+    private func adopt(_ fresh: MCP.Client) async throws -> MCP.Client {
+        if closed { await end(fresh); throw MCPError.internalError(Self.closing) }
         return fresh
     }
 
@@ -214,9 +220,19 @@ actor MCPBridge {
         return .init(content: result.content, isError: result.isError)
     }
     private func close() async {
-        // A reconnect in flight is left to finish and then ended: cancelled, its session could open on the app with
-        // an id that never reaches the bridge, and nothing could end it.
+        // A reconnect in flight is left to finish and is then ended (`adopt`): cancelled, its session could open on
+        // the app with an id that never reaches the bridge. The process exits once this returns, so it waits for that,
+        // for at most one request's time.
         closed = true
+        if let pending = reconnecting {
+            let bound = requestTimeout + 2
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { _ = try? await pending.value }
+                group.addTask { try? await Task.sleep(for: .seconds(bound)) }
+                await group.next()
+                group.cancelAll()
+            }
+        }
         if let client { await end(client) }
         client = nil
         resolve(.failure(MCPError.internalError("The bridge is closing")))

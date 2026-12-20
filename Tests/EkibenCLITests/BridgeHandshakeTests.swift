@@ -100,6 +100,14 @@ private final class DroppingProxy: @unchecked Sendable {
     }
 }
 
+/// Set once, read from anywhere.
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isSet = false
+    func set() { lock.withLock { isSet = true } }
+    var value: Bool { lock.withLock { isSet } }
+}
+
 /// Reads the bridge's replies one line at a time, failing instead of waiting forever.
 private final class Replies: @unchecked Sendable {
     struct Timeout: Error {}
@@ -377,7 +385,8 @@ private final class Replies: @unchecked Sendable {
     }
 
     /// The bridge closes (input ended and the wait for open requests ran out) while it is reopening its app session:
-    /// the handshake that finishes afterwards is ended on the app and never used, so the call waiting for it doesn't run.
+    /// it waits for that handshake, ends the session on the app and never uses it, so the call waiting for it doesn't
+    /// run, all before it returns (when the CLI exits).
     @Test func aReconnectThatFinishesAfterTheBridgeClosedIsNotUsed() async throws {
         let control = SlowControl(delay: .milliseconds(10))
         let (_, paths, port, serving) = try await Self.startApp(control: control)
@@ -399,10 +408,15 @@ private final class Replies: @unchecked Sendable {
             for _ in 0..<100 where !proxy.holdsInitialize { try await Task.sleep(for: .milliseconds(50)) }
             #expect(proxy.holdsInitialize, "the new handshake is held")
             bridge.endInput()
-            _ = try? await bridge.run.value // closed while the handshake is still held
+            let ended = Flag()
+            let run = bridge.run
+            Task { _ = try? await run.value; ended.set() }
+            try await Task.sleep(for: .milliseconds(800)) // the wait for open requests has run out: the bridge is closing
+            #expect(!ended.value, "the bridge exited with a handshake in flight")
             proxy.release()
-            try await Task.sleep(for: .milliseconds(1000))
-            #expect(await app.sessionCount == 0, "the session opened after the bridge closed is still on the app")
+            _ = try? await bridge.run.value
+            // Checked right when the bridge returns, as the CLI exits then.
+            #expect(await app.sessionCount == 0, "the session opened while closing is still on the app")
             #expect(await control.runs == 0, "the call ran on a session opened after the bridge closed")
         } catch { proxy.release(); await bridge.finish(); restarted?.cancel(); throw error }
         await bridge.finish()
