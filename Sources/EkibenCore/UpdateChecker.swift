@@ -131,31 +131,34 @@ public enum InstalledUpdate {
         return installed
     }
 
-    /// Opens `app` again once process `pid` has exited, from a detached shell that outlives it, so the relaunched app
-    /// is whatever is installed at that path then and never meets the old process on the same port. `arguments` are
-    /// the old process's own (`--home`, `--port`), so an instance comes back on the same data folder.
     /// Restart: starts the helper that opens `app` once this process has exited, then quits (`quit`). Nothing quits
     /// if the helper couldn't start.
     public static func restart(_ app: URL, arguments: [String], pid: Int32 = getpid(), open: String = "/usr/bin/open",
-                               quit: () -> Void) throws {
-        try relaunch(app, after: pid, arguments: arguments, open: open)
+                               wait: Double = 60, quit: () -> Void) throws {
+        try relaunch(app, after: pid, arguments: arguments, open: open, wait: wait)
         quit()
     }
 
-    public static func relaunch(_ app: URL, after pid: Int32, arguments: [String] = [], open: String = "/usr/bin/open") throws {
+    /// Opens `app` again once process `pid` has exited, from a detached shell that outlives it, so the relaunched app
+    /// is whatever is installed at that path then and never meets the old process on the same port. `arguments` are
+    /// the old process's own (`--home`, `--port`), so an instance comes back on the same data folder.
+    public static func relaunch(_ app: URL, after pid: Int32, arguments: [String] = [], open: String = "/usr/bin/open",
+                                wait: Double = 60) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = relaunchArguments(app, after: String(pid), arguments: arguments, open: open)
+        process.arguments = relaunchArguments(app, after: String(pid), arguments: arguments, open: open, wait: wait)
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
     }
 
-    /// The arguments of the `/bin/sh` that relaunches: it waits at most a minute for the old process, then opens the
-    /// app anyway, passing each argument on as it was.
-    static func relaunchArguments(_ app: URL, after pid: String, arguments: [String], open: String) -> [String] {
-        ["-c", "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done; o=$2; a=$3; shift 3; exec \"$o\" \"$a\" --args \"$@\"",
-         "relaunch", pid, open, app.path] + arguments
+    /// The arguments of the `/bin/sh` that relaunches. It waits up to `wait` seconds for the old process; if that
+    /// process is still running then, it opens nothing, so a quit that failed never leaves two instances on one data
+    /// folder and port. It opens a new instance (`open -n`): another instance of the same app, on another data
+    /// folder, would otherwise be brought forward instead and these arguments dropped. Each argument passes on as it was.
+    static func relaunchArguments(_ app: URL, after pid: String, arguments: [String], open: String, wait: Double = 60) -> [String] {
+        ["-c", "i=0; while kill -0 \"$1\" 2>/dev/null; do [ $i -ge \"$2\" ] && exit 0; sleep 0.2; i=$((i+1)); done; o=$3; a=$4; shift 4; exec \"$o\" -n \"$a\" --args \"$@\"",
+         "relaunch", pid, String(max(1, Int(wait / 0.2))), open, app.path] + arguments
     }
 }

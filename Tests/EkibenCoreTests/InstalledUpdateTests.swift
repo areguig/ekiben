@@ -4,8 +4,9 @@ import Foundation
 import Testing
 
 /// #40: a newer Ekiben installed under the running one is noticed, and Restart leaves that version running.
-struct InstalledUpdateTests {
-    /// A bundle at `folder/Ekiben.app` whose executable writes the version in its Info.plist and its arguments to `marker`.
+@Suite(.serialized) struct InstalledUpdateTests {
+    /// A bundle at `folder/Ekiben.app` whose executable writes the version in its Info.plist and its arguments to `marker`;
+    /// started with `--stay`, it keeps running (its pid in `marker.pid`).
     static func app(in folder: URL, version: String, marker: URL? = nil) throws -> URL {
         let app = folder.appending(path: "Ekiben.app")
         try? FileManager.default.removeItem(at: app)
@@ -21,6 +22,7 @@ struct InstalledUpdateTests {
         let body = marker.map { """
             { /usr/bin/plutil -extract CFBundleShortVersionString raw "${0%/MacOS/run}/Info.plist"; printf '%s\\n' "$@"; } > '\($0.path).part'
             mv '\($0.path).part' '\($0.path)'
+            if [ "$1" = "--stay" ]; then echo $$ > '\($0.path).pid'; exec sleep 30; fi
             """ } ?? "true"
         try Data("""
             #!/bin/sh
@@ -111,5 +113,53 @@ struct InstalledUpdateTests {
         let deadline = Date().addingTimeInterval(15)
         while !FileManager.default.fileExists(atPath: marker.path), Date() < deadline { try await Task.sleep(for: .milliseconds(100)) }
         #expect((try? String(contentsOf: marker, encoding: .utf8)) == "1.2.2\n--home\n/tmp/my data\n")
+    }
+
+    /// Another instance of the same app keeps running (another data folder): Restart still starts a new process,
+    /// with the restarted instance's arguments, instead of bringing that one forward.
+    @Test func restartLaunchesANewInstanceBesideAnotherOneOfTheSameApp() async throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let marker = folder.appending(path: "running")
+        let app = try Self.app(in: folder, version: "1.2.2", marker: marker)
+        let other = Process()
+        other.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        other.arguments = ["-n", app.path, "--args", "--stay"]
+        try other.run()
+        let pidFile = URL(fileURLWithPath: marker.path + ".pid")
+        var deadline = Date().addingTimeInterval(15)
+        while (try? String(contentsOf: pidFile, encoding: .utf8)) == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(100)) }
+        let otherPID = try #require((try? String(contentsOf: pidFile, encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) })
+        defer { kill(otherPID, SIGTERM) }
+        try FileManager.default.removeItem(at: marker)
+
+        let running = Process()
+        running.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        running.arguments = ["30"]
+        try running.run()
+        defer { if running.isRunning { running.terminate() } }
+        try InstalledUpdate.restart(app, arguments: ["--home", "/tmp/my data"], pid: running.processIdentifier) { running.terminate() }
+        deadline = Date().addingTimeInterval(15)
+        while !FileManager.default.fileExists(atPath: marker.path), Date() < deadline { try await Task.sleep(for: .milliseconds(100)) }
+        #expect((try? String(contentsOf: marker, encoding: .utf8)) == "1.2.2\n--home\n/tmp/my data\n")
+        #expect(kill(otherPID, 0) == 0, "the other instance keeps running")
+    }
+
+    /// A quit that failed: the old process still runs at the deadline, so nothing opens beside it.
+    @Test func nothingOpensWhileTheOldProcessStillRunsAtTheDeadline() async throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let marker = folder.appending(path: "running")
+        let app = try Self.app(in: folder, version: "1.2.2", marker: marker)
+        let stuck = Process()
+        stuck.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        stuck.arguments = ["30"]
+        try stuck.run()
+        defer { stuck.terminate() }
+        try InstalledUpdate.restart(app, arguments: [], pid: stuck.processIdentifier, wait: 0.5) {}
+        try await Task.sleep(for: .milliseconds(2500))
+        stuck.terminate()
+        try await Task.sleep(for: .milliseconds(1000))
+        #expect(!FileManager.default.fileExists(atPath: marker.path), "opened beside a process that didn't quit")
     }
 }
