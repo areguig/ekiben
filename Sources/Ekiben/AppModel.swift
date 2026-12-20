@@ -488,7 +488,8 @@ final class AppModel {
     func restartIntoInstalledVersion() {
         guard let appBundle else { return }
         do {
-            try InstalledUpdate.restart(appBundle, arguments: Array(CommandLine.arguments.dropFirst())) { NSApp.terminate(nil) }
+            let here = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+            try InstalledUpdate.restart(appBundle, arguments: Launch.options.relaunchArguments(from: here)) { NSApp.terminate(nil) }
         } catch { problem = "Couldn't restart Ekiben: \(error.localizedDescription). Quit it and open it again." }
     }
 
