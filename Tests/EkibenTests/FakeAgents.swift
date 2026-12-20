@@ -7,12 +7,13 @@ import Testing
 struct FakeAgents {
     let paths: Paths
     var home: URL { paths.root.appending(path: "home") }
-    var helper: URL { paths.root.appending(path: "ekiben-cli") }
+    /// Installed: an app in the made-up home's Applications folder, so Connect and Repair are allowed.
+    var helper: URL { home.appending(path: "Applications/Ekiben.app/Contents/MacOS/ekiben-cli") }
     static let port = 7650
 
     init(paths: Paths) throws {
         self.paths = paths
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: helper.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("#!/bin/sh\n".utf8).write(to: helper)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
     }

@@ -10,6 +10,20 @@ typealias Widget = EkibenCore.Widget
 @main
 enum EkibenMain {
     static func main() {
+        // Parsed before AppKit or the model exist: only a valid run reaches the app's lifecycle.
+        switch LaunchArguments.parse(Array(CommandLine.arguments.dropFirst())) {
+        case .help:
+            print(LaunchArguments.usage)
+            exit(0)
+        case .version:
+            print(AppVersion.line(executable: AppVersion.running))
+            exit(0)
+        case let .usageError(problem):
+            FileHandle.standardError.write(Data("Ekiben: \(problem)\n\(LaunchArguments.usage)\n".utf8))
+            exit(64)
+        case let .run(options):
+            Launch.options = options
+        }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
@@ -124,18 +138,13 @@ enum MainMenu {
     }
 }
 
-/// Command-line switches, for tests and screenshots:
-/// `--home <folder>` uses another data folder, `--port <n>` another port, `--snapshot <folder>` saves pictures and quits.
-/// `--no-menu-bar` suppresses status items and the global panel shortcut for tests and evaluations.
+/// Command-line switches, for tests and screenshots (`LaunchArguments.usage`), set once by `EkibenMain` before
+/// anything reads them.
 enum Launch {
-    static func value(_ flag: String) -> String? {
-        let arguments = CommandLine.arguments
-        guard let i = arguments.firstIndex(of: flag), i + 1 < arguments.count else { return nil }
-        return arguments[i + 1]
-    }
+    nonisolated(unsafe) static var options = LaunchOptions()
 
-    static let noMenuBar = CommandLine.arguments.contains("--no-menu-bar")
-    static let paths = value("--home").map { Paths(root: URL(fileURLWithPath: $0)) } ?? .standard
-    static let port = value("--port").flatMap(Int.init) ?? AppModel.defaultPort
-    static let snapshot = value("--snapshot").map { URL(fileURLWithPath: $0) }
+    static var noMenuBar: Bool { options.noMenuBar }
+    static var paths: Paths { options.home.map { Paths(root: URL(fileURLWithPath: $0)) } ?? .standard }
+    static var port: Int { options.port ?? AppModel.defaultPort }
+    static var snapshot: URL? { options.snapshot.map { URL(fileURLWithPath: $0) } }
 }

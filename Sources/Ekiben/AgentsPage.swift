@@ -92,16 +92,24 @@ private struct AgentDetail: View {
                         Task { try? await Task.sleep(for: .seconds(2)); copied = false }
                     }
                     Button("Check Again") { Task { await recheck() } }
+                } else if let plan, plan.otherCopy != nil {
+                    if plan.manualRepair == nil {
+                        Button("Repair") { Task { await repair(plan) } }
+                            .systemButton(prominent: true)
+                            .disabled(working || !plan.installedCopy)
+                    } else {
+                        Button("Check Again") { Task { await recheck() } }
+                    }
                 } else if let plan {
                     Button(showsChanges ? "Hide Changes" : "Show Changes") { showsChanges.toggle() }
                     Button(plan.replacesExisting ? "Replace Ekiben Entry" : "Connect") { Task { await apply(plan) } }
                         .systemButton(prominent: true)
-                        .disabled(working)
+                        .disabled(working || !plan.installedCopy)
                 } else if !steps.installed {
                     Button("Check Again") { Task { await recheck() } }
                 }
             }
-            if let problem = model.connectionProblem { ProblemLine(text: problem) }
+            if let problem = model.connectionFailures[harness] ?? model.connectionProblem { ProblemLine(text: problem) }
         } header: {
             Text(harness.title)
         } footer: {
@@ -144,6 +152,13 @@ private struct AgentDetail: View {
             .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .padding(.leading, 30)
+    }
+
+    private func repair(_ plan: AgentConnectionPlan) async {
+        working = true
+        _ = await model.repairAgentConnection(plan)
+        await recheck()
+        working = false
     }
 
     private func apply(_ plan: AgentConnectionPlan) async {

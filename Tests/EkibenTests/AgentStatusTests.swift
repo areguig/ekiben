@@ -65,13 +65,60 @@ struct AgentChecksTests {
 
     @Test func anOlderEkibenEntryIsReplaced() async throws {
         let made = try fixture(installed: ["claude"])
-        let old = #"{"mcpServers": {"ekiben": {"type": "stdio", "command": "/old/ekiben-cli", "args": ["mcp"]}}}"#
+        let old = #"{"mcpServers": {"ekiben": {"type": "http", "url": "http://127.0.0.1:7650/mcp"}}}"#
         try Data(old.utf8).write(to: made.agents.home.appending(path: ".claude.json"))
         let checks = AgentChecks(model: made.model)
         await checks.check(.claude)
         #expect(checks.standing(.claude) == .notSetUp)
         let steps = AgentSteps(harness: .claude, standing: checks.standing(.claude), plan: checks.plans[.claude], answeredAt: nil)
         #expect(steps.connectedDetail == "An older Ekiben entry is there; Connect replaces it.")
+    }
+
+    /// #31: an entry running a copy of Ekiben that's gone is said on the row, with Repair.
+    @Test func anEntryUsingACopyThatsGoneNeedsRepair() async throws {
+        let made = try fixture(installed: ["claude"])
+        let old = #"{"mcpServers": {"ekiben": {"type": "stdio", "command": "/old/Ekiben.app/Contents/MacOS/ekiben-cli", "args": ["mcp"]}}}"#
+        try Data(old.utf8).write(to: made.agents.home.appending(path: ".claude.json"))
+        let checks = AgentChecks(model: made.model)
+        await checks.check(.claude)
+        #expect(checks.standing(.claude) == .otherCopy(missing: true))
+        #expect(checks.standing(.claude).word == "Uses a copy of Ekiben that's gone")
+        let steps = AgentSteps(harness: .claude, standing: checks.standing(.claude), plan: checks.plans[.claude], answeredAt: nil)
+        #expect(!steps.connected)
+        #expect(steps.connectedDetail == "Claude Code runs /old/Ekiben.app/Contents/MacOS/ekiben-cli, which is gone, so it has lost Ekiben's tools. Repair points it here and keeps its other settings.")
+    }
+
+    /// A temporary copy never offers its own path to type in by hand: following it would recreate #31.
+    @Test func aTemporaryCopySaysMoveFirstEvenWhenTheFileNeedsAHandRepair() async throws {
+        let made = try fixture(installed: ["claude"])
+        let gone = "/tmp/gone/Ekiben.app/Contents/MacOS/ekiben-cli"
+        try Data(#"{"mcpServers":{"ekiben":{"command":"\#(gone)"}},"projects":{"/x":{"mcpServers":{"ekiben":{"command":"\#(gone)"}}}}}"#.utf8)
+            .write(to: made.agents.home.appending(path: ".claude.json"))
+        let temporary = made.agents.paths.root.appending(path: "Downloads/Ekiben.app/Contents/MacOS/ekiben-cli")
+        try FileManager.default.createDirectory(at: temporary.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: made.agents.helper, to: temporary)
+        let connector = AgentConnector(paths: made.agents.paths, port: FakeAgents.port, home: made.agents.home, environment: [:],
+                                       helper: temporary, available: { _, _ in true })
+        let plan = try await connector.plan(.claude)
+        #expect(plan.manualRepair != nil && !plan.installedCopy)
+        let steps = AgentSteps(harness: .claude, standing: .otherCopy(missing: true), plan: plan, answeredAt: nil)
+        #expect(steps.connectedDetail.hasSuffix(AgentSteps.moveFirst) && !steps.connectedDetail.contains("Downloads"))
+    }
+
+    /// The check that follows a failed Repair keeps the reason on that agent's row.
+    @Test func aFailedRepairIsStillExplainedAfterTheCheck() async throws {
+        let made = try fixture(installed: ["claude", "codex"])
+        let config = made.agents.home.appending(path: ".claude.json")
+        try Data(#"{"mcpServers": {"ekiben": {"type": "stdio", "command": "/old/Ekiben.app/Contents/MacOS/ekiben-cli", "args": ["mcp"]}}}"#.utf8).write(to: config)
+        let checks = AgentChecks(model: made.model)
+        await checks.check(.claude)
+        let plan = try #require(checks.plans[.claude])
+        try Data(#"{"mcpServers": {"ekiben": {"type": "stdio", "command": "/older/Ekiben.app/Contents/MacOS/ekiben-cli", "args": ["mcp"]}}}"#.utf8).write(to: config)
+        #expect(await made.model.repairAgentConnection(plan) != nil)
+        await checks.check(.claude)
+        #expect(checks.plans[.claude]?.otherCopy != nil, "Repair is offered again")
+        #expect(made.model.connectionFailures[.claude]?.contains("changed") == true, "and the failure is still said")
+        #expect(made.model.connectionFailures[.codex] == nil, "on that agent's row only")
     }
 
     @Test func aPreviewThatFailsIsThatAgentsProblemNotThePages() async throws {

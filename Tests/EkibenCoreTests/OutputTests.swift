@@ -18,6 +18,17 @@ import Testing
         #expect(out.pinText == "28 tok/s")
     }
 
+    /// Agents follow the guide literally: it must say what warn and error make Ekiben do, with the quota example,
+    /// so a nearly full quota isn't reported as an outage (#36).
+    @Test func guideSaysWhatEachStatusDoes() {
+        let guide = Guide.reference.replacingOccurrences(of: "\n", with: " ")
+        #expect(guide.contains("warn worth a look: the card keeps its size"))
+        #expect(guide.contains("error blocked or broken, the user must act."))
+        #expect(guide.contains("A nearly full quota (90% used, requests still succeed) is warn; an exhausted one (requests blocked) is error."))
+        #expect(guide.contains("an actionable error (widget not paused, its alerts not set to never) takes the full row and is listed in the summary ahead of warnings."))
+        #expect(guide.contains("a paused widget asks for none"))
+    }
+
     @Test func listsEveryProblemWithItsPath() {
         guard case let .failure(errors) = parse(#"{"v":2,"status":"green","colour":"red","progress":3,"rows":[{"value":1}]}"#) else {
             Issue.record("expected errors"); return

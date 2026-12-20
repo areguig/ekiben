@@ -8,6 +8,8 @@ enum AgentStanding: Equatable {
     case notInstalled
     case notSetUp
     case connected(seen: Bool)
+    /// Its Ekiben entry runs another copy's ekiben-cli (`missing`: one that is gone, so the agent lost the tools).
+    case otherCopy(missing: Bool)
     case problem(String)
 
     var word: String {
@@ -17,6 +19,8 @@ enum AgentStanding: Equatable {
         case .notSetUp: "Not set up"
         case .connected(seen: true): "Connected · answered recently"
         case .connected(seen: false): "Connected · not seen yet"
+        case .otherCopy(missing: true): "Uses a copy of Ekiben that's gone"
+        case .otherCopy(missing: false): "Uses another copy of Ekiben"
         case .problem: "Needs attention"
         }
     }
@@ -24,15 +28,17 @@ enum AgentStanding: Equatable {
     var color: Color {
         switch self {
         case .connected: .green
-        case .notInstalled, .problem: .orange
+        case .notInstalled, .problem, .otherCopy: .orange
         case .checking, .notSetUp: .secondary
         }
     }
 
     /// From a read-only setup preview: a configured entry is a connection, a failed preview a problem to show.
-    nonisolated static func from(installed: Bool?, configured: Bool?, problem: String?, seen: Bool) -> AgentStanding {
+    nonisolated static func from(installed: Bool?, configured: Bool?, problem: String?, seen: Bool,
+                                 otherCopyMissing: Bool? = nil) -> AgentStanding {
         guard let installed else { return .checking }
         if !installed { return .notInstalled }
+        if let otherCopyMissing { return .otherCopy(missing: otherCopyMissing) }
         if let configured { return configured ? .connected(seen: seen) : .notSetUp }
         if let problem { return .problem(problem) }
         return .checking
@@ -56,8 +62,10 @@ final class AgentChecks {
 
     func standing(_ harness: AgentHarness) -> AgentStanding {
         let seen = model.connected.contains { AgentStanding.isClient($0, of: harness) }
-        return AgentStanding.from(installed: installed[harness], configured: plans[harness]?.alreadyConfigured,
-                                  problem: problems[harness], seen: seen)
+        let plan = plans[harness]
+        return AgentStanding.from(installed: installed[harness], configured: plan?.alreadyConfigured,
+                                  problem: problems[harness], seen: seen,
+                                  otherCopyMissing: plan?.otherCopy == nil ? nil : plan?.otherCopyMissing)
     }
 
     func checkAll() async {
@@ -70,12 +78,15 @@ final class AgentChecks {
         let present = await model.agentInstalled(harness)
         installed[harness] = present
         guard present else { plans[harness] = nil; problems[harness] = nil; return }
-        let plan = await model.planAgentConnection(harness)
-        plans[harness] = plan
-        problems[harness] = plan == nil ? model.connectionProblem : nil
-        if plan == nil { model.clearConnectionProblem() }
+        switch await model.planAgentConnection(harness) {
+        case let .success(plan): plans[harness] = plan; problems[harness] = nil
+        case let .failure(problem): plans[harness] = nil; problems[harness] = problem.text
+        }
     }
 }
+
+/// Why an agent's setup can't be previewed.
+struct AgentPlanProblem: Error { let text: String }
 
 /// An agent's three steps (installed, connected, answered) and what each says.
 struct AgentSteps {
@@ -86,6 +97,7 @@ struct AgentSteps {
     let answeredAt: Date?
 
     static let question = "What Ekiben widgets do I have?"
+    static let moveFirst = "Move Ekiben to Applications first: an agent connected to this copy would lose Ekiben's tools once it's deleted."
 
     var installed: Bool { standing != .notInstalled && standing != .checking }
     var connected: Bool { if case .connected = standing { true } else { false } }
@@ -99,6 +111,14 @@ struct AgentSteps {
     var connectedDetail: String {
         if connected { return "Ekiben's tools are in \(harness.title)'s settings." }
         guard let plan else { return "Once it's installed, Ekiben can add itself to its settings." }
+        if let other = plan.otherCopy {
+            let gone = plan.otherCopyMissing ? ", which is gone, so it has lost Ekiben's tools" : ", not this Ekiben"
+            // A copy that isn't installed offers no path to copy by hand either: it would recreate the problem.
+            let fix = !plan.installedCopy ? AgentSteps.moveFirst
+                : plan.manualRepair ?? "Repair points it here and keeps its other settings."
+            return "\(harness.title) runs \((other as NSString).abbreviatingWithTildeInPath)\(gone). \(fix)"
+        }
+        if !plan.installedCopy { return AgentSteps.moveFirst }
         return plan.replacesExisting ? "An older Ekiben entry is there; Connect replaces it."
             : "Adds Ekiben to \((plan.file.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath)."
     }

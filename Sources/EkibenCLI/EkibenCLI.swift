@@ -7,6 +7,14 @@ struct EkibenCLI {
     static func main() async {
         do {
             let args = Array(CommandLine.arguments.dropFirst())
+            if args == ["--version"] {
+                print(AppVersion.line(executable: AppVersion.running))
+                return
+            }
+            if args == ["--help"] || args == ["-h"] {
+                print(usage)
+                return
+            }
             if args == ["report", "--json", "-"] {
                 var input = Data()
                 while let chunk = try FileHandle.standardInput.read(upToCount: 8192), !chunk.isEmpty {
@@ -28,12 +36,19 @@ struct EkibenCLI {
                 return
             }
             if args.first == "source" { throw CLIProblem("This widget now uses editable templates. Open Ekiben to migrate it, then approve its script.") }
-            throw CLIProblem("Usage: ekiben-cli report --json - (a report as JSON on stdin) OR ekiben-cli mcp [--home <folder>] [--port <n>]")
+            FileHandle.standardError.write(Data("\(usage)\n".utf8))
+            exit(64)
         } catch {
             FileHandle.standardError.write(Data("Unavailable: \(error.localizedDescription)\n".utf8))
             exit(1)
         }
     }
+
+    static let usage = """
+        Usage: ekiben-cli report --json -    send a report (JSON on stdin) to Ekiben's inbox
+               ekiben-cli mcp [--home <folder>] [--port <n>]    the MCP bridge agents start
+               ekiben-cli --version | --help
+        """
 
     private static func namedOptions(_ args: [String]) throws -> [String: String] {
         var options: [String: String] = [:]
