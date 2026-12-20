@@ -423,6 +423,34 @@ private final class Replies: @unchecked Sendable {
         restarted?.cancel()
     }
 
+    /// A repeated initialize while the bridge reopens its app session is refused: one upstream handshake only.
+    @Test func aRepeatedInitializeDuringAReconnectOpensNoSecondSession() async throws {
+        let (_, paths, port, serving) = try await Self.startApp()
+        let proxy = try await DroppingProxy(target: port)
+        defer { proxy.stop() }
+        let bridge = Bridge(paths: paths, port: proxy.port)
+        var restarted: Task<Void, Never>?
+        do {
+            _ = try await Self.ask(bridge, Self.codexInitialize, id: 0)
+            bridge.send([Self.initialized])
+            await Self.stop(serving, port: port)
+            let (app, _, _, serving2) = try await Self.startApp(paths: paths, port: port)
+            restarted = serving2
+
+            proxy.holdInitialize()
+            bridge.send([Self.list(1)])
+            for _ in 0..<100 where !proxy.holdsInitialize { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(proxy.holdsInitialize, "the reconnect is held")
+            let again = try await Self.ask(bridge, Self.codexInitialize.replacingOccurrences(of: #""id":0"#, with: #""id":9"#), id: 9)
+            #expect(again["error"] != nil, "\(again)")
+            proxy.release()
+            #expect(try await Self.ask(bridge, Self.list(2), id: 2)["result"] != nil)
+            #expect(await app.sessionCount == 1)
+        } catch { proxy.release(); await bridge.finish(); restarted?.cancel(); throw error }
+        await bridge.finish()
+        restarted?.cancel()
+    }
+
     @Test func onlyAnExpiredSessionOrARefusedConnectionProvesACallNeverRan() {
         #expect(MCPBridge.failure(MCPError.transportError(HTTPStatusError(statusCode: 404, isSessionExpired: true))) == .sessionExpired)
         #expect(MCPBridge.failure(MCPError.transportError(HTTPStatusError(statusCode: 404))) == .answered)

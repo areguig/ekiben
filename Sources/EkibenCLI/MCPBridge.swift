@@ -56,7 +56,8 @@ actor MCPBridge {
     /// still connecting or connected, is refused here.
     private func connect(_ info: MCP.Implementation) async throws {
         if connecting { throw MCPError.invalidRequest("Already initializing") }
-        if client != nil { throw MCPError.invalidRequest("Already initialized") }
+        // `info` stays set while a reconnect replaces the app session, so a repeat then is refused too.
+        if client != nil || self.info != nil { throw MCPError.invalidRequest("Already initialized") }
         connecting = true
         problem = nil
         defer { connecting = false }
