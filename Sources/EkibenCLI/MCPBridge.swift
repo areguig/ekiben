@@ -98,11 +98,17 @@ actor MCPBridge {
         if let reconnecting { return try await reconnecting.value }
         guard let info else { throw MCPError.internalError("Not initialized") }
         client = nil
-        let task = Task { try await self.adopt(try await self.open(info)) }
+        // The task clears its own marker when it ends: a request that finds it still set after that would be handed
+        // a session that may already have failed.
+        let task = Task { try await self.reopen(info) }
         reconnecting = task
-        defer { reconnecting = nil }
         if let stale { await end(stale) }
         return try await task.value
+    }
+
+    private func reopen(_ info: MCP.Implementation) async throws -> MCP.Client {
+        defer { reconnecting = nil }
+        return try await adopt(try await open(info))
     }
 
     /// The reconnect itself publishes the new session, so closing finds it even while the request that started the
@@ -151,7 +157,6 @@ actor MCPBridge {
                 throw failure == .refused || Self.failure(error) == .refused ? MCPError.internalError(Self.notRunning) : error
             }
             guard replay(failure) else { throw error }
-            _ = fresh
             return try await request(fresh)
         }
     }
