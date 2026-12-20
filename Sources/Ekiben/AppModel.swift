@@ -485,11 +485,17 @@ final class AppModel {
     }
 
     /// Quits and opens the same app path again, which now holds the newer version. Nothing is downloaded.
+    /// The folder and port this instance actually opened, absolute, however they were given (`--home`,
+    /// `EKIBEN_HOME`, relative or not): the replacement starts from another working directory.
+    var restartArguments: [String] {
+        LaunchOptions(home: engine.paths.root.standardizedFileURL.path, port: port, noMenuBar: Launch.noMenuBar)
+            .relaunchArguments(from: URL(fileURLWithPath: "/", isDirectory: true))
+    }
+
     func restartIntoInstalledVersion() {
         guard let appBundle else { return }
         do {
-            let here = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
-            try InstalledUpdate.restart(appBundle, arguments: Launch.options.relaunchArguments(from: here)) { NSApp.terminate(nil) }
+            try InstalledUpdate.restart(appBundle, arguments: restartArguments) { NSApp.terminate(nil) }
         } catch { problem = "Couldn't restart Ekiben: \(error.localizedDescription). Quit it and open it again." }
     }
 

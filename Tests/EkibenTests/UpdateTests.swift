@@ -4,6 +4,19 @@ import EkibenCore
 @testable import Ekiben
 
 @MainActor @Suite struct UpdateTests {
+    /// A data folder given relative to where Ekiben started (`EKIBEN_HOME=./data`, no `--home`) comes back as the
+    /// same absolute folder, with the same port, for the replacement started elsewhere.
+    @Test func restartPassesTheFolderAndPortThisInstanceOpened() throws {
+        let started = FileManager.default.temporaryDirectory.appending(path: "ekiben-restart-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: started) }
+        let paths = Paths(root: URL(fileURLWithPath: "./data", relativeTo: started))
+        let model = AppModel(paths: paths, port: 7651, serve: false, menuBarEnabled: false)
+        let folder = started.appending(path: "data").standardizedFileURL.path
+        #expect(model.restartArguments.prefix(4) == ["--home", folder, "--port", "7651"])
+        guard case let .run(again) = LaunchArguments.parse(model.restartArguments) else { Issue.record("rejected"); return }
+        #expect(again.home == folder && again.port == 7651)
+    }
+
     @Test func noticesArePersistedOnceAndNeverRaiseWidgetAttention() async throws {
         let paths = Paths(root: FileManager.default.temporaryDirectory.appending(path: "ekiben-update-tests-\(UUID().uuidString)"))
         defer { try? FileManager.default.removeItem(at: paths.root) }
