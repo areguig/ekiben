@@ -25,7 +25,7 @@ Homebrew 7 asks once to trust the cask when you install it by its full name, as 
 - Buttons you approve.
 - Pin a value to the menu bar, choose a size, organize groups and set alert levels.
 
-See the [widget anatomy](https://areguig.github.io/ekiben/#anatomy).
+See [widgets on the website](https://ekiben.hacklee.dev/#widgets).
 
 ## Add a widget
 
@@ -51,4 +51,4 @@ Save it as `widget.sh`; enter `/bin/sh /path/to/widget.sh` in the form.
 - Agents read only shared widgets (system widgets by default). Inbox sharing is separate; source text is marked untrusted.
 - Widgets and scripts are local files, keys stay in Keychain, and local control connections require a token.
 
-[Website](https://areguig.github.io/ekiben/) · [Reference](docs/REFERENCE.md) · [Roadmap](docs/ROADMAP.md) · [Releasing](docs/RELEASING.md) · [MIT license](LICENSE)
+[Website](https://ekiben.hacklee.dev/) · [Reference](docs/REFERENCE.md) · [Roadmap](docs/ROADMAP.md) · [Releasing](docs/RELEASING.md) · [MIT license](LICENSE)
