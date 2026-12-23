@@ -30,6 +30,7 @@ final class Windows: NSObject, NSWindowDelegate {
     private var window: NSWindow?
 
     func show(_ kind: Kind) {
+        model.windowShown = true
         switch kind {
         case let .settings(tab): nav.destination = (tab ?? .general).destination
         case let .library(category): nav.destination = .add(category)
@@ -112,6 +113,7 @@ final class Windows: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         window = nil
+        model.windowShown = false
         NSApp.setActivationPolicy(.accessory)
     }
 

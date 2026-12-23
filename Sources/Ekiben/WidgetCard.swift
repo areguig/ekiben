@@ -40,6 +40,7 @@ struct WidgetCard: View {
     var half = false
     /// Beside another card on its row: an empty value slot keeps its height, so the neighbours' values line up.
     var shared = false
+    @Environment(\.onScreen) private var onScreen
     @State private var hovering = false
     @FocusState private var focused: Bool
 
@@ -51,7 +52,8 @@ struct WidgetCard: View {
         // The card's one clock: data goes stale with no event, so the card looks again when it does, and every 5 s
         // while it shows an age. Parts that don't depend on the time (OutputView, the sparkline) get equal inputs and
         // aren't redrawn unless staleness flips.
-        TimelineView(CardClock(ticksFrom: ageShowsFrom, staleAt: Engine.State.staleDate(widget, lastSuccess: card.lastSuccess))) { context in
+        TimelineView(CardClock(ticksFrom: onScreen ? ageShowsFrom : nil,
+                               staleAt: onScreen ? Engine.State.staleDate(widget, lastSuccess: card.lastSuccess) : nil)) { context in
             let tick = Tick(now: context.date, stale: card.isStale(at: context.date))
             VStack(alignment: .leading, spacing: compact ? 6 : 12) {
                 header(tick)
@@ -315,6 +317,11 @@ extension WidgetCard {
         self.init(model: model, card: CardState(widget, sample: sample, times: model.state), interactive: interactive,
                   compact: compact, highlighted: highlighted, half: half, shared: shared)
     }
+}
+
+extension EnvironmentValues {
+    /// False in the panel while it is hidden: its clocks stop, since each tick lays the whole panel out.
+    @Entry var onScreen = true
 }
 
 /// When a card's look changes with time alone: every 5 s once it shows an age, or once its data goes stale (its stamp

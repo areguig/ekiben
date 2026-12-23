@@ -36,7 +36,7 @@ struct InboxView: View {
                 } description: {
                     Text("When a script, a scheduled job or an agent finishes something, it can leave a note here, like “Backup finished” or “Build failed”.")
                 } actions: {
-                    Link("How to Send a Report…", destination: URL(string: "https://github.com/areguig/ekiben#inbox")!)
+                    Link("How to Send a Report…", destination: URL(string: "https://github.com/areguig/ekiben/blob/main/docs/REFERENCE.md#inbox")!)
                 }
             } else {
                 ScrollViewReader { proxy in

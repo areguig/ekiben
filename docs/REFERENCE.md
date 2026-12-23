@@ -78,7 +78,7 @@ A widget is a JSON file in `~/.config/ekiben/widgets/<id>.json`. Add one from th
 | `command` | Runs a program (argv, no shell). It prints one schema v1 object. Needs your approval. |
 | `http` | GETs a URL on this Mac or your tailnet. It returns schema v1, or any JSON mapped with `"map": {"value": "$.queue.length"}`. |
 | `push` | Nothing is polled. Agents call `set_state`, scripts `POST /state/<id>`. |
-| `system` | Set `metric` to `cpu`, `memory`, `disk`, `thermal` or `overview` (rings). |
+| `system` | Set `metric` to `cpu`, `memory`, `disk`, `thermal` or `overview` (rings). `overview` reports an error when memory or disk is at least 90 % full; a busy CPU is at most a warning, from 90 %. |
 | `openai` | An OpenAI-compatible model server: stopped, starting, ready or generating, plus speed and context when the server reports them (MTPLX, llama.cpp). |
 | `calendar` | Built in, read with EventKit after macOS asks once. `"show": "events"` (the default) shows what's on now, how many events are left today, and the next ones today and tomorrow. `"show": "reminders"` shows reminders due today, overdue ones first with a warning. `"calendars": ["Work"]` limits it to calendars or lists by name. Never shared with agents unless you turn that on. |
 
