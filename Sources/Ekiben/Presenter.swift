@@ -7,15 +7,18 @@ import SwiftUI
 @MainActor
 final class Presenter: NSObject, NSWindowDelegate {
     private let model: AppModel
-    private let item: NSStatusItem
+    let item: NSStatusItem
     private let layout = PanelLayout()
     private lazy var panel = PanelWindow(content: PanelView(model: model, layout: layout))
     /// What the icon shows and says.
     private var glance = Glance()
-    private let animator = IconAnimator()
+    let animator = IconAnimator()
+    /// Whether this Mac and the icon's place allow movement; a test says so itself, since its icon may not be on screen.
+    private let surroundings: (() -> Bool)?
 
-    init(model: AppModel) {
+    init(model: AppModel, surroundings: (() -> Bool)? = nil) {
         self.model = model
+        self.surroundings = surroundings
         item = NSStatusBar.system.statusItem(withLength: model.instanceIdentity.marker == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength)
         super.init()
         if let button = item.button {
@@ -49,9 +52,10 @@ final class Presenter: NSObject, NSWindowDelegate {
 
     /// Movement is welcome (the setting, Reduce Motion, Low Power Mode), and the icon is where it can be seen.
     private var mayMove: Bool {
-        IconAnimator.allowed(setting: model.settings.animateIcon ?? true,
-                             reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-                             lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, visible: seen != nil)
+        if let surroundings { return model.settings.animateIcon != false && surroundings() }
+        return IconAnimator.allowed(setting: model.settings.animateIcon ?? true,
+                                    reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                                    lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, visible: seen != nil)
     }
 
     private func settleIfUnwelcome() { if animator.isPlaying, !mayMove { animator.settle() } }

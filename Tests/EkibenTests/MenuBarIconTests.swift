@@ -67,6 +67,41 @@ import EkibenCore
         #expect(button.image === third, "nothing to settle")
     }
 
+    /// Only the switch changes: the presenter notices by itself and stops, with the same state and words.
+    @Test func switchingTheAnimationOffStopsTheOneInProgress() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = Paths(root: root)
+        try paths.create()
+        let model = AppModel(paths: paths, serve: false)
+        // Nothing else may publish: another change would make the presenter look again.
+        await model.engine.suspend()
+        try await Task.sleep(for: .milliseconds(200))
+        let presenter = Presenter(model: model, surroundings: { true })
+        defer { NSStatusBar.system.removeStatusItem(presenter.item) }
+        // Turns of the main actor, not time: the movement can't have ended by itself.
+        func settle(until done: () -> Bool) async { for _ in 0..<1000 where !done() { await Task.yield() } }
+
+        var state = model.state
+        state.widgets = [Widget(id: "job", title: "Job", source: .push)]
+        state.samples = ["job": out(.busy)]
+        model.apply(state)
+        await settle { presenter.animator.isPlaying }
+        let button = try #require(presenter.item.button), before = model.glance
+        #expect(presenter.animator.isPlaying && before.icon == .busy)
+        let subviews = button.subviews.count, blank = button.image
+
+        var settings = model.settings
+        settings.animateIcon = false
+        model.settings = settings
+        await settle { !presenter.animator.isPlaying }
+        #expect(!presenter.animator.isPlaying)
+        #expect(model.glance == before)
+        #expect(button.subviews.count == subviews - 1 && button.image !== blank)
+        #expect(button.image?.tiffRepresentation == TileGlyph.image(.busy).tiffRepresentation)
+        #expect(button.image?.accessibilityDescription?.hasSuffix("1 running") == true)
+    }
+
     /// A window can be visible with its item hidden, off the screen or behind the notch. Going busy there shows the still
     /// image and leaves the long movement for the next time it can be seen.
     @Test func anUnseenIconKeepsItsLongMovement() {
