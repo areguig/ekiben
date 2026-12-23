@@ -51,6 +51,16 @@ struct GeneralPage: View {
             }
 
             Section {
+                Toggle("Animate the icon when something changes", isOn: Binding(
+                    get: { model.settings.animateIcon ?? true },
+                    set: { on in var settings = model.settings; settings.animateIcon = on; model.settings = settings }))
+            } header: {
+                Text("Menu bar icon")
+            } footer: {
+                Text("The tiles rearrange when a job starts, and one stands out when something needs you. The icon moves for a moment, then stays still. It never moves with Reduce Motion or Low Power Mode on.").settingsFooter()
+            }
+
+            Section {
                 Toggle("Notify me when a widget fails or a job finishes", isOn: notifications)
                 if let problem = model.notificationProblem { Text(problem).font(.caption).foregroundStyle(.orange) }
             } header: {

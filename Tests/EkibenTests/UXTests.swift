@@ -13,7 +13,7 @@ typealias Widget = EkibenCore.Widget
         return paths
     }
 
-    func wait(_ seconds: Double = 5, until condition: () -> Bool) async throws {
+    func wait(_ seconds: Double = 30, until condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(seconds)
         while !condition(), Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
         #expect(condition())

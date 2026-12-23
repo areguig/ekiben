@@ -41,7 +41,7 @@ import Testing
         for _ in 0..<100 where model.state.sample(widget.id)?.output == nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(!model.needsUser(widget))
         #expect(model.alert(widget) == nil)
-        #expect(model.attention == nil)
+        #expect(model.glance.words == nil)
         #expect(WidgetPresentation(sample: .output(output), stale: true).alert?.status == .warn)
         output.status = .busy
         #expect(WidgetPresentation(sample: .output(output), stale: true).kind == .outOfDate)

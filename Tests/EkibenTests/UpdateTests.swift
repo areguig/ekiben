@@ -34,7 +34,7 @@ import EkibenCore
         await model.checkForUpdates()
         #expect(sent == 1)
         #expect(model.availableUpdate?.version == "1.1")
-        #expect(model.attention == nil)
+        #expect(model.glance.words == nil)
         #expect(Settings.load(paths).updateLastCheck != nil)
         #expect(Settings.load(paths).updateLastNotified == "1.1")
         let restarted = AppModel(paths: paths, serve: false, updateChecker: checker,

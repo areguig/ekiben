@@ -123,8 +123,8 @@ struct Summary: Equatable {
         return parts.joined(separator: " · ")
     }
 
-    /// What the menu bar dot says: "Disk 91 % · Backup needs approval · 3 new reports", nil when nothing needs you.
-    /// Every card counts here, hidden groups included: the dot is the one signal outside the panel.
+    /// What the menu bar icon says: "Disk 91 % · Backup needs approval · 3 new reports", nil when nothing needs you.
+    /// Every card counts here, hidden groups included: the icon is the one signal outside the panel.
     nonisolated static func attention(_ summary: Summary, broken: Int, unread: Int) -> String? {
         var parts: [String] = []
         if summary.items.count > 2 {

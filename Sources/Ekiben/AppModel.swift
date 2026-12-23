@@ -249,10 +249,13 @@ final class AppModel {
     }
     var pinned: [Widget] { latest.widgets.filter { $0.pinned == true } }
 
-    /// The menu bar icon's dot: on when anything needs the user (the same cards the edges, the summary and the badges
-    /// count, warnings included), a broken widget file or unread reports. Its words name what.
-    var attention: String? {
-        Summary.attention(summary(of: latest), broken: latest.broken.count, unread: latest.unreadCount)
+    /// The menu bar icon: one tile stands out when anything needs the user (the same cards the edges, the summary and
+    /// the badges count, warnings included), for a broken widget file or unread reports. Its words name what.
+    var glance: Glance {
+        let summary = summary(of: latest)
+        return Glance(icon: .of(summary, broken: latest.broken.count, unread: latest.unreadCount),
+                      words: Summary.attention(summary, broken: latest.broken.count, unread: latest.unreadCount)
+                          ?? (summary.running > 0 ? "\(summary.running) running" : nil))
     }
 
     func approve(_ widget: Widget) {
