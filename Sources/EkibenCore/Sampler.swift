@@ -25,13 +25,16 @@ public struct Sampler: Sendable {
     let states: StateStore
     let system: SystemStats
     let calendar = CalendarSource()
+    let claude: ClaudeSessions
     let path: String
     let fetch: Fetch
     private let credentials: @Sendable ([String: String]) throws -> [String: String]
 
     public init(approvals: Approvals, states: StateStore, system: SystemStats = SystemStats(), path: String, fetch: Fetch = .live,
+                claude: ClaudeSessions = ClaudeSessions(),
                 credentials: @escaping @Sendable ([String: String]) throws -> [String: String] = { try CredentialStore().resolve($0) }) {
         (self.approvals, self.states, self.system, self.path, self.fetch) = (approvals, states, system, path, fetch)
+        self.claude = claude
         self.credentials = credentials
     }
 
@@ -101,6 +104,7 @@ public struct Sampler: Sendable {
         case let .system(metric): sample = .output(await system.output(metric))
         case let .openai(url): sample = .output(await ModelServer(url: url, fetch: fetch).output())
         case let .calendar(show, calendars): sample = .output(await calendar.output(show, calendars: calendars, asks: asks))
+        case .claude: sample = await claude.sample(path: path)
         }
         return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: started, sample: sample,
             approval: approval, executable: executable, result: result, output: captured, shortened: shortened, secrets: Array(environment.values)))

@@ -8,7 +8,7 @@ public enum Accent: String, Codable, Sendable, CaseIterable {
 /// The fields of a widget that take one of a fixed set of words, with those words: what errors, repairs and the
 /// guide all list, so an agent always learns the allowed values for the very field it got wrong.
 public enum Choices {
-    public static let sourceTypes = ["command", "http", "push", "system", "openai", "calendar"]
+    public static let sourceTypes = ["command", "http", "push", "system", "openai", "calendar", "claude"]
 
     /// The allowed words for a field, by its key ("accent", "when", "type", "metric"); nil for free fields.
     public static func allowed(_ key: String) -> [String]? {
@@ -64,6 +64,8 @@ public enum Source: Sendable, Equatable {
     case openai(url: String)
     /// Built into the app: the next events or the reminders due today, optionally from named calendars or lists only.
     case calendar(show: CalendarShow, calendars: [String]?)
+    /// Built into the app: this Mac's Claude Code sessions, those waiting for you first.
+    case claude
 
     public var type: String {
         switch self {
@@ -73,6 +75,7 @@ public enum Source: Sendable, Equatable {
         case .system: "system"
         case .openai: "openai"
         case .calendar: "calendar"
+        case .claude: "claude"
         }
     }
 }
@@ -95,6 +98,7 @@ extension Source: Codable {
                 throw DecodingError.dataCorruptedError(forKey: .show, in: c, debugDescription: Choices.notAllowed(word, Choices.allowed("show")!))
             }
             self = .calendar(show: show, calendars: try c.decodeIfPresent([String].self, forKey: .calendars))
+        case "claude": self = .claude
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: Choices.notAllowed(other, Choices.sourceTypes))
         }
@@ -110,7 +114,7 @@ extension Source: Codable {
         case let .http(url, map):
             try c.encode(url, forKey: .url)
             try c.encodeIfPresent(map, forKey: .map)
-        case .push: break
+        case .push, .claude: break
         case let .system(metric): try c.encode(metric, forKey: .metric)
         case let .openai(url): try c.encode(url, forKey: .url)
         case let .calendar(show, calendars):
@@ -212,7 +216,7 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
             for (field, _) in map ?? [:] where !Output.fields.contains(field) || ["v", "rows", "gauges", "spark"].contains(field) {
                 out.append("source.map.\(field): can map v1 text and number fields only (status, state, title, subtitle, value, unit, icon, progress, progressLabel, pin)")
             }
-        case .push: break
+        case .push, .claude: break
         case let .system(metric):
             if !SystemMetric.all.contains(metric) { out.append("source.metric: " + Choices.notAllowed(metric, SystemMetric.all)) }
         case let .openai(url):

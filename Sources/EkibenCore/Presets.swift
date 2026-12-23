@@ -108,7 +108,7 @@ public struct Preset: Sendable, Identifiable {
 }
 
 public extension Preset {
-    static let all: [Preset] = [system, calendar, reminders, modelServer, agentJob, jsonURL, script]
+    static let all: [Preset] = [system, claudeCode, calendar, reminders, modelServer, agentJob, jsonURL, script]
 
     static func named(_ id: String) -> Preset? { all.first { $0.id == id } }
 
@@ -172,6 +172,16 @@ public extension Preset {
             let titles = ["overview": "System", "cpu": "CPU", "memory": "Memory", "disk": "Disk", "thermal": "Thermal"]
             return Widget(id: metric == "overview" ? "system" : metric, title: titles[metric] ?? metric.capitalized,
                           icon: SystemMetric.icon(metric), accent: .green, every: 5, source: .system(metric: metric))
+        })
+
+    static let claudeCode = Preset(
+        id: "claude-code", title: "Claude Code",
+        summary: "Which sessions wait for you, which work and which just finished. Click one to open it.",
+        details: "Built in, no script and no hooks: Ekiben asks the claude command. It sends the answer nowhere, and agents can't read it unless you allow it.",
+        icon: "sparkles.rectangle.stack", category: "Agents",
+        params: [Param(name: "title", summary: "widget title", fallback: "Claude Code")],
+        build: { p in
+            Widget(id: slug(p["title"]!), title: p["title"]!, icon: "sparkles.rectangle.stack", accent: .orange, every: 3, source: .claude)
         })
 
     static let agentJob = Preset(
