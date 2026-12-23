@@ -4,10 +4,20 @@ import Foundation
 /// CPU, memory, disk and thermal state of this Mac, read from the kernel, no script.
 public actor SystemStats {
     private var lastTicks: (busy: UInt64, total: UInt64)?
-    private var cpu: (value: Double?, at: Date)?
-    private var disk: (value: Double?, at: Date)?
+    private var cpu: (value: Double?, at: ContinuousClock.Instant)?
+    private var disk: (value: Double?, at: ContinuousClock.Instant)?
+    /// Time since boot, sleep included: setting the Mac's clock back can't keep an old reading alive.
+    private let now: @Sendable () -> ContinuousClock.Instant
+    private let readTicks: @Sendable () -> (busy: UInt64, total: UInt64)?
+    private let readDisk: @Sendable () -> Double?
 
-    public init() {}
+    public init() { self.init(now: { .now }) }
+
+    init(now: @escaping @Sendable () -> ContinuousClock.Instant,
+         readTicks: @escaping @Sendable () -> (busy: UInt64, total: UInt64)? = SystemStats.cpuTicks,
+         readDisk: @escaping @Sendable () -> Double? = SystemStats.diskUsed) {
+        (self.now, self.readTicks, self.readDisk) = (now, readTicks, readDisk)
+    }
 
     public func output(_ metric: String) -> Output {
         var out = Output()
@@ -63,18 +73,27 @@ public actor SystemStats {
 
     /// One reading for every card: each reading measures the time since the last, so cards reading in turn would each
     /// measure a different moment and disagree.
-    func cpuUsage(at now: Date = Date()) -> Double? {
-        if let cpu, now.timeIntervalSince(cpu.at) < Self.cpuShared { return cpu.value }
-        let value = readCPU()
+    func cpuUsage() -> Double? {
+        let now = now()
+        if let cpu, now - cpu.at < Self.cpuShared { return cpu.value }
+        let value = cpuSinceLast()
         cpu = (value, now)
         return value
     }
 
     /// Longer than half the default interval (5 s), so two cards out of step still share.
-    static let cpuShared: TimeInterval = 3
+    static let cpuShared: Duration = .seconds(3)
+    static let diskShared: Duration = .seconds(60)
 
     /// Busy share of all CPU ticks since the previous call (since boot on the first).
-    private func readCPU() -> Double? {
+    private func cpuSinceLast() -> Double? {
+        guard let ticks = readTicks() else { return nil }
+        defer { lastTicks = ticks }
+        guard let last = lastTicks, ticks.total > last.total else { return ticks.total > 0 ? Double(ticks.busy) / Double(ticks.total) : nil }
+        return Double(ticks.busy - last.busy) / Double(ticks.total - last.total)
+    }
+
+    static func cpuTicks() -> (busy: UInt64, total: UInt64)? {
         var info = host_cpu_load_info()
         var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
         let result = withUnsafeMutablePointer(to: &info) {
@@ -82,10 +101,8 @@ public actor SystemStats {
         }
         guard result == KERN_SUCCESS else { return nil }
         let user = UInt64(info.cpu_ticks.0), system = UInt64(info.cpu_ticks.1), idle = UInt64(info.cpu_ticks.2), nice = UInt64(info.cpu_ticks.3)
-        let busy = user + system + nice, total = busy + idle
-        defer { lastTicks = (busy, total) }
-        guard let last = lastTicks, total > last.total else { return total > 0 ? Double(busy) / Double(total) : nil }
-        return Double(busy - last.busy) / Double(total - last.total)
+        let busy = user + system + nice
+        return (busy, busy + idle)
     }
 
     /// Like Activity Monitor's "memory used": app + wired + compressed, over physical memory.
@@ -104,14 +121,15 @@ public actor SystemStats {
 
     /// Asking for the free space can enumerate volumes and query purgeable files, by far the slowest reading here, and
     /// it changes slowly: once a minute, and only when a card shows it.
-    func diskUsage(at now: Date = Date()) -> Double? {
-        if let disk, now.timeIntervalSince(disk.at) < 60 { return disk.value }
-        let value = Self.readDisk()
+    func diskUsage() -> Double? {
+        let now = now()
+        if let disk, now - disk.at < Self.diskShared { return disk.value }
+        let value = readDisk()
         disk = (value, now)
         return value
     }
 
-    private static func readDisk() -> Double? {
+    static func diskUsed() -> Double? {
         let home = FileManager.default.homeDirectoryForCurrentUser
         guard let values = try? home.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]),
               let total = values.volumeTotalCapacity, total > 0,

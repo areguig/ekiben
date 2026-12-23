@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import EkibenCore
 
@@ -109,10 +110,44 @@ import Testing
         #expect(SystemStats.cpuLevel(0.85) == .ok && SystemStats.cpuLevel(1) == .warn && SystemStats.cpuLevel(nil) == .muted)
     }
 
-    @Test func cardsShareOneCPUReading() async {
-        let system = SystemStats(), start = Date()
-        let first = await system.cpuUsage(at: start)
-        #expect(await system.cpuUsage(at: start.addingTimeInterval(2.5)) == first, "a card half an interval later agrees")
+    /// A Mac whose clock and readings the test sets; every reading differs from the last.
+    private final class FakeMac: Sendable {
+        private let state = Mutex((elapsed: Duration.zero, cpuReads: UInt64(0), diskReads: 0))
+        private let boot = ContinuousClock.now
+
+        var reads: (cpu: UInt64, disk: Int) { state.withLock { ($0.cpuReads, $0.diskReads) } }
+        func set(_ elapsed: Duration) { state.withLock { $0.elapsed = elapsed } }
+
+        var stats: SystemStats {
+            SystemStats(now: { self.boot + self.state.withLock { $0.elapsed } },
+                        // Busy for 10, 20, 30… of each 100 ticks.
+                        readTicks: { self.state.withLock { $0.cpuReads += 1; return (5 * $0.cpuReads * ($0.cpuReads + 1), 100 * $0.cpuReads) } },
+                        readDisk: { self.state.withLock { $0.diskReads += 1; return Double($0.diskReads) / 10 } })
+        }
+    }
+
+    @Test func cardsShareACPUReadingForThreeSeconds() async {
+        let mac = FakeMac(), stats = mac.stats
+        #expect(await stats.cpuUsage() == 0.1)
+        mac.set(.milliseconds(2999))
+        #expect(await stats.cpuUsage() == 0.1, "a card out of step agrees")
+        #expect(mac.reads.cpu == 1)
+        mac.set(.seconds(3))
+        #expect(await stats.cpuUsage() == 0.2, "the share since the last reading")
+        mac.set(.milliseconds(5999))
+        #expect(await stats.cpuUsage() == 0.2, "the time counts from the newest reading")
+        #expect(mac.reads.cpu == 2)
+    }
+
+    @Test func freeSpaceIsReadOnceAMinute() async {
+        let mac = FakeMac(), stats = mac.stats
+        #expect(await stats.output("disk").value == "10")
+        mac.set(.milliseconds(59_999))
+        #expect(await stats.output("overview").gauges?.last?.value == 0.1, "the overview and the Disk card share it")
+        #expect(mac.reads.disk == 1)
+        mac.set(.seconds(60))
+        #expect(await stats.output("disk").value == "20")
+        #expect(mac.reads.disk == 2)
     }
 
     @Test func systemMetricsAreInRange() async throws {
