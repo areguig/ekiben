@@ -56,6 +56,9 @@ public actor ClaudeSessions {
     private var seen: [String: Seen] = [:]
     private var looked = false
     private var last: (records: [Record], mark: String, at: Date)?
+    /// The read under way. Cards and previews share this source: whoever looks meanwhile gets the same answer, so an
+    /// older one never lands on top of a newer one.
+    private var reading: Task<Sample, Never>?
     private let run: Run
     private let mark: Mark
 
@@ -69,6 +72,15 @@ public actor ClaudeSessions {
         if let last, last.mark == mark, (0..<Self.longest).contains(now.timeIntervalSince(last.at)) {
             return .output(output(last.records, now: now))
         }
+        if let reading { return await reading.value }
+        // Its own task: one caller being cancelled doesn't take the answer from the others.
+        let task = Task { await read(path: path, mark: mark, now: now) }
+        reading = task
+        return await task.value
+    }
+
+    private func read(path: String, mark: String?, now: Date) async -> Sample {
+        defer { reading = nil }
         let result = await run(path)
         if result.cancelled { return .failed("cancelled") }
         if result.status == 127 { return .output(Self.unavailable) }

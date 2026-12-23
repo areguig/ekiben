@@ -100,6 +100,30 @@ import Testing
         #expect(runs.count == 5, "with nothing to go by, every look asks")
     }
 
+    /// A second look during a read, whose files have changed since, joins it: no second read can finish first and be
+    /// overwritten by the older answer. The next look reads again.
+    @Test func overlappingLooksShareOneRead() async throws {
+        func json(_ status: String) -> Data { Data(#"[{"cwd":"/w/a","kind":"interactive","startedAt":1,"sessionId":"a","pid":7,"status":"\#(status)"}]"#.utf8) }
+        let gate = Gate(), mark = Box("1")
+        let source = ClaudeSessions(run: { _ in .init(stdout: await gate.enter(), stderr: "", status: 0, timedOut: false) }, mark: { mark.value })
+        let first = Task { await source.sample(path: "", now: start) }
+        while await gate.entered < 1 { await Task.yield() }
+        mark.value = "2"
+        let second = Task { await source.sample(path: "", now: start + 1) }
+        for _ in 0..<1000 { await Task.yield() }
+        let reads = await gate.entered
+        try #require(reads == 1, "a second read could finish first")
+        await gate.answer(0, json("waiting"))
+        let answers = (await first.value, await second.value)
+        #expect(answers.0 == answers.1 && answers.0.output?.state == "1 waiting for you")
+
+        let third = Task { await source.sample(path: "", now: start + 3) }
+        while await gate.entered < 2 { await Task.yield() }
+        await gate.answer(1, json("busy"))
+        #expect(await third.value.output?.state == "1 working")
+        #expect(await source.sample(path: "", now: start + 4).output?.state == "1 working", "and that answer stays")
+    }
+
     @Test func aMissingOrOldClaudeSaysWhatToDo() async {
         func sample(_ status: Int32, _ text: String = "", timedOut: Bool = false) async -> Sample {
             await ClaudeSessions(run: { _ in .init(stdout: Data(text.utf8), stderr: "", status: status, timedOut: timedOut) }, mark: { "" }).sample(path: "")
@@ -140,6 +164,16 @@ import Testing
     }
 }
 
+/// Holds each read until the test answers it, in whatever order.
+private actor Gate {
+    private(set) var entered = 0
+    private var waiting: [Int: CheckedContinuation<Data, Never>] = [:]
+    func enter() async -> Data {
+        let index = entered; entered += 1
+        return await withCheckedContinuation { waiting[index] = $0 }
+    }
+    func answer(_ index: Int, _ data: Data) { waiting.removeValue(forKey: index)?.resume(returning: data) }
+}
 private final class Counter: @unchecked Sendable {
     private let lock = NSLock(); private var n = 0
     var count: Int { lock.withLock { n } }
