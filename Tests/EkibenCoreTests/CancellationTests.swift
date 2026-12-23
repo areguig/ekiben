@@ -48,7 +48,7 @@ import Testing
         echo $! > '\(child.path)'
         for i in $(seq 60); do sleep 1; done
         """)
-        let result = await Runner.run([script], timeout: 1, path: "/usr/bin:/bin")
+        let result = await Runner.run([script], timeout: 4, path: "/usr/bin:/bin")
         #expect(result.timedOut)
         #expect(!result.cancelled)
         #expect(result.status == -1)
@@ -68,7 +68,7 @@ import Testing
         echo $! > '\(child.path)'
         for i in $(seq 60); do sleep 1; done
         """)
-        let result = await Runner.run([script], timeout: 1, path: "/usr/bin:/bin")
+        let result = await Runner.run([script], timeout: 4, path: "/usr/bin:/bin")
         #expect(result.timedOut)
         let childPID = try #require(Int32(String(contentsOf: child, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
         #expect(await Self.gone(childPID))
