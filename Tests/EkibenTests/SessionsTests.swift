@@ -23,6 +23,14 @@ import Testing
         #expect(target(session()) == .nowhere)
     }
 
+    @Test func onlyTheBuiltInSourceOpensSessions() {
+        let sources: [Source] = [.push, .command(argv: ["/bin/x"], timeout: nil), .http(url: "http://localhost", map: nil),
+                                 .system(metric: "cpu"), .openai(url: "http://localhost"), .calendar(show: .events, calendars: nil)]
+        for source in sources { #expect(!WidgetCard.opensSessions(Widget(id: "a", title: "A", source: source), interactive: true)) }
+        let claude = Widget(id: "a", title: "A", source: .claude)
+        #expect(WidgetCard.opensSessions(claude, interactive: true) && !WidgetCard.opensSessions(claude, interactive: false))
+    }
+
     @Test func onlyAPlainIdGoesIntoACommand() {
         for bad in ["", "-x", "a b", "a;b", "$(x)", "a\n", "a/b", String(repeating: "a", count: 65)] {
             #expect(!SessionOpener.plain(bad))

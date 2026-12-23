@@ -2,8 +2,8 @@ import Foundation
 
 /// One Claude Code session as a card lists it. Only the built-in source makes these: a script's output can't carry
 /// one, so text from elsewhere never becomes something to click.
-public struct AgentSession: Codable, Sendable, Equatable, Identifiable {
-    public enum Phase: String, Codable, Sendable { case waiting, working, finished, failed, idle }
+public struct AgentSession: Sendable, Equatable, Identifiable {
+    public enum Phase: String, Sendable { case waiting, working, finished, failed, idle }
 
     public let id: String
     public var name: String
@@ -27,7 +27,7 @@ public struct AgentSession: Codable, Sendable, Equatable, Identifiable {
 }
 
 /// What the card lists, in order, and what it only counts: "2 more running".
-public struct SessionList: Codable, Sendable, Equatable {
+public struct SessionList: Sendable, Equatable {
     public var items: [AgentSession]
     public var more: String?
 

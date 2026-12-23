@@ -243,9 +243,12 @@ struct WidgetCard: View {
         .modifier(Tooltip(text: small ? output.map(HalfSlots.leftOut) : nil))
     }
 
+    /// Only the built-in source's own sessions can be opened, never data that reached another widget.
+    nonisolated static func opensSessions(_ widget: Widget, interactive: Bool) -> Bool { interactive && widget.source == .claude }
+
     /// A Small card lists no sessions, so the card's slots open the one that has waited longest.
     @ViewBuilder private func halfContent(_ tick: Tick) -> some View {
-        if interactive, let first = output?.sessions?.items.first, first.phase == .waiting {
+        if Self.opensSessions(widget, interactive: interactive), let first = output?.sessions?.items.first, first.phase == .waiting {
             Button { model.open(first, on: widget) } label: { halfSlots(tick).contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .help("Open \(first.name)")
@@ -259,7 +262,7 @@ struct WidgetCard: View {
         case nil:
             Text(widget.isPaused ? "Paused" : "Loading…").font(.callout).foregroundStyle(.secondary)
         case let .output(out) where out.sessions != nil:
-            SessionsView(list: out.sessions!, dimmed: tick.stale, open: interactive ? { model.open($0, on: widget) } : nil)
+            SessionsView(list: out.sessions!, dimmed: tick.stale, open: Self.opensSessions(widget, interactive: interactive) ? { model.open($0, on: widget) } : nil)
         case let .output(out):
             // Stale data stays readable but steps back, so it's never taken for live.
             OutputView(output: out, tint: tint, dimmed: tick.stale, stateInHeader: reportedAlert != nil)

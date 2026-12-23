@@ -275,6 +275,7 @@ final class AppModel {
 
     /// Brings a Claude Code session to the front; the card says so when it can't.
     func open(_ session: AgentSession, on widget: Widget) {
+        guard WidgetCard.opensSessions(widget, interactive: true) else { return }
         Task { card(widget).note = await SessionOpener.open(session, folder: FileManager.default.temporaryDirectory) }
     }
 

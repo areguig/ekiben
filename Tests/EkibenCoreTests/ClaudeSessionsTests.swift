@@ -106,23 +106,22 @@ import Testing
     /// overwritten by the older answer. The next look reads again.
     @Test func overlappingLooksShareOneRead() async throws {
         func json(_ status: String) -> Data { Data(#"[{"cwd":"/w/a","kind":"interactive","startedAt":1,"sessionId":"a","pid":7,"status":"\#(status)"}]"#.utf8) }
-        let gate = Gate(), mark = Box("1")
-        let source = ClaudeSessions(run: { _ in .init(stdout: await gate.enter(), stderr: "", status: 0, timedOut: false) }, mark: { mark.value })
+        let gate = Gate(later: json("busy")), mark = Box("1"), looks = Counter()
+        let source = ClaudeSessions(run: { _ in .init(stdout: await gate.enter(), stderr: "", status: 0, timedOut: false) },
+                                    mark: { looks.add(); return mark.value })
         let first = Task { await source.sample(path: "", now: start) }
         while await gate.entered < 1 { await Task.yield() }
         mark.value = "2"
         let second = Task { await source.sample(path: "", now: start + 1) }
-        for _ in 0..<1000 { await Task.yield() }
-        let reads = await gate.entered
-        try #require(reads == 1, "a second read could finish first")
-        await gate.answer(0, json("waiting"))
+        // A look reads the mark and then, without giving up the actor, joins a read or starts one. The first read can
+        // only end on that same actor, so by then the second look has decided.
+        while looks.count < 2 { await Task.yield() }
+        await gate.answer(json("waiting"))
+        // Only the first read is held. One started by mistake answers "busy" at once, so nothing is left hanging.
         let answers = (await first.value, await second.value)
+        #expect(await gate.entered == 1, "a second read could finish first")
         #expect(answers.0 == answers.1 && answers.0.output?.state == "1 waiting for you")
-
-        let third = Task { await source.sample(path: "", now: start + 3) }
-        while await gate.entered < 2 { await Task.yield() }
-        await gate.answer(1, json("busy"))
-        #expect(await third.value.output?.state == "1 running")
+        #expect(await source.sample(path: "", now: start + 3).output?.state == "1 running", "the next look reads again")
         #expect(await source.sample(path: "", now: start + 4).output?.state == "1 running", "and that answer stays")
     }
 
@@ -157,6 +156,16 @@ import Testing
         #expect(errors.problems.first?.contains("$.sessions: unknown field") == true)
     }
 
+    @Test func sessionsAreNeverSavedOrReadBack() throws {
+        let out = ClaudeSessions.card([AgentSession(id: "a", name: "Fix login", folder: "app", phase: .waiting, since: start, pid: 7)])
+        let data = try JSONEncoder().encode(out)
+        #expect(!String(decoding: data, as: UTF8.self).contains("Fix login"))
+        let again = try JSONDecoder().decode(Output.self, from: data)
+        #expect(again.sessions == nil && again.state == out.state && again.status == .warn)
+        let forged = Data(#"{"v":1,"state":"x","sessions":{"items":[{"id":"a","name":"n","folder":"f","phase":"waiting","since":0,"exact":true,"pid":7}]}}"#.utf8)
+        #expect(try JSONDecoder().decode(Output.self, from: forged).sessions == nil)
+    }
+
     @Test func theSourceIsPrivateAndTakesTheRow() throws {
         let widget = try Preset.claudeCode.make([:])
         #expect(widget.problems().isEmpty && !widget.sharedWithAgents)
@@ -166,15 +175,18 @@ import Testing
     }
 }
 
-/// Holds each read until the test answers it, in whatever order.
+/// Holds the first read until the test answers it, however long that takes; later reads answer at once.
 private actor Gate {
     private(set) var entered = 0
-    private var waiting: [Int: CheckedContinuation<Data, Never>] = [:]
+    private let later: Data
+    private var held: CheckedContinuation<Data, Never>?
+    init(later: Data) { self.later = later }
     func enter() async -> Data {
-        let index = entered; entered += 1
-        return await withCheckedContinuation { waiting[index] = $0 }
+        entered += 1
+        guard entered == 1 else { return later }
+        return await withCheckedContinuation { held = $0 }
     }
-    func answer(_ index: Int, _ data: Data) { waiting.removeValue(forKey: index)?.resume(returning: data) }
+    func answer(_ data: Data) { held?.resume(returning: data); held = nil }
 }
 private final class Counter: @unchecked Sendable {
     private let lock = NSLock(); private var n = 0
