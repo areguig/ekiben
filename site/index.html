@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" type="image/png" href="img/favicon.png">
-<title>Ekiben: your numbers and statuses, in the Mac menu bar</title>
-<meta name="description" content="Ekiben is a free, open-source Mac menu bar app. Click its icon and a small panel shows your next meeting, what's due, your Claude or Codex limits, a build, a stock: widgets you add from a short form.">
+<title>Ekiben: your Mac menu bar, packed your way</title>
+<meta name="description" content="Ekiben is a free, open-source Mac menu bar app. Tell your coding agent what you want to see and it builds the widget, or pick a ready-made one: your next meeting, your Claude or Codex limits, a build, a stock.">
 <meta name="color-scheme" content="light dark">
 <style>
 :root{
@@ -72,7 +72,10 @@ code,kbd,pre{font-family:var(--mono);font-size:.86em}
 @keyframes drop{from{opacity:0;transform:translateY(-10px) scale(.98);filter:blur(2px)}to{opacity:1;transform:none;filter:none}}
 .copy{position:relative;max-width:1280px;margin:0 auto;padding:clamp(56px,11vh,120px) 40px 0}
 .copy>div{max-width:610px}
-.lead{font-size:clamp(1.12rem,1.5vw,1.32rem);line-height:1.5;color:var(--ink2);margin-top:26px;max-width:34ch}
+.lead{font-size:clamp(1.12rem,1.5vw,1.32rem);line-height:1.5;color:var(--ink);margin-top:26px}
+/* Each sentence stays whole, so a line only breaks between them. */
+.lead span{display:inline-block}
+.what{color:var(--ink2);margin-top:14px;max-width:46ch}
 .get{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px;margin-top:36px}
 .dl{display:inline-flex;align-items:center;gap:12px;background:#fff;color:#12201b;text-decoration:none;font:600 1.08rem/1.2 var(--sys);
   padding:14px 22px 14px 16px;border-radius:13px;box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 8px 24px rgba(0,10,5,.3);white-space:nowrap;transition:transform .15s,box-shadow .15s}
@@ -207,8 +210,9 @@ footer p{max-width:58ch}
   </div>
   <div class="copy">
     <div>
-      <h1>Your numbers, in the menu bar.</h1>
-      <p class="lead">Click Ekiben’s icon and your own small panel drops down: the train that’s late, how much Claude you have left, the parcel on its way, the plant that needs water.</p>
+      <h1>Your menu bar, packed your way.</h1>
+      <p class="lead"><span>Tell your agent what you want to see.</span> <span>It builds the widget.</span></p>
+      <p class="what">Click Ekiben’s icon and your own small panel drops down: the train that’s late, how much Claude you have left, the plant that needs water.</p>
       <div class="get">
         <a class="dl" href="https://github.com/areguig/ekiben/releases/latest/download/Ekiben.dmg"><img src="img/icon.png" alt=""><span>Download for Mac<small>Free · Apple silicon · macOS 15 or later</small></span></a>
         <p class="brew"><span>or</span> brew install --cask areguig/tap/ekiben</p>
@@ -218,7 +222,7 @@ footer p{max-width:58ch}
   </div>
   <div class="steps">
     <div><h2><i>1</i>Install</h2><p>Drag Ekiben to Applications and open it. Its icon appears in the menu bar.</p></div>
-    <div><h2><i>2</i>Pick a widget</h2><p>Calendar, Reminders, Claude usage, This Mac… fill a short form, no code.</p></div>
+    <div><h2><i>2</i>Ask, or pick</h2><p>Tell your agent what you want. Or pick a ready-made widget and fill a short form, no code.</p></div>
     <div><h2><i>3</i>Glance</h2><p>Click the icon or press <kbd>⌥⌘E</kbd>. Pin one number to the menu bar itself.</p></div>
   </div>
 </header>
@@ -326,7 +330,7 @@ footer p{max-width:58ch}
   </section>
 
   <section class="end" aria-labelledby="h-end">
-    <h2 id="h-end">Put your numbers in the menu bar.</h2>
+    <h2 id="h-end">Pack your own menu bar.</h2>
     <div class="get">
       <a class="dl" href="https://github.com/areguig/ekiben/releases/latest/download/Ekiben.dmg"><img src="img/icon.png" alt=""><span>Download for Mac<small>Free · Apple silicon · macOS 15 or later</small></span></a>
       <p class="brew"><span>or</span> brew install --cask areguig/tap/ekiben</p>
