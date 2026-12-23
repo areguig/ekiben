@@ -38,13 +38,31 @@ final class Presenter: NSObject, NSWindowDelegate {
         panel.onCancel = { [weak self] in self?.hide() }
         NotificationCenter.default.addObserver(self, selector: #selector(placePanel), name: NSWindow.didResizeNotification, object: panel)
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        // Turned off in the middle of a movement, it stops there. These may be posted from any thread.
+        for (center, name) in [(NSWorkspace.shared.notificationCenter, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification),
+                               (NotificationCenter.default, Notification.Name.NSProcessInfoPowerStateDidChange)] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.settleIfUnwelcome() }
+            }
+        }
     }
+
+    /// Movement is welcome (the setting, Reduce Motion, Low Power Mode), and the icon is where it can be seen.
+    private var mayMove: Bool {
+        IconAnimator.allowed(setting: model.settings.animateIcon ?? true,
+                             reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                             lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, visible: seen != nil)
+    }
+
+    private func settleIfUnwelcome() { if animator.isPlaying, !mayMove { animator.settle() } }
 
     private func observe() {
         withObservationTracking {
             let now = model.glance
             // Setting the image makes macOS redraw the item, so only when the icon or its words change.
             if now != glance { let before = glance.icon; glance = now; drawIcon(from: before) }
+            // Read on every pass, so switching it off is noticed too.
+            if model.settings.animateIcon == false { settleIfUnwelcome() }
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -56,13 +74,7 @@ final class Presenter: NSObject, NSWindowDelegate {
         let image = TileGlyph.image(glance.icon)
         image.accessibilityDescription = glance.words.map { "\(name), \($0)" } ?? name
         button.toolTip = glance.words.map { "\(name): \($0)" } ?? name
-        // New words for the same state change nothing to see, so they never cut a movement short.
-        if before == glance.icon, animator.isPlaying { return animator.rest(on: image) }
-        animator.show(glance.icon, from: before, image: image, on: button, animated: IconAnimator.allowed(
-            setting: model.settings.animateIcon ?? true,
-            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-            lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
-            visible: button.window?.occlusionState.contains(.visible) == true))
+        animator.update(to: glance.icon, from: before, image: image, on: button, allowed: mayMove)
     }
 
     @objc private func clicked() {
@@ -126,22 +138,26 @@ final class Presenter: NSObject, NSWindowDelegate {
     /// links still work.
     private func placement() -> (screen: NSScreen, midX: CGFloat?, top: CGFloat) {
         if let current, current.midX == nil, NSScreen.screens.contains(current.screen) { return current }
-        if let button = item.button, let window = button.window, let screen = window.screen, item.isVisible,
-           window.occlusionState.contains(.visible) {
-            let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
-            if screen.frame.contains(NSPoint(x: anchor.midX, y: anchor.midY)), !Self.underNotch(anchor, on: screen) {
-                return (screen, anchor.midX, anchor.minY - 6)
-            }
-        }
+        if let seen { return (seen.screen, seen.anchor.midX, seen.anchor.minY - 6) }
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens[0]
         return (screen, nil, screen.visibleFrame.maxY - 6)
     }
 
-    /// Items that don't fit beside the notch are drawn behind it.
-    private static func underNotch(_ rect: NSRect, on screen: NSScreen) -> Bool {
-        guard let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else { return false }
-        return rect.midX > left.maxX && rect.midX < right.minX
+    /// Where the menu bar item is, while it can be seen. Its window alone doesn't say: it can be there, and count as
+    /// visible, with the item off the screen or behind the notch.
+    private var seen: (screen: NSScreen, anchor: NSRect)? {
+        guard let button = item.button, let window = button.window, let screen = window.screen else { return nil }
+        let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+        // Items that don't fit beside the notch are drawn behind it.
+        var notch: ClosedRange<CGFloat>?
+        if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea, left.maxX < right.minX { notch = left.maxX...right.minX }
+        return Self.isSeen(anchor, on: screen.frame, notch: notch, itemVisible: item.isVisible,
+                           windowVisible: window.occlusionState.contains(.visible)) ? (screen, anchor) : nil
+    }
+
+    static func isSeen(_ anchor: NSRect, on screen: NSRect, notch: ClosedRange<CGFloat>?, itemVisible: Bool, windowVisible: Bool) -> Bool {
+        itemVisible && windowVisible && screen.contains(NSPoint(x: anchor.midX, y: anchor.midY)) && notch?.contains(anchor.midX) != true
     }
 
     /// Its top edge stays put while the content grows or shrinks.

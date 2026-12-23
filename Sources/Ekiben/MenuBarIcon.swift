@@ -126,14 +126,26 @@ final class IconAnimator {
     /// The still image that takes over when the movement ends.
     private var resting: NSImage?
     var isPlaying: Bool { stage != nil }
-    private var lastRound: ContinuousClock.Instant?
+    private(set) var lastRound: ContinuousClock.Instant?
+    private weak var button: NSButton?
 
     /// The long movement plays once in five minutes at most: a widget that goes busy at every refresh must not nag.
     static func goesRound(since last: ContinuousClock.Instant?, now: ContinuousClock.Instant) -> Bool {
         last.map { now - $0 >= .seconds(300) } ?? true
     }
 
-    func rest(on image: NSImage) { resting = image }
+    /// The icon's one way in: a new state, or new words for the same one (`new == old`). Those change nothing to see,
+    /// so they never cut a movement short, unless movement stopped being welcome meanwhile.
+    func update(to new: IconState, from old: IconState, image: NSImage, on button: NSButton, allowed: Bool) {
+        if new == old, isPlaying, allowed { resting = image } else { show(new, from: old, image: image, on: button, animated: allowed) }
+    }
+
+    /// Ends a movement now, on its still image.
+    func settle() {
+        guard isPlaying else { return }
+        button?.image = resting
+        stop()
+    }
 
     /// Clicks go through to the button.
     private final class Stage: NSView {
@@ -147,8 +159,9 @@ final class IconAnimator {
     }
 
     /// Shows `new` with its still image, moving there from `old` when `animated`.
-    func show(_ new: IconState, from old: IconState, image: NSImage, on button: NSStatusBarButton, animated: Bool) {
+    private func show(_ new: IconState, from old: IconState, image: NSImage, on button: NSButton, animated: Bool) {
         stop()
+        self.button = button
         button.image = image
         guard animated, new != old, let cell = button.cell as? NSButtonCell else { return }
         let stage = Stage(frame: cell.imageRect(forBounds: button.bounds))
@@ -165,18 +178,17 @@ final class IconAnimator {
         let round = new == .busy && Self.goesRound(since: lastRound, now: now)
         if round { lastRound = now }
         CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self, weak button] in
+        CATransaction.setCompletionBlock { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.stage === stage else { return }
-                button?.image = self.resting
-                self.stop()
+                self.settle()
             }
         }
         button.effectiveAppearance.performAsCurrentDrawingAppearance { Self.play(new, from: old, round: round, in: stage) }
         CATransaction.commit()
     }
 
-    func stop() {
+    private func stop() {
         stage?.removeFromSuperview()
         stage = nil
     }

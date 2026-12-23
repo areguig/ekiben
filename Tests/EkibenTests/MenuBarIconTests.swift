@@ -41,6 +41,50 @@ import EkibenCore
         #expect(!IconAnimator.allowed(setting: true, reduceMotion: false, lowPower: false, visible: false))
     }
 
+    private func still(_ words: String) -> NSImage {
+        let image = TileGlyph.image(.busy)
+        image.accessibilityDescription = words
+        return image
+    }
+
+    /// Turned off mid-movement with the state unchanged, by the setting or with new words arriving: it stops at once on
+    /// the latest still image.
+    @Test func movementStopsWhenItIsNoLongerWelcome() {
+        let button = NSButton(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+        let animator = IconAnimator(), first = still("1 working"), second = still("2 working"), third = still("3 working")
+        animator.update(to: .busy, from: .calm, image: first, on: button, allowed: true)
+        #expect(animator.isPlaying && button.subviews.count == 1 && button.image !== first)
+        animator.update(to: .busy, from: .busy, image: second, on: button, allowed: true)
+        #expect(animator.isPlaying, "new words don't cut it short")
+        animator.settle()
+        #expect(!animator.isPlaying && button.subviews.isEmpty && button.image === second)
+
+        animator.update(to: .calm, from: .busy, image: first, on: button, allowed: true)
+        #expect(animator.isPlaying)
+        animator.update(to: .calm, from: .calm, image: third, on: button, allowed: false)
+        #expect(!animator.isPlaying && button.subviews.isEmpty && button.image === third)
+        animator.settle()
+        #expect(button.image === third, "nothing to settle")
+    }
+
+    /// A window can be visible with its item hidden, off the screen or behind the notch. Going busy there shows the still
+    /// image and leaves the long movement for the next time it can be seen.
+    @Test func anUnseenIconKeepsItsLongMovement() {
+        let screen = NSRect(x: 0, y: 0, width: 1500, height: 1000)
+        func seen(_ x: CGFloat, item: Bool = true, window: Bool = true) -> Bool {
+            Presenter.isSeen(NSRect(x: x, y: 976, width: 24, height: 24), on: screen, notch: 650...850, itemVisible: item, windowVisible: window)
+        }
+        #expect(seen(1200) && seen(600))
+        #expect(!seen(1200, item: false) && !seen(1200, window: false) && !seen(740) && !seen(-60) && !seen(1600))
+
+        let button = NSButton(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+        let animator = IconAnimator(), image = still("Working")
+        animator.update(to: .busy, from: .calm, image: image, on: button, allowed: seen(740))
+        #expect(!animator.isPlaying && animator.lastRound == nil && button.image === image)
+        animator.update(to: .busy, from: .calm, image: image, on: button, allowed: seen(1200))
+        #expect(animator.isPlaying && animator.lastRound != nil)
+    }
+
     /// Tiles slide one at a time into free space: they never overlap, and the round trip ends where it began.
     @Test func tilesNeverOverlapOnTheWay() {
         #expect(TileGlyph.turns.count == 17 && TileGlyph.turns.first == TileGlyph.turns.last)
