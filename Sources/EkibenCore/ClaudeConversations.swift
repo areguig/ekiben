@@ -87,20 +87,26 @@ struct ClaudeConversations {
     private struct Line: Decodable {
         struct Origin: Decodable { var kind: String? }
         struct Message: Decodable {
+            var id: String?
             var stop_reason: String?
             var content: Content?
         }
         struct Block: Decodable {
             struct Input: Decodable { struct Question: Decodable { var question: String? }; var questions: [Question]? }
             var type: String
+            /// A tool call's own id, and the one a result answers.
+            var id: String?
+            var answers: String?
             var text: String?
             var name: String?
             var input: Input?
 
-            private enum Key: String, CodingKey { case type, text, name, input }
+            private enum Key: String, CodingKey { case type, id, answers = "tool_use_id", text, name, input }
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: Key.self)
                 type = try c.decode(String.self, forKey: .type)
+                id = try? c.decode(String.self, forKey: .id)
+                answers = try? c.decode(String.self, forKey: .answers)
                 text = try? c.decode(String.self, forKey: .text)
                 name = try? c.decode(String.self, forKey: .name)
                 // Every tool has its own input; only the question menu's is of interest.
@@ -124,31 +130,42 @@ struct ClaudeConversations {
         var message: Message?
     }
 
-    /// Reads backwards from the end. The turn has to be over; then its last message, or that of an earlier turn as long
-    /// as only scripts and hooks spoke since: until the user does, the question is still open.
+    /// Reads backwards from the end. In a turn, only a question menu without its answer counts: Claude can call other
+    /// tools in the same message, and their results may come first. Once the turn is over, it is its last message, or that
+    /// of an earlier turn as long as only scripts and hooks spoke since: until the user does, the question is still open.
     static func find(in data: Data, whole: Bool) -> Found {
         let lines = data.split(separator: UInt8(ascii: "\n"))
         let decoder = JSONDecoder()
         var over = false
+        // In a turn: the tool calls that have their result, and the message they came from. Its parts are lines of their own.
+        var answered: Set<String?> = [], calling: String?
         // The first line of a part of the file is cut.
         for bytes in (whole ? lines[...] : lines.dropFirst()).reversed() {
             guard let line = try? decoder.decode(Line.self, from: Data(bytes)), line.isSidechain != true else { continue }
             let blocks = line.message?.content?.blocks ?? []
             if line.type == "assistant" {
-                if !over, let menu = blocks.last(where: { $0.name == "AskUserQuestion" })?.input?.questions?.first?.question,
+                if !over, calling == nil || calling == line.message?.id,
+                   let menu = blocks.last(where: { $0.name == "AskUserQuestion" && !answered.contains($0.id) })?.input?.questions?.first?.question,
                    let text = ClaudeSessions.clean(menu, limit: questionLimit), let at = date(line.timestamp) {
                     return .asks(Ask(text: text, at: at))
                 }
-                guard line.message?.stop_reason == "end_turn" else { if over { continue } else { return .no } }
+                guard line.message?.stop_reason == "end_turn" else {
+                    if over { continue }
+                    guard let id = line.message?.id, calling == nil || calling == id else { return .no }
+                    calling = id
+                    continue
+                }
+                guard over || (calling == nil && answered.isEmpty) else { return .no }
                 over = true
                 if let text = blocks.last(where: { $0.type == "text" })?.text, let question = question(in: text), let at = date(line.timestamp) {
                     return .asks(Ask(text: question, at: at))
                 }
             } else if line.type == "user" {
+                let results = blocks.filter { $0.type == "tool_result" }
+                if !over, !results.isEmpty { answered.formUnion(results.map(\.answers)); continue }
                 // Mid-turn, or the user has spoken.
-                let fromTool = blocks.contains { $0.type == "tool_result" }
                 let fromScript = line.isMeta == true || line.origin?.kind == "task-notification"
-                guard over, fromTool || fromScript else { return .no }
+                guard over, !results.isEmpty || fromScript else { return .no }
             }
         }
         return whole ? .no : .unknown

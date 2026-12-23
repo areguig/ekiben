@@ -52,6 +52,31 @@ import Testing
         #expect(find(human, menu, toolResult) == .no)
     }
 
+    /// Claude can call other tools along with the menu. Each call is a line of the same message, and results come in any order.
+    @Test func onlyItsOwnAnswerClosesAQuestionMenu() {
+        func call(_ name: String, _ id: String, message: String = "m1") -> String {
+            let input: [String: Any] = name == "AskUserQuestion" ? ["questions": [["question": "Which layout?"]]] : ["command": "ls"]
+            var entry = try! JSONSerialization.jsonObject(with: Data(line("assistant", [["type": "tool_use", "id": id, "name": name, "input": input]],
+                                                                          stop: "tool_use").utf8)) as! [String: Any]
+            entry["message"] = (entry["message"] as! [String: Any]).merging(["id": message]) { $1 }
+            return String(decoding: try! JSONSerialization.data(withJSONObject: entry), as: UTF8.self)
+        }
+        func result(_ id: String) -> String { line("user", [["type": "tool_result", "tool_use_id": id, "content": "x"]]) }
+        let menu = call("AskUserQuestion", "menu"), bash = call("Bash", "bash")
+
+        #expect(text(find(human, bash, menu, result("bash"))) == "Which layout?")
+        #expect(text(find(human, menu, bash, result("bash"))) == "Which layout?")
+        #expect(text(find(human, bash, result("bash"), menu)) == "Which layout?")
+        #expect(text(find(human, menu, bash)) == "Which layout?", "the other tool still runs")
+        #expect(find(human, bash, menu, result("menu")) == .no, "answered while the other tool still runs")
+        #expect(find(human, menu, bash, result("bash"), result("menu")) == .no)
+        #expect(find(human, menu, bash, result("menu"), result("bash")) == .no)
+        #expect(find(human, menu, result("bash"), human) == .no, "the user typed something else instead")
+        #expect(find(human, menu, call("Bash", "later", message: "m2"), result("later")) == .no, "Claude went on")
+        #expect(find("cut", bash, result("bash"), whole: false) == .unknown, "the menu may be further up")
+        #expect(find(says("Push?"), result("bash")) == .no, "not the end of a turn")
+    }
+
     @Test func theUnexpectedIsNoQuestion() {
         #expect(find("not json", "{}", #"{"type":"assistant"}"#) == .no)
         #expect(find(#"{"type":"assistant","timestamp":"soon","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Push?"}]}}"#) == .no)
