@@ -29,7 +29,26 @@ import Testing
             #expect(target(session(pid: nil, background: bad)) == .nowhere)
             #expect(target(session(), terminal: bad) == .nowhere)
         }
-        #expect(SessionOpener.script("1f") == "#!/bin/zsh -li\nexec claude attach 1f\n")
+        #expect(SessionOpener.script("1f") == "#!/bin/zsh -li\nrm -f -- \"$0\"\nexec claude attach 1f\n")
+    }
+
+    /// The terminal may read a script long after the click: two quick ones must each still hold their own session.
+    @Test func quickClicksEachOpenTheirOwnSession() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var asked: [URL] = []
+        for id in ["aaaa1111", "bbbb2222"] {
+            let accepted = try SessionOpener.attach(id, folder: folder) { asked.append($0); return true }
+            #expect(accepted)
+        }
+        let read = try asked.map { try String(contentsOf: $0, encoding: .utf8) }
+        #expect(read == [SessionOpener.script("aaaa1111"), SessionOpener.script("bbbb2222")])
+        #expect(asked.allSatisfy { FileManager.default.isExecutableFile(atPath: $0.path) })
+
+        let refused = try SessionOpener.attach("cccc3333", folder: folder) { _ in false }
+        #expect(!refused)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2, "a refused one leaves no file")
     }
 
     @Test func aVariableIsFoundAfterTheArguments() {

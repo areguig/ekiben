@@ -47,10 +47,7 @@ enum SessionOpener {
             if result.status != 0 { return "Herdr is open, but it can't show this terminal" }
         case let .attach(id):
             do {
-                let file = folder.appending(path: "open-session.command")
-                try script(id).write(to: file, atomically: true, encoding: .utf8)
-                try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
-                guard NSWorkspace.shared.open(file) else { return "Can't open a terminal window" }
+                guard try attach(id, folder: folder, open: { NSWorkspace.shared.open($0) }) else { return "Can't open a terminal window" }
             } catch { return "Can't open a terminal window: \(error.localizedDescription)" }
         case .nowhere:
             return "Can't find its window. It may run in tmux or over SSH."
@@ -58,8 +55,19 @@ enum SessionOpener {
         return nil
     }
 
-    /// A login shell, so `claude` is found as in the user's own terminal.
-    nonisolated static func script(_ id: String) -> String { "#!/bin/zsh -li\nexec claude attach \(id)\n" }
+    /// Opens a script of its own for each click: the terminal reads it some time after `open` returns, so a shared file
+    /// could already hold the next session.
+    nonisolated static func attach(_ id: String, folder: URL, open: (URL) -> Bool) throws -> Bool {
+        let file = folder.appending(path: "ekiben-session-\(UUID().uuidString).command")
+        try script(id).write(to: file, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+        if open(file) { return true }
+        try? FileManager.default.removeItem(at: file)
+        return false
+    }
+
+    /// A login shell, so `claude` is found as in the user's own terminal. It removes its own file first.
+    nonisolated static func script(_ id: String) -> String { "#!/bin/zsh -li\nrm -f -- \"$0\"\nexec claude attach \(id)\n" }
 
     @MainActor private static func show(_ app: URL) async -> Bool {
         (try? await NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())) != nil
