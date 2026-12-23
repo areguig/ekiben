@@ -33,6 +33,7 @@ struct PanelView: View {
         ScrollViewReader { proxy in
             panel(proxy)
         }
+        .environment(\.onScreen, layout.onScreen)
     }
 
     private func panel(_ proxy: ScrollViewProxy) -> some View {
@@ -299,9 +300,10 @@ struct LiveSummary: View {
     let hiding: Set<String>
     var subtitle = false
     let jump: (String) -> Void
+    @Environment(\.onScreen) private var onScreen
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 5)) { context in
+        TimelineView(CardClock(ticksFrom: onScreen ? .distantPast : nil, staleAt: nil)) { context in
             let summary = model.summary(hiding: hiding, now: context.date)
             SummaryLine(summary: summary, jump: jump)
                 .navigationSubtitle(subtitle ? summary.short : "")

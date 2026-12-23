@@ -32,6 +32,8 @@ final class Presenter: NSObject, NSWindowDelegate {
         drawIcon()
         observe()
         panel.delegate = self
+        // A snapshot renders the panel itself, without opening it.
+        if Launch.snapshot == nil { setShown(false) }
         panel.onCancel = { [weak self] in self?.hide() }
         NotificationCenter.default.addObserver(self, selector: #selector(placePanel), name: NSWindow.didResizeNotification, object: panel)
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -39,8 +41,9 @@ final class Presenter: NSObject, NSWindowDelegate {
 
     private func observe() {
         withObservationTracking {
-            attention = model.attention
-            drawIcon()
+            let now = model.attention
+            // Setting the image makes macOS redraw the item, so only when the dot or its words change.
+            if now != attention { attention = now; drawIcon() }
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -94,6 +97,11 @@ final class Presenter: NSObject, NSWindowDelegate {
         item.menu = nil
     }
 
+    private func setShown(_ shown: Bool) {
+        model.panelShown = shown
+        if layout.onScreen != shown { layout.onScreen = shown }
+    }
+
     func toggle() { panel.isVisible ? hide() : show() }
 
     /// Where this presentation hangs from, fixed while it's shown so content changes never move it to another display.
@@ -102,6 +110,7 @@ final class Presenter: NSObject, NSWindowDelegate {
     func show() {
         // The panel is reused: each opening looks whether a newer Ekiben was installed under this one.
         model.checkInstalledVersion()
+        setShown(true)
         current = nil
         let place = placement()
         current = place
@@ -118,6 +127,7 @@ final class Presenter: NSObject, NSWindowDelegate {
     func hide() {
         current = nil
         panel.orderOut(nil)
+        setShown(false)
         item.button?.highlight(false)
     }
 
@@ -214,4 +224,6 @@ struct VisualEffect: NSViewRepresentable {
 @MainActor @Observable
 final class PanelLayout {
     var available: CGFloat = 900
+    /// Set by the Presenter; a panel drawn without one (snapshots, tests) is always on screen.
+    var onScreen = true
 }

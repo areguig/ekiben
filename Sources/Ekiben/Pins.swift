@@ -7,6 +7,9 @@ import SwiftUI
 @MainActor
 final class Pins: NSObject {
     private var items: [String: NSStatusItem] = [:]
+    /// What each pin shows now: setting a status item's title makes macOS redraw it, so only a change is set.
+    private var shown: [String: Shown] = [:]
+    private struct Shown: Equatable { let title: String; let look: PinLook }
     private let model: AppModel
 
     init(model: AppModel) {
@@ -22,7 +25,7 @@ final class Pins: NSObject {
     private func observe() {
         withObservationTracking {
             stale = staleNow()
-            update(model.pinned, samples: model.state.samples)
+            update(model.pinned, samples: model.latest.samples)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -35,14 +38,14 @@ final class Pins: NSObject {
 
     private func staleNow() -> Set<String> {
         let now = Date()
-        return Set(model.pinned.map(\.id).filter { model.state.isStale($0, at: now) })
+        return Set(model.pinned.map(\.id).filter { model.latest.isStale($0, at: now) })
     }
 
     private func tick() {
         let now = staleNow()
         guard now != stale else { return }
         stale = now
-        update(model.pinned, samples: model.state.samples)
+        update(model.pinned, samples: model.latest.samples)
     }
 
     private func update(_ pinned: [Widget], samples: [String: Sample]) {
@@ -50,6 +53,7 @@ final class Pins: NSObject {
         for (id, item) in items where !ids.contains(id) {
             NSStatusBar.system.removeStatusItem(item)
             items[id] = nil
+            shown[id] = nil
         }
         for widget in pinned.reversed() {
             let item = items[widget.id] ?? {
@@ -59,9 +63,12 @@ final class Pins: NSObject {
             }()
             items[widget.id] = item
             let look = Self.look(widget, samples[widget.id], stale: stale.contains(widget.id))
-            item.button?.attributedTitle = Self.title(look)
-            item.button?.toolTip = look.said.map { "\(widget.title): \($0)" } ?? widget.title
-            item.button?.setAccessibilityLabel([widget.title, look.text, look.said].compactMap { $0 }.joined(separator: ", "))
+            if shown[widget.id] != Shown(title: widget.title, look: look) {
+                shown[widget.id] = Shown(title: widget.title, look: look)
+                item.button?.attributedTitle = Self.title(look)
+                item.button?.toolTip = look.said.map { "\(widget.title): \($0)" } ?? widget.title
+                item.button?.setAccessibilityLabel([widget.title, look.text, look.said].compactMap { $0 }.joined(separator: ", "))
+            }
             if item.menu == nil {
                 // Native items, built fresh each time the menu opens: arrow keys and VoiceOver reach every one.
                 let menu = NSMenu()
@@ -96,14 +103,14 @@ final class Pins: NSObject {
 
     fileprivate func fill(_ menu: NSMenu, for widget: Widget) {
         menu.removeAllItems()
-        let sample = model.state.sample(widget.id)
-        let look = Self.look(widget, sample, stale: model.state.isStale(widget.id))
+        let sample = model.latest.sample(widget.id)
+        let look = Self.look(widget, sample, stale: model.latest.isStale(widget.id))
         let header = NSMenuItem(title: widget.title, action: #selector(openPanel), keyEquivalent: "")
         header.target = self
         let text = NSMutableAttributedString(string: "\(widget.title)\t\(look.text)\n",
                                              attributes: [.font: NSFont.menuFont(ofSize: 0).withWeight(.semibold),
                                                           .paragraphStyle: Self.headerStyle])
-        text.append(NSAttributedString(string: Self.detail(sample, alert: model.alert(widget), updated: model.state.lastSuccess[widget.id], now: Date()),
+        text.append(NSAttributedString(string: Self.detail(sample, alert: model.alert(widget, in: model.latest), updated: model.latest.lastSuccess[widget.id], now: Date()),
                                        attributes: [.font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize),
                                                     .foregroundColor: NSColor.secondaryLabelColor]))
         header.attributedTitle = text
@@ -118,7 +125,7 @@ final class Pins: NSObject {
             case .separator: menu.addItem(.separator())
             case .refresh:
                 let item = self.entry(title: "Refresh Now", action: #selector(refresh(_:)), id: widget.id)
-                item.isEnabled = !model.state.refreshing.contains(widget.id)
+                item.isEnabled = !model.latest.refreshing.contains(widget.id)
                 menu.addItem(item)
             case .show: menu.addItem(self.entry(title: "Show in Ekiben", action: #selector(openPanel), id: widget.id))
             case .edit: menu.addItem(self.entry(title: "Edit Widget…", action: #selector(edit(_:)), id: widget.id))

@@ -7,9 +7,11 @@ import Observation
 /// (approve, run, pin, add, remove).
 @MainActor @Observable
 final class AppModel {
-    /// Everything the engine published. Views that draw cards read `widgets` and `card(_:)` instead, which change only
-    /// when their own part does.
+    /// The engine's state as the panel and the window show it; behind `latest` while neither is on screen. Views that
+    /// draw cards read `widgets` and `card(_:)` instead, which change only when their own part does.
     private(set) var state = Engine.State()
+    /// The engine's newest state, for the menu bar icon and the pins.
+    private(set) var latest = Engine.State()
     /// The widgets in order, set only when one of them changes (not on every sample).
     private(set) var widgets: [Widget] = []
     /// Widget files that can't be read, and unread reports: also set only when they change.
@@ -209,12 +211,27 @@ final class AppModel {
 
     func ask(_ request: String) { asker.ask(request) }
 
-    /// Takes a new engine state: each card's part goes to its own `CardState`, changed parts only.
+    /// The panel is on screen. True until the Presenter hides it, so a model without one always updates.
+    @ObservationIgnored var panelShown = true { didSet { catchUp() } }
+    @ObservationIgnored var windowShown = false { didSet { catchUp() } }
+
+    private func catchUp() { if panelShown || windowShown, state != latest { show(latest) } }
+
+    /// Takes a new engine state. The menu bar follows `latest`; the cards follow only while someone can see them, since
+    /// a hidden panel lays itself out on every change. Until every card has something to show they follow too, so the
+    /// first opening finds the panel ready.
     func apply(_ state: Engine.State) {
+        latest = state
+        let ready = state.widgets.allSatisfy { $0.isPaused || self.state.samples[$0.id] != nil }
+        if panelShown || windowShown || !ready || widgets != state.widgets || broken != state.broken { show(state) }
+        if unreadCount != state.unreadCount { unreadCount = state.unreadCount }
+    }
+
+    /// Gives each card its own part of the state, changed parts only.
+    private func show(_ state: Engine.State) {
         self.state = state
         if widgets != state.widgets { widgets = state.widgets }
         if broken != state.broken { broken = state.broken }
-        if unreadCount != state.unreadCount { unreadCount = state.unreadCount }
         for widget in state.widgets { card(widget).update(widget, from: state) }
         if cards.count > state.widgets.count {
             let ids = Set(state.widgets.map(\.id))
@@ -230,12 +247,12 @@ final class AppModel {
         cards[widget.id] = card
         return card
     }
-    var pinned: [Widget] { state.widgets.filter { $0.pinned == true } }
+    var pinned: [Widget] { latest.widgets.filter { $0.pinned == true } }
 
     /// The menu bar icon's dot: on when anything needs the user (the same cards the edges, the summary and the badges
     /// count, warnings included), a broken widget file or unread reports. Its words name what.
     var attention: String? {
-        Summary.attention(summary(), broken: state.broken.count, unread: state.unreadCount)
+        Summary.attention(summary(of: latest), broken: latest.broken.count, unread: latest.unreadCount)
     }
 
     func approve(_ widget: Widget) {

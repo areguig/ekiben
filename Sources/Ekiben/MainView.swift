@@ -237,7 +237,9 @@ extension AppModel {
     /// Owner-filtered attention: the same policy the summary, group badges and widget edges use.
     func needsUser(_ widget: Widget) -> Bool { alert(widget) != nil }
 
-    func alert(_ widget: Widget) -> CardAlert? {
+    func alert(_ widget: Widget) -> CardAlert? { alert(widget, in: state) }
+
+    func alert(_ widget: Widget, in state: Engine.State) -> CardAlert? {
         WidgetPresentation(sample: state.sample(widget.id), paused: widget.isPaused, alerts: widget.alertLevel).alert
     }
 }

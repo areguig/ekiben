@@ -151,8 +151,9 @@ struct Summary: Equatable {
 extension AppModel {
     /// The summary of every card, in the order they are drawn (ungrouped first, then by group), with the panel's
     /// hidden groups counted apart.
-    func summary(hiding hidden: Set<String> = [], now: Date = Date()) -> Summary {
-        Summary.make(WidgetSection.make(widgets).flatMap(\.widgets).map { widget in
+    func summary(of newest: Engine.State? = nil, hiding hidden: Set<String> = [], now: Date = Date()) -> Summary {
+        let state = newest ?? self.state
+        return Summary.make(WidgetSection.make(widgets).flatMap(\.widgets).map { widget in
             let group = widget.group?.trimmingCharacters(in: .whitespaces)
             return Summary.Card(id: widget.id, title: widget.title, sample: state.sample(widget.id),
                                 stale: state.isStale(widget.id, at: now), paused: widget.isPaused,

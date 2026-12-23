@@ -70,6 +70,33 @@ struct ViewLogicTests {
         #expect(PanelOverflow.hidden([new], frames: frames, visibleBottom: 519) == ["backup"])
     }
 
+    @Test @MainActor func cardsFollowOnlyWhileShownAndTheMenuBarAlways() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "ekiben-shown-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = AppModel(paths: Paths(root: root), serve: false)
+        let widget = Widget(id: "disk", title: "Disk", source: .push)
+        func state(_ value: String, _ status: Status) -> Engine.State {
+            var out = Output(); out.value = value; out.status = status
+            var state = Engine.State(); state.widgets = [widget]; state.samples = ["disk": .output(out)]
+            return state
+        }
+        model.panelShown = false
+        model.apply(state("50", .ok))
+        #expect(model.card(widget).sample?.output?.value == "50", "the hidden panel is ready before its first opening")
+        #expect(model.attention == nil)
+
+        model.apply(state("97", .error))
+        #expect(model.card(widget).sample?.output?.value == "50", "a hidden panel doesn't redraw")
+        #expect(model.attention == "Disk 97", "the dot does")
+
+        model.panelShown = true
+        #expect(model.card(widget).sample?.output?.value == "97", "opening catches up")
+        model.panelShown = false
+        model.windowShown = true
+        model.apply(state("98", .error))
+        #expect(model.card(widget).sample?.output?.value == "98", "the window counts as showing")
+    }
+
     @Test func libraryCategoryAndSearchNarrowTogether() {
         let all = Preset.all
         let system = all.first { $0.id == "system" }!, server = all.first { $0.id == "model-server" }!
