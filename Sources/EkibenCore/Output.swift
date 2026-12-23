@@ -52,6 +52,8 @@ public struct Output: Codable, Sendable, Equatable {
     public var gauges: [Gauge]?
     /// Text for the widget's own menu bar item when it is pinned; default: value + unit.
     public var pin: String?
+    /// The sessions of the built-in Claude Code source. Not a field of schema v1: a script that prints it is refused.
+    public var sessions: SessionList?
 
     public init() {}
 

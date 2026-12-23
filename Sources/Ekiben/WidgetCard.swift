@@ -9,6 +9,7 @@ extension Widget {
         case .command: "chevron.left.forwardslash.chevron.right"
         case .http: "network"
         case .push: "arrow.down.circle"
+        case .claude: "sparkles.rectangle.stack"
         case .system: "gauge.with.dots.needle.50percent"
         case .openai: "brain.head.profile"
         case let .calendar(show, _): show == .events ? "calendar" : "checklist"
@@ -58,7 +59,7 @@ struct WidgetCard: View {
             VStack(alignment: .leading, spacing: compact ? 6 : 12) {
                 header(tick)
                 if halfLayout {
-                    halfSlots(tick)
+                    halfContent(tick)
                     // An Automatic half card shows its few rows and gauges under the slots; a Small one leaves them to
                     // Details and VoiceOver.
                     if !small && !compact, case let .output(out)? = sample {
@@ -88,6 +89,8 @@ struct WidgetCard: View {
     private var ageShowsFrom: Date? {
         guard !widget.isPaused, let last = card.lastSuccess else { return nil }
         if case .push = widget.source { return last.addingTimeInterval(Freshness.quietAge) }
+        // A Small card of sessions says how long the first has waited; the full list has its own clock.
+        if halfLayout, small, output?.sessions?.items.first?.phase == .waiting { return .distantPast }
         switch sample {
         case .failed?, .schemaError?: return !compact && card.lastGood != nil ? .distantPast : nil
         default: return nil
@@ -152,9 +155,17 @@ struct WidgetCard: View {
                     Text(alert.word).font(.caption.weight(.semibold)).lineLimit(1)
                 }
                 .accessibilityElement(children: .combine)
+            } else if output?.sessions != nil, let output, let state = output.state, !halfLayout, !compact {
+                // Its sessions are the content: the state sits up here in every state, so it never moves.
+                HStack(spacing: 5) {
+                    StatusDot(status: output.status ?? .muted, dimmed: tick.stale)
+                    Text(state).font(.caption.weight(.semibold)).lineLimit(1)
+                        .foregroundStyle(OutputView.textStyle(output.status, dimmed: tick.stale))
+                }
+                .accessibilityElement(children: .combine)
             }
             if !halfLayout {
-                if compact, let output, !requiresExpandedContent {
+                if compact, let output, !requiresExpandedContent, output.sessions == nil || reportedAlert == nil {
                     CompactValue(output: output, dimmed: tick.stale)
                 }
                 Freshness(card: card, tick: tick)
@@ -198,7 +209,7 @@ struct WidgetCard: View {
     /// Compact cards have the line only, with the value at its start.
     private func halfSlots(_ tick: Tick) -> some View {
         // A Small card's main value may come from its first tile, gauge or row (HalfSlots.lead).
-        let output = self.output.map { HalfSlots.shown($0, small: small, compact: compact) }
+        let output = self.output.map { HalfSlots.shown($0, small: small, compact: compact, now: tick.now) }
         let slots = HalfSlots(output.map(Sample.output) ?? sample, compact: compact, paused: widget.isPaused, small: small)
         return VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .leading) {
@@ -232,10 +243,23 @@ struct WidgetCard: View {
         .modifier(Tooltip(text: small ? output.map(HalfSlots.leftOut) : nil))
     }
 
+    /// A Small card lists no sessions, so the card's slots open the one that has waited longest.
+    @ViewBuilder private func halfContent(_ tick: Tick) -> some View {
+        if interactive, let first = output?.sessions?.items.first, first.phase == .waiting {
+            Button { model.open(first, on: widget) } label: { halfSlots(tick).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .help("Open \(first.name)")
+        } else {
+            halfSlots(tick)
+        }
+    }
+
     @ViewBuilder private func content(_ tick: Tick) -> some View {
         switch sample {
         case nil:
             Text(widget.isPaused ? "Paused" : "Loading…").font(.callout).foregroundStyle(.secondary)
+        case let .output(out) where out.sessions != nil:
+            SessionsView(list: out.sessions!, dimmed: tick.stale, open: interactive ? { model.open($0, on: widget) } : nil)
         case let .output(out):
             // Stale data stays readable but steps back, so it's never taken for live.
             OutputView(output: out, tint: tint, dimmed: tick.stale, stateInHeader: reportedAlert != nil)
@@ -503,6 +527,7 @@ struct HalfSlots: Equatable {
         switch sample {
         case let .output(out)?:
             if compact { line = .compactValue }
+            else if small, out.sessions != nil, !(out.rows ?? []).isEmpty { line = .firstRow }
             else if out.value != nil && Self.word(out) != nil { line = .state }
             else if small, !(out.rows ?? []).isEmpty { line = .firstRow }
             else { line = .age }
@@ -521,8 +546,8 @@ struct HalfSlots: Equatable {
 
     /// The output a half cell draws: a Small card's lead (below); compact cards show their pin or state, never a
     /// value, so they keep every item in its list.
-    nonisolated static func shown(_ output: Output, small: Bool, compact: Bool) -> Output {
-        small && !compact ? lead(output) : output
+    nonisolated static func shown(_ output: Output, small: Bool, compact: Bool, now: Date = Date()) -> Output {
+        small && !compact ? lead(output, now: now) : output
     }
 
     /// What a Small card shows as its main value. A source with no value and no state of its own gives its first tile,
@@ -531,7 +556,8 @@ struct HalfSlots: Equatable {
     /// this, a Small card of tiles or rows showed only a word, or nothing. A sparkline is already a main value, and
     /// its points are read in the output's unit, so a card with one is left as it is. A warning or error on the item
     /// becomes the card's, so its line still says so ("Error") and VoiceOver reads it.
-    nonisolated static func lead(_ output: Output) -> Output {
+    nonisolated static func lead(_ output: Output, now: Date = Date()) -> Output {
+        if let sessions = output.sessions { return lead(output, sessions, now: now) }
         guard output.value == nil, output.state == nil, (output.spark?.count ?? 0) < 2 else { return output }
         var out = output
         func rest<T>(_ list: [T]) -> [T]? { list.count > 1 ? Array(list.dropFirst()) : nil }
@@ -555,6 +581,21 @@ struct HalfSlots: Equatable {
         return out
     }
 
+    /// "2 waiting", with who has waited longest and since when on the line above. With nobody waiting or working its state is the answer.
+    private nonisolated static func lead(_ output: Output, _ sessions: SessionList, now: Date) -> Output {
+        guard output.status == .warn || output.status == .busy, let state = output.state,
+              let count = state.split(separator: " ").first else { return output }
+        var out = output
+        out.value = String(count)
+        out.unit = output.status == .warn ? "waiting" : "working"
+        out.state = nil
+        out.rows = sessions.items.map { session in
+            let time = session.phase == .waiting ? SessionRow.time(session, now: now) : ""
+            return Row(label: session.name, value: time.isEmpty ? session.reason ?? session.folder : time)
+        }
+        return out
+    }
+
     /// The state a half cell shows: the source's own words, else the word for a warning or error, so a card that
     /// keeps its half cell while warning still says so in words.
     nonisolated static func word(_ output: Output) -> String? {
@@ -563,6 +604,7 @@ struct HalfSlots: Equatable {
 
     /// A Small card's tooltip: what it leaves out and where it is. Empty when nothing is left out.
     nonisolated static func leftOut(_ output: Output) -> String {
+        guard output.sessions == nil else { return "" }
         func count(_ n: Int, _ word: String) -> String? { n > 0 ? "\(n) \(word)\(n == 1 ? "" : "s")" : nil }
         let parts = [count((output.rows ?? []).count, "row"), count((output.gauges ?? []).count, "gauge"),
                      count((output.tiles ?? []).count, "tile")].compactMap { $0 }

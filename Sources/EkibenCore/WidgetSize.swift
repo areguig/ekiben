@@ -25,6 +25,7 @@ public enum AutoSize {
     /// Whether the output fits a half cell `halfWidth` points wide. `measure` gives a string's width in the row font;
     /// nil (or no width) falls back to counting characters.
     public static func fitsHalf(_ output: Output, halfWidth: Double?, measure: ((String) -> Double)?) -> Bool {
+        if output.sessions != nil { return false }
         let rows = output.rows ?? [], gauges = output.gauges ?? []
         guard rows.count <= maxRows, gauges.count <= maxGauges, (output.tiles ?? []).isEmpty,
               output.subtitle == nil, output.progress == nil else { return false }

@@ -286,6 +286,7 @@ struct WidgetEditor: View {
         case .push: "Pushed by agents (set_state) and scripts (POST /state)"
         case let .system(metric): "Built in: \(metric)"
         case let .openai(url): "Model server at \(url)"
+        case .claude: "Built in: Claude Code sessions"
         case let .calendar(show, calendars):
             (show == .events ? "Events from " : "Reminders from ") + (calendars?.joined(separator: ", ") ?? "every \(show == .events ? "calendar" : "list")")
         }
