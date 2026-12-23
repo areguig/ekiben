@@ -1,6 +1,8 @@
 # Ekiben
 
-Widgets for numbers and status in your Mac’s menu bar.
+**Your menu bar, packed your way.** Tell your agent what you want to see. It builds the widget.
+
+Ekiben is a Mac menu bar app: click its icon and a small panel shows your own numbers and statuses. No agent? Pick a ready-made widget and fill in a short form.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/panel-dark.png">
