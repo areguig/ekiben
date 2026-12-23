@@ -39,7 +39,7 @@ struct SessionRow: View {
             Button { open(session) } label: { row }
                 .buttonStyle(.plain)
                 .onHover { hovering = $0 }
-                .help("Open \(session.name)")
+                .help(session.question ?? "Open \(session.name)")
                 .accessibilityLabel(Self.spoken(session, now: now))
                 .accessibilityHint("Opens the session")
         } else {
@@ -70,6 +70,10 @@ struct SessionRow: View {
                     if open != nil { Text("Open").fontWeight(.medium).foregroundStyle(hovering ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)) }
                 }
                 .font(.caption).lineLimit(1)
+                if let question = session.question {
+                    Text(question).font(.callout).foregroundStyle(dimmed ? .secondary : .primary)
+                        .lineLimit(3).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+                }
             }
         } else {
             HStack(spacing: 6) {
@@ -111,7 +115,7 @@ struct SessionRow: View {
     nonisolated static func spoken(_ session: AgentSession, now: Date) -> String {
         let time = time(session, now: now)
         return switch session.phase {
-        case .waiting: [session.name, session.reason ?? "Needs an answer", session.folder, time].filter { !$0.isEmpty }.joined(separator: ", ")
+        case .waiting: [session.name, session.reason ?? "Needs an answer", session.question ?? "", session.folder, time].filter { !$0.isEmpty }.joined(separator: ", ")
         case .working: "\(session.name), running, \(session.folder)"
         case .idle: "\(session.name), idle, \(session.folder)"
         case .finished, .failed: "\(session.name), \(detail(session, now: now)), \(session.folder)"

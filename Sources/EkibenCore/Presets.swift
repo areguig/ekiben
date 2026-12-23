@@ -177,7 +177,7 @@ public extension Preset {
     static let claudeCode = Preset(
         id: "claude-code", title: "Claude Code",
         summary: "Which sessions wait for you, which work and which just finished. Click one to open it.",
-        details: "Built in, no script and no hooks: Ekiben asks the claude command. It sends the answer nowhere, and agents can't read it unless you allow it.",
+        details: "Built in, no script and no hooks: Ekiben asks the claude command, and reads the end of a conversation to show you its question. It saves and sends none of it, and agents can't read it unless you allow it.",
         icon: "sparkles.rectangle.stack", category: "Agents",
         params: [Param(name: "title", summary: "widget title", fallback: "Claude Code")],
         build: { p in
