@@ -26,7 +26,7 @@ public struct AgentSession: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
-/// What the card lists, in order, and what it only counts: "2 more working".
+/// What the card lists, in order, and what it only counts: "2 more running".
 public struct SessionList: Codable, Sendable, Equatable {
     public var items: [AgentSession]
     public var more: String?
@@ -50,7 +50,7 @@ public actor ClaudeSessions {
     /// blocked at the first look is counted apart, or the card would never be calm.
     static let forgotten: TimeInterval = 86400
     static let finishedFor: TimeInterval = 3600
-    static let waitingShown = 4, workingShown = 4, finishedShown = 2, idleShown = 3
+    static let shown = 6, finishedShown = 2
 
     private struct Seen { var phase: AgentSession.Phase?; var reason: String?; var since: Date; var exact: Bool }
     private var seen: [String: Seen] = [:]
@@ -207,17 +207,15 @@ public actor ClaudeSessions {
         let finished = all(.finished, .failed).sorted { $0.since > $1.since }
         let idle = all(.idle).sorted { ($0.name, $0.id) < ($1.name, $1.id) }
 
-        var items = Array(waiting.prefix(waitingShown))
-        if waiting.isEmpty { items += working.prefix(workingShown) }
-        items += finished.prefix(finishedShown)
-        if items.isEmpty { items += idle.prefix(idleShown) }
+        // Every open session has its row while there is room, so the list matches what is open on the Mac.
+        let items = Array((waiting + working + finished.prefix(finishedShown) + idle).prefix(Self.shown))
 
         let shown = Set(items.map(\.id))
         func more(_ list: [AgentSession], _ word: String) -> String? {
             let left = list.filter { !shown.contains($0.id) }.count
             return left == 0 ? nil : "\(left)\(left < list.count ? " more" : "") \(word)"
         }
-        let counts = [more(waiting, "waiting"), more(working, "working"), more(finished, "finished"), more(idle, "idle"),
+        let counts = [more(waiting, "waiting"), more(working, "running"), more(finished, "finished"), more(idle, "idle"),
                       old == 0 ? nil : "\(old) old background session\(old == 1 ? "" : "s")"].compactMap { $0 }
 
         var out = Output()
@@ -225,7 +223,8 @@ public actor ClaudeSessions {
         if !waiting.isEmpty {
             out.status = .warn; out.state = "\(waiting.count) waiting for you"; out.pin = "\(waiting.count) waiting"
         } else if !working.isEmpty {
-            out.status = .busy; out.state = "\(working.count) working"
+            // Not "working": Claude Code says busy both for a turn and for a background script left running after one.
+            out.status = .busy; out.state = "\(working.count) running"
         } else {
             out.status = .muted; out.state = sessions.isEmpty ? "No sessions open" : "Nothing running"
         }

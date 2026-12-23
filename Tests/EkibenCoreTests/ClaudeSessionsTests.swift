@@ -18,11 +18,11 @@ import Testing
         let out = await source.output([record("a", "waiting", waitingFor: "input needed"), record("b", "waiting", waitingFor: "permission prompt"),
                                        record("c", "busy")], now: start + 70)
         #expect(out.status == .warn && out.state == "2 waiting for you" && out.pin == "2 waiting")
-        #expect(out.sessions?.items.map(\.name) == ["b", "a"])
-        #expect(out.sessions?.items.map(\.reason) == ["Needs permission", "Has a question"])
-        #expect(out.sessions?.items.map(\.since) == [start + 10, start + 70])
+        #expect(out.sessions?.items.map(\.name) == ["b", "a", "c"])
+        #expect(out.sessions?.items.map(\.reason) == ["Needs permission", "Has a question", nil])
+        #expect(out.sessions?.items.prefix(2).map(\.since) == [start + 10, start + 70])
         #expect(out.sessions?.items.first?.folder == "b-folder")
-        #expect(out.sessions?.more == "1 working")
+        #expect(out.sessions?.more == nil)
     }
 
     @Test func aWaitAlreadyThereAtTheFirstLookIsNotExact() async {
@@ -45,7 +45,7 @@ import Testing
         #expect(done.sessions?.items.first?.phase == .finished && done.sessions?.items.first?.since == start + 20)
         #expect(await source.output([record("a", "idle")], now: start + 3000) == done, "nothing changed, so nothing is redrawn")
         #expect(await source.output([record("a", "idle")], now: start + 3700).sessions?.items.first?.phase == .idle)
-        #expect(await source.output([record("a", "busy")], now: start + 3710).state == "1 working")
+        #expect(await source.output([record("a", "busy")], now: start + 3710).state == "1 running")
     }
 
     @Test func backgroundSessionsLeftLongAgoDontKeepTheCardOrange() async {
@@ -75,10 +75,12 @@ import Testing
             (0..<count).map { AgentSession(id: "\(phase)\($0)", name: "\($0)", folder: "f", phase: phase, since: start + Double($0)) }
         }
         let waiting = ClaudeSessions.card(many(.waiting, 6) + many(.working, 2) + many(.idle, 1))
-        #expect(waiting.sessions?.items.count == 4)
-        #expect(waiting.sessions?.more == "2 more waiting · 2 working · 1 idle")
-        let working = ClaudeSessions.card(many(.working, 6))
-        #expect(working.status == .busy && working.state == "6 working" && working.sessions?.more == "2 more working")
+        #expect(waiting.sessions?.items.map(\.phase) == Array(repeating: .waiting, count: 6))
+        #expect(waiting.sessions?.more == "2 running · 1 idle")
+        let running = ClaudeSessions.card(many(.idle, 3) + many(.finished, 4) + many(.working, 3))
+        #expect(running.status == .busy && running.state == "3 running")
+        #expect(running.sessions?.items.map(\.phase) == [.working, .working, .working, .finished, .finished, .idle])
+        #expect(running.sessions?.more == "2 more finished · 2 more idle")
         #expect(ClaudeSessions.card([]).sessions == SessionList())
     }
 
@@ -120,8 +122,8 @@ import Testing
         let third = Task { await source.sample(path: "", now: start + 3) }
         while await gate.entered < 2 { await Task.yield() }
         await gate.answer(1, json("busy"))
-        #expect(await third.value.output?.state == "1 working")
-        #expect(await source.sample(path: "", now: start + 4).output?.state == "1 working", "and that answer stays")
+        #expect(await third.value.output?.state == "1 running")
+        #expect(await source.sample(path: "", now: start + 4).output?.state == "1 running", "and that answer stays")
     }
 
     @Test func aMissingOrOldClaudeSaysWhatToDo() async {

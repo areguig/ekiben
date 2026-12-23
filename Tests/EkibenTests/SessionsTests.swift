@@ -73,9 +73,10 @@ import Testing
         #expect(SessionRow.time(session(ago: 7300, exact: false), now: now) == "2+ h")
         #expect(SessionRow.detail(session(.finished), now: now) == "Finished 5 min ago")
         #expect(SessionRow.detail(session(.failed, ago: 3), now: now) == "Failed just now")
-        #expect(SessionRow.detail(session(.working), now: now) == "app")
+        #expect(SessionRow.detail(session(.working), now: now) == "Running · app")
+        #expect(SessionRow.detail(session(.idle), now: now) == "Idle · app")
         #expect(SessionRow.spoken(session(), now: now) == "Fix login, Has a question, app, 5 min")
-        #expect(SessionRow.spoken(session(.working), now: now) == "Fix login, working, app")
+        #expect(SessionRow.spoken(session(.working), now: now) == "Fix login, running, app")
     }
 
     @Test func aSmallCardCountsAndNamesTheFirst() {

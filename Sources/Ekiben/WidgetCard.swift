@@ -587,7 +587,7 @@ struct HalfSlots: Equatable {
               let count = state.split(separator: " ").first else { return output }
         var out = output
         out.value = String(count)
-        out.unit = output.status == .warn ? "waiting" : "working"
+        out.unit = output.status == .warn ? "waiting" : "running"
         out.state = nil
         out.rows = sessions.items.map { session in
             let time = session.phase == .waiting ? SessionRow.time(session, now: now) : ""

@@ -99,9 +99,11 @@ struct SessionRow: View {
         return parts[0] + (session.exact ? " " : "+ ") + parts[1]
     }
 
-    /// The end of a one-line row: "Finished 5 min ago", else its folder.
+    /// The end of a one-line row: "Finished 5 min ago", "Running · website".
     nonisolated static func detail(_ session: AgentSession, now: Date) -> String {
-        guard session.phase == .finished || session.phase == .failed else { return session.folder }
+        guard session.phase == .finished || session.phase == .failed else {
+            return (session.phase == .working ? "Running" : "Idle") + " · \(session.folder)"
+        }
         let time = time(session, now: now)
         return (session.phase == .failed ? "Failed " : "Finished ") + (time == "now" ? "just now" : "\(time) ago")
     }
@@ -110,7 +112,7 @@ struct SessionRow: View {
         let time = time(session, now: now)
         return switch session.phase {
         case .waiting: [session.name, session.reason ?? "Needs an answer", session.folder, time].filter { !$0.isEmpty }.joined(separator: ", ")
-        case .working: "\(session.name), working, \(session.folder)"
+        case .working: "\(session.name), running, \(session.folder)"
         case .idle: "\(session.name), idle, \(session.folder)"
         case .finished, .failed: "\(session.name), \(detail(session, now: now)), \(session.folder)"
         }
