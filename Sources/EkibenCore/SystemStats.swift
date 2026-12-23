@@ -4,6 +4,8 @@ import Foundation
 /// CPU, memory, disk and thermal state of this Mac, read from the kernel, no script.
 public actor SystemStats {
     private var lastTicks: (busy: UInt64, total: UInt64)?
+    private var cpu: (value: Double?, at: Date)?
+    private var disk: (value: Double?, at: Date)?
 
     public init() {}
 
@@ -13,24 +15,22 @@ public actor SystemStats {
         switch metric {
         case "cpu":
             let cpu = cpuUsage()
-            out.value = percent(cpu); out.unit = "%"; out.status = Self.level(cpu)
+            out.value = percent(cpu); out.unit = "%"; out.status = Self.cpuLevel(cpu)
         case "memory":
             let memory = Self.memoryUsage()
             out.value = percent(memory); out.unit = "% used"; out.status = Self.level(memory)
         case "disk":
-            let disk = Self.diskUsage()
+            let disk = diskUsage()
             out.value = percent(disk); out.unit = "% used"; out.status = Self.level(disk)
         case "thermal":
             let (word, status) = Self.thermal()
             out.value = word; out.status = status
         default:
-            // Disk capacity can enumerate APFS volumes and query CacheDelete. Only read it when displayed.
-            let cpu = cpuUsage(), memory = Self.memoryUsage(), disk = Self.diskUsage()
-            out.gauges = [Gauge(label: "CPU", value: cpu ?? 0, status: Self.level(cpu)),
+            let cpu = cpuUsage(), memory = Self.memoryUsage(), disk = diskUsage()
+            out.gauges = [Gauge(label: "CPU", value: cpu ?? 0, status: Self.cpuLevel(cpu)),
                           Gauge(label: "Memory", value: memory ?? 0, status: Self.level(memory)),
                           Gauge(label: "Disk", value: disk ?? 0, status: Self.level(disk))]
-            let (word, status) = Self.thermal()
-            if status != .ok { out.state = "Thermal: \(word)"; out.status = status }
+            (out.state, out.status) = Self.overview(memory: memory, disk: disk, thermal: Self.thermal())
         }
         return out
     }
@@ -43,8 +43,38 @@ public actor SystemStats {
         return x < 0.7 ? .ok : (x < 0.9 ? .warn : .error)
     }
 
+    /// A busy CPU is a Mac at work, not a problem: a warning only near the top, never an error.
+    static func cpuLevel(_ x: Double?) -> Status {
+        guard let x else { return .muted }
+        return x < 0.9 ? .ok : .warn
+    }
+
+    /// The overview says what its red rings say, so a full disk is never counted as fine.
+    static func overview(memory: Double?, disk: Double?, thermal: (word: String, status: Status)) -> (state: String?, status: Status?) {
+        var full: [String] = []
+        for (name, value) in [("Disk", disk), ("Memory", memory)] where level(value) == .error {
+            full.append("\(name) \(ValueText.percent(value ?? 0))% full")
+        }
+        if thermal.status != .ok { full.append("Thermal: \(thermal.word)") }
+        guard !full.isEmpty else { return (nil, nil) }
+        let error = level(disk) == .error || level(memory) == .error || thermal.status == .error
+        return (full.joined(separator: " · "), error ? .error : thermal.status)
+    }
+
+    /// One reading for every card: each reading measures the time since the last, so cards reading in turn would each
+    /// measure a different moment and disagree.
+    func cpuUsage(at now: Date = Date()) -> Double? {
+        if let cpu, now.timeIntervalSince(cpu.at) < Self.cpuShared { return cpu.value }
+        let value = readCPU()
+        cpu = (value, now)
+        return value
+    }
+
+    /// Longer than half the default interval (5 s), so two cards out of step still share.
+    static let cpuShared: TimeInterval = 3
+
     /// Busy share of all CPU ticks since the previous call (since boot on the first).
-    func cpuUsage() -> Double? {
+    private func readCPU() -> Double? {
         var info = host_cpu_load_info()
         var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
         let result = withUnsafeMutablePointer(to: &info) {
@@ -72,7 +102,16 @@ public actor SystemStats {
         return min(max(used / Double(ProcessInfo.processInfo.physicalMemory), 0), 1)
     }
 
-    static func diskUsage() -> Double? {
+    /// Asking for the free space can enumerate volumes and query purgeable files, by far the slowest reading here, and
+    /// it changes slowly: once a minute, and only when a card shows it.
+    func diskUsage(at now: Date = Date()) -> Double? {
+        if let disk, now.timeIntervalSince(disk.at) < 60 { return disk.value }
+        let value = Self.readDisk()
+        disk = (value, now)
+        return value
+    }
+
+    private static func readDisk() -> Double? {
         let home = FileManager.default.homeDirectoryForCurrentUser
         guard let values = try? home.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]),
               let total = values.volumeTotalCapacity, total > 0,

@@ -98,6 +98,23 @@ import Testing
         #expect(errors.problems == ["map.value: nothing at $.nope"])
     }
 
+    @Test func theOverviewSaysWhatItsRedRingsSay() {
+        let calm = SystemStats.overview(memory: 0.8, disk: 0.77, thermal: ("Nominal", .ok))
+        #expect(calm.state == nil && calm.status == nil, "orange rings don't ask for you")
+        let full = SystemStats.overview(memory: 0.5, disk: 0.97, thermal: ("Nominal", .ok))
+        #expect(full.state == "Disk 97% full" && full.status == .error)
+        let hot = SystemStats.overview(memory: 0.95, disk: 0.5, thermal: ("Serious", .warn))
+        #expect(hot.state == "Memory 95% full · Thermal: Serious" && hot.status == .error)
+        #expect(SystemStats.overview(memory: nil, disk: nil, thermal: ("Serious", .warn)).status == .warn)
+        #expect(SystemStats.cpuLevel(0.85) == .ok && SystemStats.cpuLevel(1) == .warn && SystemStats.cpuLevel(nil) == .muted)
+    }
+
+    @Test func cardsShareOneCPUReading() async {
+        let system = SystemStats(), start = Date()
+        let first = await system.cpuUsage(at: start)
+        #expect(await system.cpuUsage(at: start.addingTimeInterval(2.5)) == first, "a card half an interval later agrees")
+    }
+
     @Test func systemMetricsAreInRange() async throws {
         let home = try TempHome()
         let sampler = sampler(home)
