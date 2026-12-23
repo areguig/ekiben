@@ -15,7 +15,7 @@ struct PanelView: View {
     @State private var cardsHeight: CGFloat = 0
     @State private var dropTarget: String?
     /// Where each card sits in the scrolled content, to end the panel on a whole row.
-    @State private var cardFrames: [String: CGRect] = [:]
+    @State private var cardFrames: [PanelOverflow.Place: CGRect] = [:]
     /// The cards not wholly in view; updated only when that set changes, not on every scrolled point.
     @State private var below: [String] = []
     @State private var scrollMemo = ScrollMemo()
@@ -150,13 +150,13 @@ struct PanelView: View {
         return true
     }
 
-    private func card(_ widget: Widget, half: Bool, shared: Bool, proxy: ScrollViewProxy) -> some View {
+    private func card(_ widget: Widget, place: PanelOverflow.Place, half: Bool, shared: Bool, proxy: ScrollViewProxy) -> some View {
         WidgetCard(model: model, card: model.card(widget), compact: compact,
                    highlighted: model.asker.touched.contains(widget.id) || dropTarget == widget.id || flashed == widget.id
                        || (showsFocus && focusedCard == widget.id),
                    half: half, shared: shared)
             .id(widget.id)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PanelOverflow.space)) } action: { cardFrames[widget.id] = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PanelOverflow.space)) } action: { cardFrames[place] = $0 }
             .focusable()
             .focused($focusedCard, equals: widget.id)
             .focusEffectDisabled()
@@ -185,10 +185,11 @@ struct PanelView: View {
     }
 
     /// The rows on screen, group after group, for the arrow keys: the same layout `cards` draws.
-    private var visibleRows: [[Bento.Cell]] {
+    private var visibleRows: [[Bento.Cell]] { visibleSections.flatMap(rows) }
+
+    private var visibleSections: [WidgetSection] {
         WidgetSection.make(model.widgets, hiding: groups.hidden)
             .filter { section in section.name.map { !groups.collapsed.contains($0) } ?? true }
-            .flatMap(rows)
     }
 
     private func rows(_ section: WidgetSection) -> [[Bento.Cell]] {
@@ -197,19 +198,26 @@ struct PanelView: View {
         return Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.card($0).sample, halfWidth: half)) }, columns: 2)
     }
 
-    /// The cards on screen, in panel order: collapsed groups' cards keep stale frames, so they are left out.
-    private var shownIDs: [String] { visibleRows.flatMap { $0.map(\.id) } }
+    /// Where the cards are now, in panel order. Frames of places no card holds any more (another row, a collapsed
+    /// group) stay in `cardFrames` and are never read.
+    private var places: [PanelOverflow.Place] {
+        visibleSections.flatMap { section in rows(section).flatMap { row in row.map { place($0.id, in: [row], of: section) } } }
+    }
+
+    private func place(_ id: String, in rows: [[Bento.Cell]], of section: WidgetSection) -> PanelOverflow.Place {
+        let row = rows.first { $0.contains { $0.id == id } }
+        return .init(section: section.name, row: row?.first?.id ?? id, id: id)
+    }
 
     private var fit: (height: CGFloat, overflows: Bool) {
-        let ids = Set(shownIDs)
-        let bottoms = cardFrames.filter { ids.contains($0.key) }.map(\.value.maxY)
+        let bottoms = places.compactMap { cardFrames[$0]?.maxY }
         return PanelOverflow.height(content: contentHeight, budget: budget, bottoms: bottoms)
     }
 
     private func updateBelow() {
         let fit = fit
         let ids = fit.overflows
-            ? PanelOverflow.hidden(shownIDs, frames: cardFrames, visibleBottom: scrollMemo.offset + fit.height) : []
+            ? PanelOverflow.hidden(places, frames: cardFrames, visibleBottom: scrollMemo.offset + fit.height) : []
         if ids != below { withAnimation(.snappy(duration: 0.25)) { below = ids } }
     }
 
@@ -242,7 +250,7 @@ struct PanelView: View {
                         let rows = rows(section)
                         BentoGrid(rows: rows, columns: 2, spacing: compact ? 6 : Bento.spacing) { id in
                             if let widget = section.widgets.first(where: { $0.id == id }) {
-                                card(widget, half: Bento.isHalf(id, in: rows, columns: 2), shared: Bento.sharesRow(id, in: rows), proxy: proxy)
+                                card(widget, place: place(id, in: rows, of: section), half: Bento.isHalf(id, in: rows, columns: 2), shared: Bento.sharesRow(id, in: rows), proxy: proxy)
                             }
                         }
                     }

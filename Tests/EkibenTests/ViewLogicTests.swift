@@ -52,11 +52,22 @@ struct ViewLogicTests {
         let tall = PanelOverflow.height(content: 900, budget: 300, bottoms: [800, 900])
         #expect(tall.height == 300 - PanelOverflow.stripHeight, "a card taller than the room keeps the room")
 
-        let frames = ["a": CGRect(x: 0, y: 0, width: 10, height: 100), "b": CGRect(x: 0, y: 110, width: 10, height: 100),
-                      "c": CGRect(x: 0, y: 220, width: 10, height: 100)]
-        #expect(PanelOverflow.hidden(["a", "b", "c", "gone"], frames: frames, visibleBottom: 210) == ["c"])
-        #expect(PanelOverflow.hidden(["a", "b", "c"], frames: frames, visibleBottom: 320) == [], "scrolled to the end")
-        #expect(PanelOverflow.ordered(["c", "d", "e"], needing: ["e"]) == ["e", "c", "d"], "widgets that need you come first")
+        func at(_ id: String, row: String? = nil) -> PanelOverflow.Place { .init(section: nil, row: row ?? id, id: id) }
+        let frames = [at("a"): CGRect(x: 0, y: 0, width: 10, height: 100), at("b"): CGRect(x: 0, y: 110, width: 10, height: 100),
+                      at("c"): CGRect(x: 0, y: 220, width: 10, height: 100)]
+        #expect(PanelOverflow.hidden([at("a"), at("b"), at("c"), at("gone")], frames: frames, visibleBottom: 210) == ["c"])
+        #expect(PanelOverflow.hidden([at("a"), at("b"), at("c")], frames: frames, visibleBottom: 320) == [], "scrolled to the end")
+        #expect(PanelOverflow.ordered(["c", "d", "e", "f"], needing: ["e": .warn, "f": .error]) == ["f", "e", "c", "d"],
+                "widgets that need you come first, errors before warnings")
+    }
+
+    /// A card that starts needing you moves from half a row to its own row; its fading copy reports the old frame last.
+    @Test func aCardThatChangedRowIsStillListedBelow() {
+        let old = PanelOverflow.Place(section: nil, row: "issues", id: "backup")
+        let new = PanelOverflow.Place(section: nil, row: "backup", id: "backup")
+        var frames = [new: CGRect(x: 0, y: 529, width: 344, height: 182)]
+        frames[old] = CGRect(x: 179, y: 251, width: 162, height: 112)
+        #expect(PanelOverflow.hidden([new], frames: frames, visibleBottom: 519) == ["backup"])
     }
 
     @Test func libraryCategoryAndSearchNarrowTogether() {

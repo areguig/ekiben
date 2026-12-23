@@ -15,14 +15,23 @@ enum PanelOverflow {
         return (bottoms.filter { $0 <= room + 0.5 }.max() ?? room, true)
     }
 
-    /// The cards not wholly in view, in panel order.
-    nonisolated static func hidden(_ ids: [String], frames: [String: CGRect], visibleBottom: CGFloat) -> [String] {
-        ids.filter { id in frames[id].map { $0.maxY > visibleBottom + 1 } ?? false }
+    /// A card's place in the layout. A card that changes row is drawn twice while the old copy fades out, and the old
+    /// copy reports its frame last: kept by place, that frame can't pass for the card's new one.
+    struct Place: Hashable {
+        let section: String?
+        /// The row's first card, which is the row's identity in `BentoGrid`.
+        let row: String
+        let id: String
     }
 
-    /// The ones that need you first, so folding the strip never hides them.
-    nonisolated static func ordered(_ ids: [String], needing: Set<String>) -> [String] {
-        ids.filter(needing.contains) + ids.filter { !needing.contains($0) }
+    /// The cards not wholly in view, in panel order.
+    nonisolated static func hidden(_ places: [Place], frames: [Place: CGRect], visibleBottom: CGFloat) -> [String] {
+        places.filter { place in frames[place].map { $0.maxY > visibleBottom + 1 } ?? false }.map(\.id)
+    }
+
+    /// The ones that need you first, errors before the rest, so folding the strip hides the least urgent.
+    nonisolated static func ordered(_ ids: [String], needing: [String: Status]) -> [String] {
+        ids.filter { needing[$0] == .error } + ids.filter { needing[$0].map { $0 != .error } ?? false } + ids.filter { needing[$0] == nil }
     }
 }
 
@@ -34,7 +43,9 @@ struct OverflowStrip: View {
 
     var body: some View {
         let all = ids.compactMap { id in model.widgets.first { $0.id == id } }
-        let needing = Set(all.filter { WidgetAttention(model.card($0).sample, alerts: $0.alertLevel) != nil }.map(\.id))
+        let needing = Dictionary(uniqueKeysWithValues: all.compactMap { widget in
+            WidgetPresentation(sample: model.card(widget).sample, paused: widget.isPaused, alerts: widget.alertLevel).alert.map { (widget.id, $0.status) }
+        })
         let widgets = PanelOverflow.ordered(all.map(\.id), needing: needing).compactMap { id in all.first { $0.id == id } }
         HStack(spacing: 6) {
             Text("Below").font(.caption).foregroundStyle(.secondary)
