@@ -21,6 +21,8 @@ Ekiben’s menu bar panel and its window show the same widgets. The window conta
 
 ## Everyday use
 
+The menu bar icon is three tiles, one over two, when nothing needs you. They are packed the other way while a job runs. One tile becomes a small dot for a new report, an orange ball when something needs you, or a red tile out of place when something failed. Point at it to read what. It moves for a moment when that changes, then stays still; turn the movement off in **General**. It never moves with Reduce Motion or Low Power Mode on.
+
 The panel has **⌘N** to add a widget, **⌘R** to refresh all, **⌘Z** to undo the last widget edit, **⌘,** for settings, and **Esc** to close. Change or turn off the shortcut in **General**. If the menu bar icon is hidden (behind the notch, for example), the shortcut still works, and opening Ekiben again from Spotlight shows the panel.
 
 Turn on notifications in **General**; macOS asks for permission then. Allowed warning/error transitions, approval or execution problems, finished jobs (`busy` → `ok`, or progress reaching 1) and new inbox reports can notify; nothing is sent for what was already true at launch. A widget can opt out in its editor. Source warnings require `alerts=all`; source errors require `all` or `errors`. Completion notices require `all`. Approval, script changes, failed execution/timeouts and rejected output bypass that level; pause, global permission and the per-widget notification switch still apply.

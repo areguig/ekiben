@@ -3,15 +3,16 @@ import EkibenCore
 import SwiftUI
 
 /// The menu bar item and the panel under it. Click opens the panel, right-click opens a short menu.
-/// Being ours (not a MenuBarExtra), the panel opens from a hotkey or a link too, and the icon can show a badge.
+/// Being ours (not a MenuBarExtra), the panel opens from a hotkey or a link too, and the icon can show what needs you.
 @MainActor
 final class Presenter: NSObject, NSWindowDelegate {
     private let model: AppModel
     private let item: NSStatusItem
     private let layout = PanelLayout()
     private lazy var panel = PanelWindow(content: PanelView(model: model, layout: layout))
-    /// What needs the user, in words; nil draws no dot.
-    private var attention: String?
+    /// What the icon shows and says.
+    private var glance = Glance()
+    private let animator = IconAnimator()
 
     init(model: AppModel) {
         self.model = model
@@ -29,7 +30,7 @@ final class Presenter: NSObject, NSWindowDelegate {
             }
         }
         item.autosaveName = model.instanceIdentity.marker == nil ? "Ekiben" : "Ekiben." + model.engine.paths.root.path
-        drawIcon()
+        drawIcon(from: .calm)
         observe()
         panel.delegate = self
         // A snapshot renders the panel itself, without opening it.
@@ -41,38 +42,27 @@ final class Presenter: NSObject, NSWindowDelegate {
 
     private func observe() {
         withObservationTracking {
-            let now = model.attention
-            // Setting the image makes macOS redraw the item, so only when the dot or its words change.
-            if now != attention { attention = now; drawIcon() }
+            let now = model.glance
+            // Setting the image makes macOS redraw the item, so only when the icon or its words change.
+            if now != glance { let before = glance.icon; glance = now; drawIcon(from: before) }
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
     }
 
-    /// The bento, with a dot when a card needs the user. A template image, so it matches the menu bar.
-    private func drawIcon() {
+    private func drawIcon(from before: IconState) {
         guard let button = item.button else { return }
-        let symbol = BentoGlyph.image(height: 14)
-        let image: NSImage
-        if attention != nil {
-            let size = NSSize(width: symbol.size.width + 4, height: max(symbol.size.height, 16))
-            image = NSImage(size: size, flipped: false) { rect in
-                symbol.draw(in: NSRect(x: 0, y: (rect.height - symbol.size.height) / 2, width: symbol.size.width, height: symbol.size.height))
-                let dot = NSRect(x: rect.width - 7, y: rect.height - 7, width: 7, height: 7)
-                NSGraphicsContext.current?.compositingOperation = .clear
-                NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
-                NSGraphicsContext.current?.compositingOperation = .sourceOver
-                NSColor.black.setFill()
-                NSBezierPath(ovalIn: dot).fill()
-                return true
-            }
-        } else {
-            image = symbol
-        }
-        image.isTemplate = true
-        image.accessibilityDescription = attention.map { "\(model.instanceIdentity.description), \($0)" } ?? model.instanceIdentity.description
-        button.image = image
-        button.toolTip = attention.map { "\(model.instanceIdentity.description): \($0)" } ?? model.instanceIdentity.description
+        let name = model.instanceIdentity.description
+        let image = TileGlyph.image(glance.icon)
+        image.accessibilityDescription = glance.words.map { "\(name), \($0)" } ?? name
+        button.toolTip = glance.words.map { "\(name): \($0)" } ?? name
+        // New words for the same state change nothing to see, so they never cut a movement short.
+        if before == glance.icon, animator.isPlaying { return animator.rest(on: image) }
+        animator.show(glance.icon, from: before, image: image, on: button, animated: IconAnimator.allowed(
+            setting: model.settings.animateIcon ?? true,
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
+            visible: button.window?.occlusionState.contains(.visible) == true))
     }
 
     @objc private func clicked() {

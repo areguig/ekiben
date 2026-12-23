@@ -83,11 +83,11 @@ struct ViewLogicTests {
         model.panelShown = false
         model.apply(state("50", .ok))
         #expect(model.card(widget).sample?.output?.value == "50", "the hidden panel is ready before its first opening")
-        #expect(model.attention == nil)
+        #expect(model.glance.words == nil)
 
         model.apply(state("97", .error))
         #expect(model.card(widget).sample?.output?.value == "50", "a hidden panel doesn't redraw")
-        #expect(model.attention == "Disk 97", "the dot does")
+        #expect(model.glance.words == "Disk 97", "the dot does")
 
         model.panelShown = true
         #expect(model.card(widget).sample?.output?.value == "97", "opening catches up")

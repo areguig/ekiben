@@ -47,6 +47,8 @@ public struct Settings: Codable, Sendable, Equatable {
     /// Missing means enabled, so older settings receive release notices too.
     public var checkForUpdates: Bool?
     public var updateLastCheck: Date?
+    /// The menu bar icon moves when its state changes. Missing means on.
+    public var animateIcon: Bool?
     public var updateLastNotified: String?
 
     public init(agent: Agent? = nil, notificationsEnabled: Bool? = nil, hotkey: HotkeySettings? = nil, inboxForAgents: Bool? = nil) {

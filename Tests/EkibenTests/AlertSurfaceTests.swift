@@ -77,7 +77,7 @@ import Testing
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(model.state.sample(widget.id)?.output?.status == .error)
-        #expect(!model.needsUser(widget) && model.alert(widget) == nil && model.attention == nil)
+        #expect(!model.needsUser(widget) && model.alert(widget) == nil && model.glance.words == nil)
         #expect(GroupHeader.worst([model.alert(widget)].compactMap { $0 }) == nil)
         #expect(model.summary().quiet == 1)
         await model.engine.suspend()

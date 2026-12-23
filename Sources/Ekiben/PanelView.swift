@@ -474,8 +474,10 @@ struct EmptyPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(nsImage: BentoGlyph.image(height: 26))
+                Image(nsImage: TileGlyph.image(.calm))
+                    .resizable()
                     .renderingMode(.template)
+                    .frame(width: 36, height: 36)
                     .foregroundStyle(Color.accentColor)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
