@@ -418,11 +418,7 @@ public struct Tools: Sendable {
                 } else if let message = report?.message {
                     lines.append("Reason: " + message)
                 }
-                if case .weather = widget.source {
-                    next = "Ask the user whether the city is spelled right; if Open-Meteo.com didn't answer, it tries again on its own."
-                } else { next = report?.approval == .executableMissing ? "Fix the program path in source.command (absolute path, or a program on the login PATH)."
-                    : report?.outcome == .timedOut ? "Make the script faster or raise source.timeout (seconds)."
-                    : "Fix the script: run its command yourself in a terminal to see the error, then wait for the next run." }
+                next = fix(widget, report)
             case let .needsApproval(_, changed, what)?:
                 next = waiting(changed: changed, what: what)
             case .waiting?:
@@ -431,6 +427,18 @@ public struct Tools: Sendable {
         }
         lines.append("Next: " + next)
         return lines.joined(separator: "\n")
+    }
+
+    /// What gets a failed widget going again.
+    private static func fix(_ widget: Widget, _ report: RunReport?) -> String {
+        if case .weather = widget.source {
+            return "Ask the user whether the city is spelled right; if Open-Meteo.com didn't answer, it tries again on its own."
+        }
+        if report?.approval == .executableMissing {
+            return "Fix the program path in source.command (absolute path, or a program on the login PATH)."
+        }
+        if report?.outcome == .timedOut { return "Make the script faster or raise source.timeout (seconds)." }
+        return "Fix the script: run its command yourself in a terminal to see the error, then wait for the next run."
     }
 
     /// Built-in sources plus the installed templates: the same list Add Widget shows.
