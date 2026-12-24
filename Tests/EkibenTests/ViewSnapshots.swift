@@ -177,6 +177,18 @@ enum ViewFixture {
         #expect(small == smallNone, "a Small card keeps its height")
     }
 
+    /// Past six cards the list folds to five and the way to open it; opened, a very long one scrolls in place.
+    @Test func problemList() async {
+        func height(_ count: Int, showsAll: Bool = false) async -> CGFloat {
+            let summary = Summary.make((1...count).map { .init(id: "\($0)", title: "Card \($0)", sample: .failed("exit 1: no such file")) })
+            return await ViewSnapshot.image(SummaryLine(summary: summary, jump: { _ in }, showsAll: showsAll).frame(width: 344), appearance: .aqua).size.height
+        }
+        let line = await height(2), six = await height(6), seven = await height(7), opened = await height(7, showsAll: true)
+        #expect(line < six && six == seven && seven < opened)
+        let ten = await height(10, showsAll: true), forty = await height(40, showsAll: true)
+        #expect(ten == forty)
+    }
+
     /// The Agents page, rendered on its own once every agent is checked, so no row is caught "Checking…".
     @Test func agents() async throws {
         let model = try await ViewFixture.model()

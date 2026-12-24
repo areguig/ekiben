@@ -1,7 +1,8 @@
 import EkibenCore
 import SwiftUI
 
-/// The one line on top of the panel and the Widgets page: what needs you, by name, then honest counts.
+/// What sits on top of the panel and the Widgets page: what needs you, by name, then honest counts. One line, or a list
+/// with every reason once more than two cards need you.
 /// "Fine" means live, current and without a warning; waiting, paused and out-of-date cards are counted apart.
 struct Summary: Equatable {
     /// The owner-filtered classification used by widget edges and every attention count.
@@ -23,6 +24,8 @@ struct Summary: Equatable {
         let id: String
         let name: String
         let detail: String
+        /// The same in full, for the list: "Departs 9:06 · +12 min late".
+        let reason: String
         let status: Status
     }
 
@@ -55,7 +58,8 @@ struct Summary: Equatable {
             }
             switch kind {
             case let .needsYou(alert):
-                let item = Item(id: card.id, name: card.title, detail: detail(card.sample, alert: alert), status: alert.status)
+                let item = Item(id: card.id, name: card.title, detail: detail(card.sample, alert: alert),
+                                reason: reason(card.sample, alert: alert), status: alert.status)
                 if alert.status == .error { errors.append(item) } else { warnings.append(item) }
             case .running: summary.running += 1
             case .fine: summary.fine += 1
@@ -83,14 +87,31 @@ struct Summary: Equatable {
         }
     }
 
+    /// What the list says beside a card's name: what its script or source reported, on one line.
+    nonisolated static func reason(_ sample: Sample?, alert: CardAlert) -> String {
+        switch sample {
+        case let .failed(problem)?:
+            // "exit 1: No such file": the script's own words say more than its number.
+            let words = problem.replacing(#/^exit \d+: /#, with: "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard !words.isEmpty, words.wholeMatch(of: #/exit \d+/#) == nil else { return words.isEmpty ? "Failed" : "Failed (\(words))" }
+            return words.prefix(1).uppercased() + words.dropFirst()
+        case let .output(out)?:
+            let parts = [out.state, out.valueText].compactMap { $0 }
+            return parts.isEmpty ? alert.word : parts.joined(separator: " · ")
+        case .needsApproval(_, true, _)?: return "Changed, needs approval"
+        default: return alert.word
+        }
+    }
+
     var worst: Status? { items.first?.status ?? (hiddenNeeding > 0 ? .warn : nil) }
     var visibleCount: Int { items.count + fine + quiet + running + outOfDate + paused + waiting }
 
-    /// The named items the line shows: two with what's wrong ("Build failed · Disk 91 %"), or past two, names only
-    /// ("Build, Disk and 2 more").
-    var shown: [Item] { Array(items.prefix(2)) }
-    var more: Int { items.count - shown.count }
-    var namesOnly: Bool { more > 0 }
+    /// Two cards fit in the line with what's wrong ("Build failed · Disk 91 %"); past two, each gets a line of its own.
+    var isList: Bool { items.count > 2 }
+
+    /// The list's lines before it is opened in full: all of them, or five when more than six, so "and 1 more" never
+    /// takes the place of the one it hides.
+    var listed: [Item] { items.count > 6 ? Array(items.prefix(5)) : items }
 
     /// The left side when nothing needs you: "All 9 fine", or "6 fine".
     var calm: String {
@@ -162,23 +183,31 @@ extension AppModel {
     }
 }
 
-/// The summary line: a dot in the worst status, the named cards as links, and the counts. Tinted only when something
-/// needs you.
+/// The summary: a dot in the worst status, the named cards as links, and the counts, or the list of what needs you.
+/// Tinted only when something does.
 struct SummaryLine: View {
     let summary: Summary
     let jump: (String) -> Void
+    /// The list shows every card, past the first five.
+    @State var showsAll = false
 
     var body: some View {
-        // One line when it fits; otherwise the counts move under the names, never truncating them first.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                lead
-                Spacer(minLength: 4)
-                counts
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                lead
-                counts.padding(.leading, summary.worst == nil ? 0 : 15)
+        Group {
+            if summary.isList {
+                list
+            } else {
+                // One line when it fits; otherwise the counts move under the names, never truncating them first.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        lead
+                        Spacer(minLength: 4)
+                        counts
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        lead
+                        counts.padding(.leading, summary.worst == nil ? 0 : 15)
+                    }
+                }
             }
         }
         .font(.callout)
@@ -196,11 +225,11 @@ struct SummaryLine: View {
                 Text(summary.hiddenNeeding > 0 ? "Nothing here needs you" : summary.calm).fontWeight(.semibold)
             } else {
                 HStack(spacing: 4) {
-                    ForEach(Array(summary.shown.enumerated()), id: \.element.id) { index, item in
-                        if index > 0 { Text(summary.namesOnly ? "," : "·").foregroundStyle(.secondary) }
+                    ForEach(Array(summary.items.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { Text("·").foregroundStyle(.secondary) }
                         Button { jump(item.id) } label: {
                             (Text(item.name).fontWeight(.semibold).underline(color: .primary.opacity(0.35))
-                             + Text(summary.namesOnly ? "" : " \(item.detail)"))
+                             + Text(" \(item.detail)"))
                                 .lineLimit(1)
                         }
                         .buttonStyle(.plain)
@@ -208,9 +237,75 @@ struct SummaryLine: View {
                         .accessibilityLabel("\(item.name) \(item.detail)")
                         .accessibilityHint("Shows the widget")
                     }
-                    if summary.more > 0 { Text("and \(summary.more) more").foregroundStyle(.secondary).lineLimit(1) }
                 }
             }
+        }
+    }
+
+    private static let rowHeight: CGFloat = 26, tallest = 8
+
+    /// In the window the counts sit on the right, and a reason stays near its name.
+    private var list: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 24) {
+                cards.frame(width: 480)
+                Spacer(minLength: 0)
+                counts.fixedSize().frame(height: Self.rowHeight)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                cards
+                counts.padding(.leading, 15)
+            }
+        }
+    }
+
+    private var cards: some View {
+        let folded = summary.listed.count < summary.items.count
+        let items = showsAll ? summary.items : summary.listed
+        return VStack(alignment: .leading, spacing: 0) {
+            if items.count > Self.tallest {
+                // Half a row shows that there is more, and the cards keep their share of the panel.
+                ScrollView { rows(items) }.frame(height: Self.rowHeight * (CGFloat(Self.tallest) + 0.5))
+            } else {
+                rows(items)
+            }
+            if folded {
+                Button(showsAll ? "Show fewer" : "and \(summary.items.count - items.count) more") { showsAll.toggle() }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .frame(height: Self.rowHeight).padding(.leading, 15)
+            }
+        }
+    }
+
+    private func rows(_ items: [Summary.Item]) -> some View {
+        VStack(spacing: 0) { ForEach(items) { row($0) } }
+    }
+
+    private func row(_ item: Summary.Item) -> some View {
+        Button { jump(item.id) } label: {
+            HStack(spacing: 8) {
+                StatusDot(status: item.status)
+                Text(item.name).fontWeight(.semibold).lineLimit(1)
+                Text(item.reason).monospacedDigit().lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
+                Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.secondary)
+            }
+            .frame(height: Self.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowStyle())
+        .help("\(item.name): \(item.reason)")
+        .accessibilityLabel("\(item.name), \(item.status.name): \(item.reason)")
+        .accessibilityHint("Shows the widget")
+    }
+
+    /// A row lights up under the pointer, a little past its text.
+    private struct RowStyle: ButtonStyle {
+        @State private var hovered = false
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .background(.primary.opacity(configuration.isPressed ? 0.14 : hovered ? 0.08 : 0),
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .onHover { hovered = $0 }
         }
     }
 

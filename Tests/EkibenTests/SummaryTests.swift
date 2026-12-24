@@ -45,12 +45,33 @@ struct SummaryTests {
         #expect(summary.worst == .error)
         #expect(summary.rest == "1 fine")
         #expect(summary.short == "2 need you · 1 fine")
-        #expect(!summary.namesOnly)
+        #expect(!summary.isList)
     }
 
-    @Test func pastTwoNamesItSaysHowManyMore() {
-        let summary = Summary.make((1...4).map { .init(id: "\($0)", title: "C\($0)", sample: .failed("x")) })
-        #expect(summary.shown.map(\.name) == ["C1", "C2"] && summary.more == 2 && summary.namesOnly)
+    @Test(arguments: [(2, false, 2), (3, true, 3), (6, true, 6), (7, true, 5), (20, true, 5)])
+    func pastTwoCardsEachGetsALine(count: Int, isList: Bool, listed: Int) {
+        let summary = Summary.make((1...count).map { .init(id: "\($0)", title: "C\($0)", sample: .failed("x")) })
+        #expect(summary.isList == isList && summary.listed.count == listed)
+        #expect(summary.listed.map(\.name) == (1...listed).map { "C\($0)" }, "in card order")
+    }
+
+    @Test func theListSaysWhyInFull() {
+        let cases: [(Sample, String)] = [
+            (out(.warn, value: "+12", unit: "min late", state: "Departs 9:06"), "Departs 9:06 · +12 min late"),
+            (out(.warn, value: "91", unit: "%"), "91%"),
+            (out(.error), "Error"),
+            (.failed("The server answered 503"), "The server answered 503"),
+            (.failed("exit 2: no such\nfile"), "No such file"),
+            (.failed("exit 1"), "Failed (exit 1)"),
+            (.failed("timed out after 10 s"), "Timed out after 10 s"),
+            (.failed(""), "Failed"),
+            (.schemaError(["v"]), "Can't be read"),
+            (.needsApproval(command: ["x"], changed: false), "Needs approval"),
+            (.needsApproval(command: ["x"], changed: true), "Changed, needs approval"),
+        ]
+        for (sample, reason) in cases {
+            #expect(Summary.make([.init(id: "a", title: "A", sample: sample)]).items.map(\.reason) == [reason])
+        }
     }
 
     @Test func approvalAndUnreadableOutputSayWhatIsWrong() {
