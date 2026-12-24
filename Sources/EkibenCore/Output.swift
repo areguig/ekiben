@@ -73,8 +73,9 @@ public struct Output: Codable, Sendable, Equatable {
     }
 
     /// The value and its unit as running text: "28 tok/s", and "91%" or "63% used" with no space before a percent sign.
+    /// nil for a blank value: a unit alone says nothing.
     public var valueText: String? {
-        guard let value else { return nil }
+        guard let value = value?.nonBlank else { return nil }
         return ValueText.joined(value, unit: unit)
     }
 }

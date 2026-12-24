@@ -81,7 +81,7 @@ struct Summary: Equatable {
         case .schemaError?: return "can't be read"
         case let .needsApproval(_, changed, _)?: return changed ? "changed, needs approval" : "needs approval"
         case let .output(out)?:
-            return out.valueText?.nonBlank ?? out.state?.nonBlank ?? alert.word.lowercased()
+            return out.valueText ?? out.state?.nonBlank ?? alert.word.lowercased()
         default: return alert.word.lowercased()
         }
     }
@@ -95,7 +95,7 @@ struct Summary: Equatable {
             guard !words.isEmpty, words.wholeMatch(of: #/exit \d+/#) == nil else { return words.isEmpty ? "Failed" : "Failed (\(words))" }
             return words.prefix(1).uppercased() + words.dropFirst()
         case let .output(out)?:
-            let parts = [out.state, out.valueText].compactMap { $0?.nonBlank }
+            let parts = [out.state?.nonBlank, out.valueText].compactMap { $0 }
             return parts.isEmpty ? alert.word : parts.joined(separator: " · ")
         case .needsApproval(_, true, _)?: return "Changed, needs approval"
         default: return alert.word
