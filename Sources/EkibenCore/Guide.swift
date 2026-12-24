@@ -95,6 +95,7 @@ public enum Guide {
           Calendar data is private: such widgets are not shared with agents unless the owner turns it on.
         {"type":"claude"} — this Mac's Claude Code sessions, those waiting for the owner first. Private like calendar data.
         {"type":"weather","city":"Paris"} — the weather there, from Open-Meteo; "Paris, Texas" when several cities share the name.
+          The city is sent to Open-Meteo.com: use one the owner asked for. It reads as hidden until the owner shares the widget.
         HTTP/openai sources allow this Mac (.local, localhost, 127.0.0.1) and tailnet (*.ts.net, 100.64/10) only.
         Public-provider requests belong in approved scripts/templates, never a relaxed HTTP source.
         Output, schema v1: {"v":1,"status":"ok","value":42,"unit":"items"}.

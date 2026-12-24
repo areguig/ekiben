@@ -21,11 +21,11 @@ public actor WeatherSource {
         if let last = answers[key], (0..<Self.keep).contains(now.timeIntervalSince(last.at)) { return .output(last.output) }
         let place: Place
         if let known = places[city.lowercased()] { place = known } else {
-            guard let url = Self.searchURL(city) else { return .failed(Self.unknown(city)) }
+            guard let url = Self.searchURL(city) else { return .failed(Self.unknown) }
             switch await fetch.json(url) {
             case .unreachable, .failed: return .failed("No answer from Open-Meteo")
             case let .ok(json):
-                guard let found = Self.place(in: json.value, for: city) else { return .failed(Self.unknown(city)) }
+                guard let found = Self.place(in: json.value, for: city) else { return .failed(Self.unknown) }
                 place = found
             }
         }
@@ -45,7 +45,8 @@ public actor WeatherSource {
         return out
     }()
 
-    static func unknown(_ city: String) -> String { "No city called “\(city)”. Try the nearest large town" }
+    /// Without the city's name: agents read why a widget fails even when its data isn't shared with them.
+    static let unknown = "Open-Meteo.com doesn't know this city. Try the nearest large town"
 
     /// "Paris, Texas" → "Paris" and "Texas": Open-Meteo searches by name only, the rest picks among its answers.
     static func parts(_ city: String) -> (name: String, region: String?) {

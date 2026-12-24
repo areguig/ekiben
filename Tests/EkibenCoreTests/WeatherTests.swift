@@ -90,7 +90,7 @@ struct WeatherTests {
 
     @Test func saysWhyThereIsNoWeather() async {
         let none = Fetch(json: { _ in .ok(JSON(["generationtime_ms": 0.1])) })
-        #expect(await WeatherSource().sample("Zzqx", fetch: none) == .failed("No city called “Zzqx”. Try the nearest large town"))
+        #expect(await WeatherSource().sample("Zzqx", fetch: none) == .failed(WeatherSource.unknown))
         let offline = Fetch(json: { _ in .unreachable })
         #expect(await WeatherSource().sample("Paris", fetch: offline) == .failed("No answer from Open-Meteo"))
     }

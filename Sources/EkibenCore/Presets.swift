@@ -164,7 +164,7 @@ public extension Preset {
     static let weather = Preset(
         id: "weather", title: "Weather",
         summary: "How warm it is in your city, and when the rain starts or stops.",
-        details: "Built in, no script, no account. Ekiben sends the city you type to Open-Meteo.com, which provides the weather, and nothing else.",
+        details: "Built in, no script, no account. Ekiben sends the city, typed by you or set by your agent, to Open-Meteo.com, which provides the weather. Agents can't read it unless you allow it.",
         icon: "cloud.sun", category: "Web",
         params: [Param(name: "title", summary: "widget title", fallback: "Weather"),
                  Param(name: "city", summary: "a city; add a region when several share the name", fallback: nil, example: "Paris or Paris, Texas")],
