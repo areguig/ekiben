@@ -185,6 +185,31 @@ import Testing
         #expect(questions["menu"] == "Which layout?" && questions["text"] == .some(nil) && questions["new"] == "Merge it?")
     }
 
+    /// Ekiben starts, or much is written between two looks, while a notice's long turn still runs.
+    @Test func aLongTurnUnderWayHidesNoQuestion() throws {
+        let home = Home(); defer { home.remove() }
+        func call(_ message: String) -> String {
+            #"{"type":"assistant","message":{"id":"\#(message)","stop_reason":"tool_use","content":[{"type":"tool_use","id":"\#(message)","name":"Bash","input":{}}]}}"#
+        }
+        let long = line("user", [["type": "tool_result", "content": String(repeating: "x", count: 400_000)]])
+        let under = [notice, call("m1"), long, call("m2"), toolResult, call("m3")]
+        func look(_ conversations: inout ClaudeConversations) -> String? { conversations.ask(session: "s", folder: "/w", busy: true, now: start)?.text }
+
+        try home.write("s", in: "-w", [human, says("Push?")] + under)
+        var fresh = ClaudeConversations(home: home.url)
+        #expect(look(&fresh) == nil, "a busy file waits for one look")
+        #expect(look(&fresh) == "Push?")
+
+        try home.write("s", in: "-w", [human, toolUse])
+        var running = ClaudeConversations(home: home.url)
+        #expect(look(&running) == nil && look(&running) == nil)
+        try home.write("s", in: "-w", [human, toolUse, toolResult, says("Push?")] + under)
+        #expect(look(&running) == nil && look(&running) == "Push?")
+
+        try home.write("s", in: "-w", [human, says("Push?"), human] + under)
+        #expect(look(&running) == nil && look(&running) == nil, "the user has answered")
+    }
+
     @Test func theCardWaitsWithTheQuestion() async throws {
         let home = Home(); defer { home.remove() }
         try home.write("a", in: "-w", [human, says("Push it?", at: -120)])

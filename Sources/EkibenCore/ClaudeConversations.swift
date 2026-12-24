@@ -15,7 +15,8 @@ struct ClaudeConversations {
     /// The end of the file is enough: what follows a last message is small, but a script's turns can come after a question.
     static let tail = 256 << 10, longTail = 2 << 20
 
-    private struct Known { var modified: timespec; var size: off_t; var ask: Ask?; var read = true }
+    /// `searched` is the file's size when it was last read: what was asked before that is known.
+    private struct Known { var modified: timespec; var size: off_t; var ask: Ask?; var read = true; var searched: off_t }
     private let root: URL
     private var files: [String: URL] = [:]
     private var missing: [String: Date] = [:]
@@ -41,9 +42,11 @@ struct ClaudeConversations {
            known.modified.tv_nsec == info.st_mtimespec.tv_nsec {
             if known.read { return known.ask }
         } else if busy, known[session]?.ask == nil {
-            known[session] = Known(modified: info.st_mtimespec, size: info.st_size, ask: nil, read: false)
+            known[session] = Known(modified: info.st_mtimespec, size: info.st_size, ask: nil, read: false, searched: known[session]?.searched ?? 0)
             return nil
         }
+        // A question may have gone out of the short end of the file unseen: at the first look, or when much came at once.
+        let unseen = info.st_size - (known[session]?.searched ?? 0) > off_t(Self.tail)
         var ask: Ask?
         for length in [Self.tail, Self.longTail] {
             let end = Self.end(of: file, length: length)
@@ -51,12 +54,12 @@ struct ClaudeConversations {
             case let .asks(found): ask = found
             case .no: break
             case .unknown: continue
-            // A long turn, most often one the user started: worth reading further only for a question known to be open.
-            case .turn: if known[session]?.ask != nil { continue }
+            // A long turn, most often one the user started: not worth reading further each time the file changes.
+            case .turn: if unseen || known[session]?.ask != nil { continue }
             }
             break
         }
-        known[session] = Known(modified: info.st_mtimespec, size: info.st_size, ask: ask)
+        known[session] = Known(modified: info.st_mtimespec, size: info.st_size, ask: ask, searched: info.st_size)
         return ask
     }
 
