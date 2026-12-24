@@ -296,6 +296,12 @@ public actor Engine {
         await sampler.sample(widget, asks: false)
     }
 
+    /// Why a widget the user is adding can't work, asked before it's saved: a city Open-Meteo doesn't know, say.
+    public func problem(adding widget: Widget) async -> String? {
+        guard case .weather = widget.source, case let .failed(why) = await sampler.sample(widget) else { return nil }
+        return why
+    }
+
     // MARK: Approvals and actions
 
     /// Approves the widget's command source, or one of its actions. Only the UI calls this, never an agent.

@@ -77,6 +77,7 @@ final class AppModel {
          updateNotification: (@MainActor (AppRelease) async -> Bool)? = nil,
          agentConnector: AgentConnector? = nil,
          credentials: CredentialStore = CredentialStore(),
+         fetch: Fetch = .live,
          appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev",
          appBundle: URL? = Bundle.main.bundleURL) {
         self.appBundle = appBundle
@@ -88,7 +89,7 @@ final class AppModel {
         instanceIdentity = InstanceIdentity(root: paths.root, labelled: Launch.snapshot == nil)
         integrationsEnabled = serve
         storedSettings = Settings.load(paths)
-        engine = Engine(paths: paths)
+        engine = Engine(paths: paths, fetch: fetch)
         asker = Asker(paths: paths, port: port)
         self.credentials = credentials
         credentialReferences = (try? credentials.references()) ?? []
@@ -414,7 +415,9 @@ final class AppModel {
     /// Puts a first-run widget in its place; the others stay on offer.
     @discardableResult
     func add(_ starter: Starter, values: [String: String] = [:]) -> String? {
-        guard let preset = Preset.named(starter.rawValue), !widgets.contains(where: { $0.preset == preset.id }) else { return nil }
+        // The files, not `widgets`: a second tap can come before the engine has read the first one's.
+        guard let preset = Preset.named(starter.rawValue),
+              !WidgetStore(folder: engine.paths.widgets).load().widgets.contains(where: { $0.preset == preset.id }) else { return nil }
         switch draft(preset, values: values, options: WidgetOptions()) {
         case let .failure(error): return WidgetStore.describe(error)
         case var .success(widget):
@@ -429,12 +432,15 @@ final class AppModel {
         }
     }
 
-    /// Adds the weather once Open-Meteo knows the city; else says why, and adds nothing.
+    /// Adds the weather once Open-Meteo knows the city; else says why, and adds nothing. Nor does it add anything when
+    /// the form was left (its task cancelled) or the places hidden before the answer came.
     func addWeather(city: String) async -> String? {
         switch draft(Preset.weather, values: ["city": city], options: WidgetOptions()) {
         case let .failure(error): return WidgetStore.describe(error)
         case let .success(widget):
-            if case let .failed(why) = await engine.preview(widget) { return why }
+            let why = await engine.problem(adding: widget)
+            guard !Task.isCancelled, packing else { return nil }
+            if let why { return why }
             return add(.weather, values: ["city": city])
         }
     }

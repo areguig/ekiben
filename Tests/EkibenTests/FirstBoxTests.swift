@@ -35,6 +35,58 @@ import Testing
         #expect(way(nil, [:]) == nil && way(false, [:], rest: .checking) == nil, "nothing flashes before it's known")
     }
 
+    @Test func tappingTwiceBeforeTheReloadAddsOneWidget() throws {
+        let (model, paths) = try made()
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        #expect(model.add(.mac) == nil && model.add(.mac) == nil)
+        #expect(WidgetStore(folder: paths.widgets).load().widgets.map(\.id) == ["system"])
+    }
+
+    /// The city's answer comes after the user hid the places, or after they left the form (its task is cancelled).
+    @Test(arguments: [true, false]) func anAnswerAfterLeavingAddsNothing(hides: Bool) async throws {
+        let gate = Gate()
+        let (model, paths) = try made(Fetch(json: { url in
+            await gate.wait()
+            let forecast: [String: Any] = ["current": ["time": "2026-12-24T14:15", "temperature_2m": 9.5, "weather_code": 3, "is_day": 1] as [String: Any]]
+            let places: [String: Any] = ["results": [["name": "Paris", "latitude": 48.9, "longitude": 2.3] as [String: Any]]]
+            return .ok(JSON(url.host() == "api.open-meteo.com" ? forecast : places))
+        }))
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        #expect(model.add(.mac) == nil)
+        for _ in 0..<3000 where model.widgets.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        let lookup = Task { await model.addWeather(city: "Paris") }
+        await gate.reached()
+        if hides { model.hidePlaces() } else { lookup.cancel() }
+        await gate.open()
+        #expect(await lookup.value == nil)
+        #expect(WidgetStore(folder: paths.widgets).load().widgets.map(\.id) == ["system"])
+        #expect(model.packing == !hides)
+        if !hides {
+            #expect(await model.addWeather(city: "Paris") == nil)
+            #expect(WidgetStore(folder: paths.widgets).load().widgets.count == 2, "staying adds it")
+        }
+        await model.engine.suspend()
+    }
+
+    private func made(_ fetch: Fetch = Fetch(json: { _ in .unreachable })) throws -> (AppModel, Paths) {
+        let paths = Paths(root: FileManager.default.temporaryDirectory.appending(path: "ekiben-box-\(UUID().uuidString)"))
+        try paths.create()
+        return (AppModel(paths: paths, serve: false, credentials: CredentialStore(service: "app.ekiben.tests"), fetch: fetch), paths)
+    }
+
+    /// Holds an answer back until the test opens it.
+    private actor Gate {
+        private var isOpen = false, asked = false
+        private var held: [CheckedContinuation<Void, Never>] = [], watching: [CheckedContinuation<Void, Never>] = []
+        func wait() async {
+            asked = true
+            watching.forEach { $0.resume() }; watching = []
+            if !isOpen { await withCheckedContinuation { held.append($0) } }
+        }
+        func reached() async { if !asked { await withCheckedContinuation { watching.append($0) } } }
+        func open() { isOpen = true; held.forEach { $0.resume() }; held = [] }
+    }
+
     @Test func addingFillsThePlacesAndHidingThemLasts() async throws {
         let paths = Paths(root: FileManager.default.temporaryDirectory.appending(path: "ekiben-box-\(UUID().uuidString)"))
         defer { try? FileManager.default.removeItem(at: paths.root) }

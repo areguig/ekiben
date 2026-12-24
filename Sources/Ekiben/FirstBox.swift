@@ -62,7 +62,7 @@ struct EmptyPlace: View {
     let starter: Starter
     @State private var typing = false
     @State private var city = ""
-    @State private var checking = false
+    @State private var check: Task<Void, Never>?
     @State private var problem: String?
     @State private var hovering = false
     @FocusState private var focused: Bool
@@ -79,6 +79,15 @@ struct EmptyPlace: View {
         .contentShape(shape)
         .onTapGesture { if !typing { tap() } }
         .onHover { hovering = $0 }
+        .onDisappear(perform: leave)
+    }
+
+    private var checking: Bool { check != nil }
+
+    /// Leaving the city drops its lookup, so a late answer adds nothing.
+    private func leave() {
+        check?.cancel(); check = nil
+        typing = false; problem = nil
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous) }
@@ -120,7 +129,7 @@ struct EmptyPlace: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         // Escape leaves the city, not the panel.
-        .onExitCommand { typing = false; problem = nil }
+        .onExitCommand(perform: leave)
     }
 
     private var trimmed: String { city.trimmingCharacters(in: .whitespaces) }
@@ -135,10 +144,12 @@ struct EmptyPlace: View {
     /// Asks for the weather first, so a mistyped city is said here instead of leaving a broken widget.
     private func addWeather() {
         guard !trimmed.isEmpty, !checking else { return }
-        checking = true; problem = nil
-        Task {
-            problem = await model.addWeather(city: trimmed)
-            checking = false
+        problem = nil
+        check = Task {
+            let why = await model.addWeather(city: trimmed)
+            guard !Task.isCancelled else { return }
+            check = nil
+            problem = why
             if problem != nil { focused = true }
         }
     }

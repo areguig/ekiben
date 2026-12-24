@@ -38,6 +38,13 @@ public actor WeatherSource {
         return .output(output)
     }
 
+    /// A preview: a city still being typed is never sent.
+    static let notAsked: Output = {
+        var out = Output(); out.status = .muted; out.state = "Checked when added"
+        out.subtitle = "The city goes to Open-Meteo.com when you click Add Widget, not before."
+        return out
+    }()
+
     static func unknown(_ city: String) -> String { "No city called “\(city)”. Try the nearest large town" }
 
     /// "Paris, Texas" → "Paris" and "Texas": Open-Meteo searches by name only, the rest picks among its answers.

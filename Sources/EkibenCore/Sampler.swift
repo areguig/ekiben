@@ -39,7 +39,7 @@ public struct Sampler: Sendable {
         self.credentials = credentials
     }
 
-    /// `asks` false keeps a preview from bringing up a macOS permission prompt.
+    /// `asks` false keeps a preview from bringing up a macOS permission prompt, and from sending a city being typed.
     public func sample(_ widget: Widget, asks: Bool = true) async -> Sample { await run(widget, asks: asks).sample }
 
     /// Source sampling and its bounded diagnostics are produced together; preview callers may discard the report.
@@ -106,7 +106,7 @@ public struct Sampler: Sendable {
         case let .openai(url): sample = .output(await ModelServer(url: url, fetch: fetch).output())
         case let .calendar(show, calendars): sample = .output(await calendar.output(show, calendars: calendars, asks: asks))
         case .claude: sample = await claude.sample(path: path)
-        case let .weather(city): sample = await weather.sample(city, fetch: fetch)
+        case let .weather(city): sample = asks ? await weather.sample(city, fetch: fetch) : .output(WeatherSource.notAsked)
         }
         return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: started, sample: sample,
             approval: approval, executable: executable, result: result, output: captured, shortened: shortened, secrets: Array(environment.values)))

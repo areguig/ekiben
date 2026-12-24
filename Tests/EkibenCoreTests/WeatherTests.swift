@@ -74,6 +74,20 @@ struct WeatherTests {
         #expect(await asked.hosts.count == 3, "a new forecast, the same place")
     }
 
+    @Test func aPreviewSendsNothingAndAddingSendsTheCity() async throws {
+        let asked = Asked()
+        let fetch = Fetch(json: { url in await asked.add(url.absoluteString); return .ok(JSON(["generationtime_ms": 0.1])) })
+        let engine = Engine(paths: Paths(root: FileManager.default.temporaryDirectory.appending(path: "ekiben-weather-\(UUID().uuidString)")), fetch: fetch)
+        for draft in ["P", "Par", "Paris"] {
+            #expect(await engine.preview(try Preset.weather.make(["city": draft])) == .output(WeatherSource.notAsked))
+        }
+        #expect(await asked.hosts.isEmpty, "nothing leaves while typing")
+        #expect(await engine.problem(adding: try Preset.weather.make(["city": "Paris"])) != nil)
+        let sent = await asked.hosts
+        #expect(sent.count == 1 && sent[0].contains("name=Paris&"))
+        #expect(await engine.problem(adding: Widget(id: "p", title: "P", source: .push)) == nil)
+    }
+
     @Test func saysWhyThereIsNoWeather() async {
         let none = Fetch(json: { _ in .ok(JSON(["generationtime_ms": 0.1])) })
         #expect(await WeatherSource().sample("Zzqx", fetch: none) == .failed("No city called “Zzqx”. Try the nearest large town"))
