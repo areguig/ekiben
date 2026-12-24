@@ -70,7 +70,7 @@ struct WidgetCard: View {
                     content(tick)
                 }
                 // Open-Meteo's licence asks for a link beside its data.
-                if case .weather = widget.source, output != nil || showsLastGood {
+                if case .weather = widget.source, (output ?? earlier) != nil {
                     Link("Open-Meteo.com", destination: WeatherSource.site)
                         .font(.caption2).foregroundStyle(.secondary).help("Weather data by Open-Meteo.com")
                 }
@@ -291,15 +291,15 @@ struct WidgetCard: View {
         }
     }
 
-    /// Whether a failed card still shows earlier data (`lastGood`).
-    private var showsLastGood: Bool {
-        guard !compact, card.lastGood != nil else { return false }
-        return switch sample { case .failed?, .schemaError?: true; default: false }
+    /// The last good data, while a failed card shows it.
+    private var earlier: Output? {
+        guard !compact else { return nil }
+        return switch sample { case .failed?, .schemaError?: card.lastGood; default: nil }
     }
 
     /// After a failure, the last data that came through, dimmed and labelled with its age so it's never taken for live.
     @ViewBuilder private func lastGood(_ tick: Tick) -> some View {
-        if !compact, let out = card.lastGood {
+        if let out = earlier {
             VStack(alignment: .leading, spacing: 6) {
                 if let last = card.lastSuccess {
                     Label("Last good data, \(TimeText.ago(last, now: tick.now))", systemImage: "clock.arrow.circlepath")
