@@ -39,6 +39,7 @@ struct WeatherTests {
         ]]
         #expect(WeatherSource.place(in: json, for: "Paris")?.latitude == 48.9)
         #expect(WeatherSource.place(in: json, for: "paris, texas")?.latitude == 33.7)
+        #expect(WeatherSource.place(in: json, for: "Paris, Texas")?.name == "Paris, Texas")
         #expect(WeatherSource.place(in: json, for: "Paris, US")?.latitude == 33.7)
         #expect(WeatherSource.place(in: json, for: "Paris, ile-de-france")?.latitude == 48.9)
         #expect(WeatherSource.place(in: json, for: "Paris, Japan") == nil)

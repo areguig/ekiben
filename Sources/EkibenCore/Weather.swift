@@ -81,7 +81,8 @@ public actor WeatherSource {
         }
         guard let match, let name = match["name"] as? String, let latitude = match["latitude"] as? Double,
               let longitude = match["longitude"] as? Double else { return nil }
-        return Place(name: name, latitude: latitude, longitude: longitude)
+        // The region stays when it was asked for, so the card says which Paris.
+        return Place(name: region.map { "\(name), \($0)" } ?? name, latitude: latitude, longitude: longitude)
     }
 
     /// "9° in Paris", and what the sky does: "Rain from 16:00", "Rain until 18:00" or just "Cloudy".
