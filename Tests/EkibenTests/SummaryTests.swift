@@ -82,6 +82,10 @@ struct SummaryTests {
         (#"{"v":1,"status":"error","state":"Down","value":""}"#, "Down", "Down"),
         (#"{"v":1,"status":"error","value":"","unit":"%"}"#, "Error", "error"),
         (#"{"v":1,"status":"error","state":"Down","value":" ","unit":"%"}"#, "Down", "Down"),
+        // Longer than the parser keeps: 24 characters of a value, 60 of a state.
+        (#"{"v":1,"status":"error","value":"\#(String(repeating: " ", count: 25))","unit":"%"}"#, "Error", "error"),
+        (#"{"v":1,"status":"error","state":"\#(String(repeating: " ", count: 61))"}"#, "Error", "error"),
+        (#"{"v":1,"status":"error","state":"Down","value":"\#(String(repeating: " ", count: 25))","unit":"%"}"#, "Down", "Down"),
     ])
     func blankTextIsNoReason(json: String, reason: String, detail: String) throws {
         let output = try Output.parse(Data(json.utf8)).get()

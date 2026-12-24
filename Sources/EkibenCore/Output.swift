@@ -73,9 +73,8 @@ public struct Output: Codable, Sendable, Equatable {
     }
 
     /// The value and its unit as running text: "28 tok/s", and "91%" or "63% used" with no space before a percent sign.
-    /// nil for a blank value: a unit alone says nothing.
     public var valueText: String? {
-        guard let value = value?.nonBlank else { return nil }
+        guard let value else { return nil }
         return ValueText.joined(value, unit: unit)
     }
 }
@@ -147,15 +146,16 @@ public extension Output {
         case nil: reader.problems.append("$.v: missing; set \"v\": 1")
         default: reader.problems.append("$.v: must be 1")
         }
+        // Blank text says nothing: as if it wasn't sent, so cards, pins and the summary all show the next best thing.
         out.status = reader.status(object["status"], at: "$.status")
-        out.state = reader.string(object["state"], field: "state")
-        out.title = reader.string(object["title"], field: "title")
-        out.subtitle = reader.string(object["subtitle"], field: "subtitle")
-        out.unit = reader.string(object["unit"], field: "unit")
-        out.icon = reader.string(object["icon"], field: "icon")
-        out.pin = reader.string(object["pin"], field: "pin")
-        out.progressLabel = reader.string(object["progressLabel"], field: "progressLabel")
-        out.value = reader.value(object["value"], at: "$.value", field: "value")
+        out.state = reader.string(object["state"], field: "state")?.nonEmpty
+        out.title = reader.string(object["title"], field: "title")?.nonEmpty
+        out.subtitle = reader.string(object["subtitle"], field: "subtitle")?.nonEmpty
+        out.unit = reader.string(object["unit"], field: "unit")?.nonEmpty
+        out.icon = reader.string(object["icon"], field: "icon")?.nonEmpty
+        out.pin = reader.string(object["pin"], field: "pin")?.nonEmpty
+        out.progressLabel = reader.string(object["progressLabel"], field: "progressLabel")?.nonEmpty
+        out.value = reader.value(object["value"], at: "$.value", field: "value")?.nonEmpty
         if let raw = object["progress"] {
             if let p = number(raw), (0...1).contains(p) { out.progress = p } else { reader.problems.append("$.progress: must be a number from 0 to 1") }
         }
@@ -241,6 +241,10 @@ public struct Spark: Codable, Sendable, Equatable, RandomAccessCollection, Expre
     }
 }
 
+private extension String {
+    var nonEmpty: String? { isEmpty ? nil : self }
+}
+
 /// Reads one output, collecting problems and what it shortened.
 private struct Reader {
     var problems: [String] = []
@@ -306,7 +310,9 @@ private struct Reader {
         return text.count <= max ? text : String(text.prefix(max - 1)) + "…"
     }
 
+    /// Blank text becomes empty, before "…" could make it look like something.
     mutating func fitted(_ text: String, field: String) -> String {
+        if text.allSatisfy(\.isWhitespace) { return "" }
         let short = shorten(text, field: field)
         if short != text { note(field) }
         return short

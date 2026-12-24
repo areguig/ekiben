@@ -18,17 +18,12 @@ public struct WidgetAttention: Equatable, Sendable {
         case .failed?: (status, word, origin) = (.error, "Failed", .execution)
         case .schemaError?: (status, word, origin) = (.error, "Can't be read", .output)
         case let .output(out)? where out.status == .error && alerts != .never:
-            (status, word, origin) = (.error, out.state?.nonBlank ?? "Error", .source)
+            (status, word, origin) = (.error, out.state ?? "Error", .source)
         case let .output(out)? where out.status == .warn && alerts == .all:
-            (status, word, origin) = (.warn, out.state?.nonBlank ?? "Warning", .source)
+            (status, word, origin) = (.warn, out.state ?? "Warning", .source)
         default: return nil
         }
     }
-}
-
-public extension String {
-    /// nil when there is nothing to read: schema v1 allows an empty state.
-    var nonBlank: String? { allSatisfy(\.isWhitespace) ? nil : self }
 }
 
 public extension Widget {

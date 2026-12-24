@@ -57,6 +57,16 @@ import Testing
         #expect(Output.format(123.6) == "124")
     }
 
+    @Test func blankTextCountsAsNotSent() throws {
+        let long = String(repeating: " ", count: 200)
+        let fields = ["state", "title", "subtitle", "unit", "icon", "pin", "progressLabel", "value"]
+        for blank in ["", " \\t", long] {
+            let json = "{\"v\":1," + fields.map { "\"\($0)\":\"\(blank)\"" }.joined(separator: ",") + "}"
+            let checked = try Output.check(Data(json.utf8)).get()
+            #expect(checked.output == Output() && checked.shortened.isEmpty)
+        }
+    }
+
     @Test func pinTextFallsBackToValueAndUnit() {
         var out = Output()
         #expect(out.pinText == nil)
