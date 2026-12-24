@@ -402,7 +402,44 @@ final class AppModel {
         }
     }
 
-    /// Adds a widget; the error text when it can't.
+    /// The panel shows the first-run box's empty places: while it has no widget, then until they're filled or hidden.
+    var packing: Bool { broken.isEmpty && (widgets.isEmpty || storedSettings.packing == true) }
+
+    func hidePlaces() {
+        var changed = settings
+        changed.packing = nil
+        settings = changed
+    }
+
+    /// Puts a first-run widget in its place; the others stay on offer.
+    @discardableResult
+    func add(_ starter: Starter, values: [String: String] = [:]) -> String? {
+        guard let preset = Preset.named(starter.rawValue), !widgets.contains(where: { $0.preset == preset.id }) else { return nil }
+        switch draft(preset, values: values, options: WidgetOptions()) {
+        case let .failure(error): return WidgetStore.describe(error)
+        case var .success(widget):
+            widget.title = starter.title
+            widget.order = Starter.allCases.firstIndex(of: starter)! + 1
+            if storedSettings.packing != true {
+                var changed = settings
+                changed.packing = true
+                settings = changed
+            }
+            return add(widget)
+        }
+    }
+
+    /// Adds the weather once Open-Meteo knows the city; else says why, and adds nothing.
+    func addWeather(city: String) async -> String? {
+        switch draft(Preset.weather, values: ["city": city], options: WidgetOptions()) {
+        case let .failure(error): return WidgetStore.describe(error)
+        case let .success(widget):
+            if case let .failed(why) = await engine.preview(widget) { return why }
+            return add(.weather, values: ["city": city])
+        }
+    }
+
+    /// Adds a widget, last unless it has a place; the error text when it can't.
     func add(_ draft: Widget) -> String? {
         perform("Added \(draft.title)") {
             var widget = draft
@@ -414,7 +451,7 @@ final class AppModel {
                 n += 1
             }
             widget.id = id
-            widget.order = (store.load().widgets.compactMap(\.order).max() ?? widgets.count) + 1
+            widget.order = draft.order ?? (store.load().widgets.compactMap(\.order).max() ?? widgets.count) + 1
             try store.save(widget)
         }
     }
@@ -459,6 +496,7 @@ final class AppModel {
         set {
             do {
                 try newValue.save(engine.paths)
+                let agentChanged = storedSettings.agent != newValue.agent
                 let updatesChanged = storedSettings.checkForUpdates != newValue.checkForUpdates
                 storedSettings = newValue
                 if updatesChanged {
@@ -467,7 +505,7 @@ final class AppModel {
                     scheduleUpdates(first: true)
                 }
                 configureHotkey()
-                Task { [weak self] in await self?.checkAgent() }
+                if agentChanged { Task { [weak self] in await self?.checkAgent() } }
             } catch { problem = error.localizedDescription }
         }
     }

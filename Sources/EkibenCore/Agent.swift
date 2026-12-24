@@ -50,6 +50,8 @@ public struct Settings: Codable, Sendable, Equatable {
     /// The menu bar icon moves when its state changes. Missing means on.
     public var animateIcon: Bool?
     public var updateLastNotified: String?
+    /// The panel still shows the empty places of the first-run box. An empty panel always does.
+    public var packing: Bool?
 
     public init(agent: Agent? = nil, notificationsEnabled: Bool? = nil, hotkey: HotkeySettings? = nil, inboxForAgents: Bool? = nil) {
         self.agent = agent

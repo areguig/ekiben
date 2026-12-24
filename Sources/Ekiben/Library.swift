@@ -8,6 +8,13 @@ struct LibraryView: View {
     @Bindable var nav: Navigation
     @State private var search = ""
     @State private var selected: String?
+    @State private var checks: AgentChecks
+
+    init(model: AppModel, nav: Navigation) {
+        self.model = model
+        self.nav = nav
+        _checks = State(initialValue: AgentChecks(model: model))
+    }
 
     static func categories(_ presets: [Preset]) -> [String] {
         // Alphabetical, so categories from new templates land where you'd look for them.
@@ -28,9 +35,10 @@ struct LibraryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Only with an agent installed to answer.
             if model.agentAvailable == true {
                 AskBox(model: model, prompt: "Describe a widget: “my GitLab MRs with CI status”")
+            } else {
+                AgentRow(model: model, checks: checks)
             }
             TemplateNotes(model: model)
             CategoryFilters(categories: Self.categories(model.presets), chosen: nav.libraryCategory) { nav.destination = .add($0) }
@@ -48,6 +56,7 @@ struct LibraryView: View {
             }
         }
         .padding(20)
+        .task(id: model.agentAvailable) { if model.agentAvailable == false { await checks.checkAll() } }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.background)
         .navigationTitle("Add Widget")

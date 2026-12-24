@@ -5,18 +5,22 @@ import SwiftUI
 /// Your agents on the left; the chosen one's steps on the right: installed, connected, answered.
 struct AgentsPage: View {
     let model: AppModel
-    @State private var chosen: AgentHarness = .claude
+    /// Holds the chosen agent, so other places can open its page.
+    @Bindable var nav: Navigation
     @State private var checks: AgentChecks
 
-    init(model: AppModel, checks: AgentChecks? = nil) {
+    init(model: AppModel, nav: Navigation, checks: AgentChecks? = nil) {
         self.model = model
+        self.nav = nav
         _checks = State(initialValue: checks ?? AgentChecks(model: model))
     }
 
+    private var chosen: AgentHarness { nav.agent }
+
     var body: some View {
         HStack(spacing: 0) {
-            List(AgentHarness.allCases, selection: Binding(get: { chosen }, set: { if let new = $0 { chosen = new } })) { harness in
-                AgentRow(harness: harness, standing: checks.standing(harness)).tag(harness)
+            List(AgentHarness.allCases, selection: Binding(get: { chosen }, set: { if let new = $0 { nav.agent = new } })) { harness in
+                AgentStandingRow(harness: harness, standing: checks.standing(harness)).tag(harness)
             }
             .listStyle(.inset)
             .frame(width: 250)
@@ -34,7 +38,7 @@ struct AgentsPage: View {
     }
 }
 
-private struct AgentRow: View {
+private struct AgentStandingRow: View {
     let harness: AgentHarness
     let standing: AgentStanding
 

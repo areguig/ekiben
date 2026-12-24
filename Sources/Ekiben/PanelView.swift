@@ -28,6 +28,8 @@ struct PanelView: View {
     /// an arrow key is pressed, as a menu highlights nothing until you do.
     @FocusState private var focusedCard: String?
     @State private var showsFocus = false
+    /// Which agents this Mac has, looked up only while the first-run box shows.
+    @State private var checks: AgentChecks?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -40,17 +42,23 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
             UpdateNotice(model: model)
-            if !model.widgets.isEmpty {
+            if model.packing { PackingTitle(started: !model.widgets.isEmpty, done: packed) }
+            if !model.widgets.isEmpty, !(model.packing && onlyStarters) {
                 LiveSummary(model: model, hiding: groups.hidden) { jump(to: $0, proxy) }
             }
-            if let label = model.undoLabel, bannerShown == label { UndoBanner(label: label) { model.undo() } }
+            // Not while filling the box: it would push the next place away from under the pointer. ⌘Z still works.
+            if let label = model.undoLabel, bannerShown == label, !model.packing { UndoBanner(label: label) { model.undo() } }
             if let problem = model.problem {
                 ProblemLine(text: problem)
             }
-            if model.widgets.isEmpty && model.broken.isEmpty {
-                EmptyPanel(model: model)
-            } else {
-                cards(proxy)
+            cards(proxy)
+            if model.packing {
+                HStack(spacing: 14) {
+                    Button("All Widgets…") { Windows.shared.show(.library(nil)) }
+                    if !model.widgets.isEmpty { Button(packed ? "Done" : "Hide the Empty Places") { model.hidePlaces() } }
+                }
+                .buttonStyle(.link).font(.callout)
+                if let checks { AgentRow(model: model, checks: checks, showsAnswer: false) }
             }
             if model.asker.phase != .idle { AskAnswer(model: model) }
         }
@@ -64,6 +72,16 @@ struct PanelView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { totalHeight = $0; chromeHeight = max(0, totalHeight - cardsHeight) }
         .animation(.snappy(duration: 0.25), value: model.widgets.map(\.id))
         .animation(.snappy(duration: 0.25), value: bannerShown)
+        .animation(.snappy(duration: 0.25), value: model.packing)
+        // Again each time the panel opens: an agent may have been installed or connected since.
+        .task(id: model.packing && layout.onScreen) {
+            guard model.packing, layout.onScreen else { return }
+            // The box was filled the last time: from now on it is an ordinary panel.
+            if packed { model.hidePlaces(); return }
+            let checks = checks ?? AgentChecks(model: model)
+            self.checks = checks
+            await checks.checkAll()
+        }
         .task(id: model.undoLabel) {
             bannerShown = model.undoLabel
             try? await Task.sleep(for: .seconds(8))
@@ -186,17 +204,45 @@ struct PanelView: View {
     }
 
     /// The rows on screen, group after group, for the arrow keys: the same layout `cards` draws.
-    private var visibleRows: [[Bento.Cell]] { visibleSections.flatMap(rows) }
+    private var visibleRows: [[Bento.Cell]] {
+        // Empty places are buttons of their own.
+        visibleSections.flatMap(rows).map { $0.filter { Starter(place: $0.id) == nil } }.filter { !$0.isEmpty }
+    }
+
+    /// The groups, with one for ungrouped cards whenever empty places need it.
+    private var sections: [WidgetSection] {
+        let sections = WidgetSection.make(model.widgets, hiding: groups.hidden)
+        let needed = model.packing && sections.first.map { $0.name != nil } ?? true
+        return needed ? [WidgetSection(name: nil, widgets: [])] + sections : sections
+    }
+
+    private var offered: [Starter] {
+        if model.widgets.contains(where: { $0.preset == Starter.claude.rawValue }) { return Starter.offered(claudeInstalled: true) }
+        if model.widgets.contains(where: { $0.preset == Starter.reminders.rawValue }) { return Starter.offered(claudeInstalled: false) }
+        let standing = checks?.standing(.claude) ?? .checking
+        return Starter.offered(claudeInstalled: standing == .checking ? nil : standing != .notInstalled)
+    }
+
+    /// Every place offered holds its widget.
+    private var packed: Bool {
+        offered.count == 4 && offered.allSatisfy { starter in model.widgets.contains { $0.preset == starter.rawValue } }
+    }
+
+    private var onlyStarters: Bool { model.widgets.allSatisfy { $0.preset.flatMap { Starter(rawValue: $0) } != nil } }
 
     private var visibleSections: [WidgetSection] {
-        WidgetSection.make(model.widgets, hiding: groups.hidden)
+        sections
             .filter { section in section.name.map { !groups.collapsed.contains($0) } ?? true }
     }
 
     private func rows(_ section: WidgetSection) -> [[Bento.Cell]] {
         // The panel's width is fixed: its cards area is the panel less its padding.
         let half = Bento.halfWidth(width: Metrics.panelWidth - 28, columns: 2, spacing: compact ? 6 : Bento.spacing)
-        return Bento.rows(section.widgets.map { ($0.id, CardWidth.of($0, model.card($0).sample, halfWidth: half)) }, columns: 2)
+        let ids = section.name == nil && model.packing ? Starter.fill(section.widgets, with: offered) : section.widgets.map(\.id)
+        return Bento.rows(ids.compactMap { id in
+            if let starter = Starter(place: id) { return (id, starter.width) }
+            return section.widgets.first { $0.id == id }.map { (id, CardWidth.of($0, model.card($0).sample, halfWidth: half)) }
+        }, columns: 2)
     }
 
     /// Where the cards are now, in panel order. Frames of places no card holds any more (another row, a collapsed
@@ -218,7 +264,7 @@ struct PanelView: View {
     private func updateBelow() {
         let fit = fit
         let ids = fit.overflows
-            ? PanelOverflow.hidden(places, frames: cardFrames, visibleBottom: scrollMemo.offset + fit.height) : []
+            ? PanelOverflow.hidden(places, frames: cardFrames, visibleBottom: scrollMemo.offset + fit.height).filter { Starter(place: $0) == nil } : []
         if ids != below { withAnimation(.snappy(duration: 0.25)) { below = ids } }
     }
 
@@ -240,7 +286,7 @@ struct PanelView: View {
     private func scroller(_ proxy: ScrollViewProxy, height: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: compact ? 6 : 10) {
-                ForEach(WidgetSection.make(model.widgets, hiding: groups.hidden)) { section in
+                ForEach(sections) { section in
                     if let name = section.name {
                         GroupHeader(model: model, section: section, collapsed: groups.collapsed.contains(name)) {
                             withAnimation(.snappy(duration: 0.2)) { groups.toggle(name) }
@@ -252,6 +298,11 @@ struct PanelView: View {
                         BentoGrid(rows: rows, columns: 2, spacing: compact ? 6 : Bento.spacing) { id in
                             if let widget = section.widgets.first(where: { $0.id == id }) {
                                 card(widget, place: place(id, in: rows, of: section), half: Bento.isHalf(id, in: rows, columns: 2), shared: Bento.sharesRow(id, in: rows), proxy: proxy)
+                            } else if let starter = Starter(place: id) {
+                                let spot = place(id, in: rows, of: section)
+                                EmptyPlace(model: model, starter: starter)
+                                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PanelOverflow.space)) } action: { cardFrames[spot] = $0 }
+                                    .transition(.opacity)
                             }
                         }
                     }
@@ -333,6 +384,7 @@ struct UndoBanner: View {
 struct AskBox: View {
     let model: AppModel
     let prompt: String
+    var showsAnswer = true
     @State private var request = ""
     @State private var recall: Int?
     @State private var draft = ""
@@ -376,7 +428,7 @@ struct AskBox: View {
                     .accessibilityLabel("Send")
                 }
             }
-            AskAnswer(model: model)
+            if showsAnswer { AskAnswer(model: model) }
         }
     }
 
@@ -467,33 +519,18 @@ struct AnswerView: View {
     }
 }
 
-/// First run: what Ekiben is for, in the user's own examples, and one way to start. Agents are a quiet second path.
-struct EmptyPanel: View {
-    let model: AppModel
+/// The first-run box's title: what to do, then how it goes.
+struct PackingTitle: View {
+    let started: Bool
+    let done: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                Image(nsImage: TileGlyph.image(.calm))
-                    .resizable()
-                    .renderingMode(.template)
-                    .frame(width: 36, height: 36)
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Your menu bar, packed your way").font(.headline)
-                    Text("A stock price, a YouTube channel, your GitHub issues, this Mac: each thing you care about becomes a widget here.")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Button("Add Your First Widget") { Windows.shared.show(.library(nil)) }
-                .systemButton(prominent: true)
-                .controlSize(.regular)
-            Button("Build Widgets with an AI Agent…") { Windows.shared.show(.settings(.agents)) }
-                .buttonStyle(.link).font(.caption)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(done ? "Packed." : started ? "Looking good. Anything else?" : "Pack your box").font(.headline)
+            Text(done ? "Your widgets keep themselves up to date." : "Tap what you want to see.")
+                .font(.callout).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 6)
-        .card()
+        .accessibilityElement(children: .combine)
     }
 }
 

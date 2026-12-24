@@ -59,7 +59,7 @@ struct MainView: View {
         case .keys:
             CredentialsPage(model: model).navigationTitle("Keys")
         case .agents:
-            AgentsPage(model: model).navigationTitle("Agents")
+            AgentsPage(model: model, nav: nav).navigationTitle("Agents")
         }
     }
 }

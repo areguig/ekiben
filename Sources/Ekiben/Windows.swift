@@ -15,6 +15,8 @@ final class Windows: NSObject, NSWindowDelegate {
     enum Kind: Equatable {
         /// Settings, on a page.
         case settings(SettingsTab?)
+        /// Settings › Agents, on one agent.
+        case agent(AgentHarness)
         /// The widget library, on a category.
         case library(String?)
         /// One widget's editor.
@@ -33,6 +35,7 @@ final class Windows: NSObject, NSWindowDelegate {
         model.windowShown = true
         switch kind {
         case let .settings(tab): nav.destination = (tab ?? .general).destination
+        case let .agent(agent): nav.agent = agent; nav.destination = .agents
         case let .library(category): nav.destination = .add(category)
         case let .edit(id): nav.select(id, pane: .edit)
         case let .details(id): nav.select(id, pane: .details)
@@ -148,6 +151,8 @@ final class Navigation {
     var selectedWidget: String?
     var pane: Pane = .edit
     var inboxFocus: UUID?
+    /// The agent the Agents page shows.
+    var agent: AgentHarness = .claude
     /// Edited but unsaved widgets, by id: kept while you look elsewhere.
     var drafts: [String: EditorDraft] = [:]
 
