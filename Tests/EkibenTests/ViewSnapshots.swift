@@ -257,6 +257,20 @@ enum ViewFixture {
         #expect(jumps.count == 2, "opening and folding go nowhere")
     }
 
+    /// Open-Meteo's credit stays beside its data in every layout: the card is taller than the same one from elsewhere.
+    @Test(arguments: [true, false]) func weatherCredit(compact: Bool) async throws {
+        let model = try await ViewFixture.emptyModel(claude: false)
+        func height(_ source: Source, half: Bool) async -> CGFloat {
+            let widget = Widget(id: "w", title: "Weather", source: source)
+            return await ViewSnapshot.image(WidgetCard(model: model, widget: widget, sample: .output(ViewFixture.weather), compact: compact,
+                                                       half: half, shared: half).frame(width: half ? 167 : 344), appearance: .aqua).size.height
+        }
+        for half in [true, false] {
+            let weather = await height(.weather(city: "Paris"), half: half), other = await height(.system(metric: "cpu"), half: half)
+            #expect(weather > other + 10)
+        }
+    }
+
     /// The first-run box: empty, then with This Mac and Weather in their places. Claude Code's place where it's
     /// installed, Reminders' where it isn't.
     @Test(arguments: [true, false]) func firstBox(claude: Bool) async throws {

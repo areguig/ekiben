@@ -70,7 +70,7 @@ struct WidgetCard: View {
                     content(tick)
                 }
                 // Open-Meteo's licence asks for a link beside its data.
-                if case .weather = widget.source, output != nil, !compact {
+                if case .weather = widget.source, output != nil {
                     Link("Open-Meteo.com", destination: WeatherSource.site)
                         .font(.caption2).foregroundStyle(.secondary).help("Weather data by Open-Meteo.com")
                 }
