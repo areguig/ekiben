@@ -189,8 +189,8 @@ public actor ClaudeSessions {
         for record in records {
             guard let key = record.key else { continue }
             var phase = record.phase
-            // One left unanswered for over a day is no longer news.
-            let ask = asks[key].flatMap { phase == .waiting || now.timeIntervalSince($0.at) <= Self.forgotten ? $0 : nil }
+            // One left unanswered for over a day is no longer news, unless its menu is still open on the screen.
+            let ask = asks[key].flatMap { ($0.menu && phase == .waiting) || now.timeIntervalSince($0.at) <= Self.forgotten ? $0 : nil }
             let asked = ask != nil && phase != .waiting
             if asked { phase = .waiting }
             let reason = phase == .waiting ? asked ? "Has a question" : record.reason : nil

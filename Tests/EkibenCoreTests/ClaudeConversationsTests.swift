@@ -41,7 +41,12 @@ import Testing
     @Test func scriptsAndHooksDontAnswerIt() {
         #expect(text(find(human, says("Shall I push it?"), hook, says("Nothing to save."))) == "Shall I push it?")
         #expect(text(find(human, says("Shall I push it?"), notice, toolUse, toolResult, says("Tests pass."))) == "Shall I push it?")
-        #expect(find(human, says("Shall I push it?"), notice) == .no, "it is working on the notice")
+        #expect(text(find(human, says("Shall I push it?"), notice)) == "Shall I push it?", "it is working on the notice")
+        #expect(text(find(human, says("Shall I push it?"), notice, toolUse)) == "Shall I push it?")
+        #expect(text(find(human, says("Shall I push it?"), notice, toolUse, toolResult, toolUse, toolResult)) == "Shall I push it?")
+        #expect(text(find(human, says("Shall I push it?"), hook, says("Let me check.", stop: "tool_use"), toolUse, hook)) == "Shall I push it?")
+        #expect(find(human, says("Shall I push it?"), notice, toolUse, toolResult, human) == .no, "the user spoke meanwhile")
+        #expect(find(human, says("Shall I push it?"), human, toolUse, notice, toolResult) == .no, "a notice in the user's own turn")
         #expect(text(find(human, says("Shall I push it?"), notice, says("Tests pass. Merge it?"))) == "Merge it?")
         #expect(find(says("Shall I push it?"), human, says("Pushed."), notice, says("Tests pass.")) == .no)
     }
@@ -50,6 +55,8 @@ import Testing
         let menu = line("assistant", [["type": "tool_use", "name": "AskUserQuestion", "input": ["questions": [["question": "Which layout?"]]]]], stop: "tool_use")
         #expect(text(find(human, menu)) == "Which layout?")
         #expect(find(human, menu, toolResult) == .no)
+        #expect(find(human, says("Push?"), notice, menu, toolResult, toolUse) == .no, "the user answered the menu, so was there")
+        #expect(find(human, says("Push?"), notice, menu, toolResult, says("Done.")) == .no)
     }
 
     /// Claude can call other tools along with the menu. Each call is a line of the same message, and results come in any order.
@@ -74,7 +81,7 @@ import Testing
         #expect(find(human, menu, result("bash"), human) == .no, "the user typed something else instead")
         #expect(find(human, menu, call("Bash", "later", message: "m2"), result("later")) == .no, "Claude went on")
         #expect(find("cut", bash, result("bash"), whole: false) == .unknown, "the menu may be further up")
-        #expect(find(says("Push?"), result("bash")) == .no, "not the end of a turn")
+        #expect(find("cut", bash, result("bash"), call("Bash", "later", message: "m2"), whole: false) == .turn, "the last message had no menu")
     }
 
     @Test func theUnexpectedIsNoQuestion() {
@@ -139,9 +146,15 @@ import Testing
         func look(busy: Bool) -> String? { conversations.ask(session: "s", folder: "/w", busy: busy, now: start)?.text }
         #expect(look(busy: true) == nil)
         #expect(look(busy: true) == "Push?" && look(busy: true) == "Push?")
-        try home.write("s", in: "-w", [human, says("Push?"), human, says("Done. Merge?")])
+        try home.write("s", in: "-w", [human, says("Push?"), notice, toolUse])
+        #expect(look(busy: true) == "Push?", "it doesn't blink while a notice is handled")
+        let long = line("user", [["type": "tool_result", "content": String(repeating: "x", count: 400_000)]])
+        try home.write("s", in: "-w", [human, says("Push?"), notice, toolUse, long, toolUse, toolResult, toolUse])
+        #expect(look(busy: true) == "Push?", "nor when that takes long")
+        try home.write("s", in: "-w", [human, says("Push?"), human])
         #expect(look(busy: true) == nil, "an answered question goes at once")
-        #expect(look(busy: false) == "Merge?", "an idle one is read right away")
+        try home.write("s", in: "-w", [human, says("Push?"), human, says("Done. Merge?")])
+        #expect(look(busy: true) == nil && look(busy: true) == "Merge?")
     }
 
     /// A script's long turn pushes the question out of the first read.
@@ -151,6 +164,25 @@ import Testing
         try home.write("s", in: "-w", [human, says("Push?"), notice, toolUse, long, says("Tests pass.")])
         var conversations = ClaudeConversations(home: home.url)
         #expect(conversations.ask(session: "s", folder: "/w", now: start)?.text == "Push?")
+    }
+
+    /// Claude Code says it waits in all three: what is asked shows while it is recent, or while its menu is still open.
+    @Test func anOldQuestionShowsOnlyWhileItsMenuIsOpen() async throws {
+        let home = Home(); defer { home.remove() }
+        let menu = line("assistant", [["type": "tool_use", "id": "m", "name": "AskUserQuestion", "input": ["questions": [["question": "Which layout?"]]]]],
+                        stop: "tool_use", at: -90000)
+        try home.write("menu", in: "-w", [human, menu])
+        try home.write("text", in: "-w", [human, says("Still?", at: -90000)])
+        try home.write("new", in: "-w", [human, says("Merge it?", at: -60)])
+        let records = ["menu", "text", "new"].enumerated().map {
+            #"{"cwd":"/w","kind":"interactive","startedAt":1,"sessionId":"\#($1)","pid":\#($0 + 1),"status":"waiting","waitingFor":"input needed","name":"\#($1)"}"#
+        }
+        let source = ClaudeSessions(run: { _ in .init(stdout: Data("[\(records.joined(separator: ","))]".utf8), stderr: "", status: 0, timedOut: false) },
+                                    mark: { "same" }, home: home.url)
+        let items = try #require(await source.sample(path: "", now: start).output?.sessions?.items)
+        #expect(items.allSatisfy { $0.phase == .waiting && $0.reason == "Has a question" }, "they wait, whatever is shown")
+        let questions = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.question) })
+        #expect(questions["menu"] == "Which layout?" && questions["text"] == .some(nil) && questions["new"] == "Merge it?")
     }
 
     @Test func theCardWaitsWithTheQuestion() async throws {

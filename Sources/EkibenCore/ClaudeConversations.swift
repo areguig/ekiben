@@ -8,6 +8,8 @@ struct ClaudeConversations {
         var text: String
         /// When it was asked.
         var at: Date
+        /// From a question menu, which stays open until it is answered.
+        var menu = false
     }
 
     /// The end of the file is enough: what follows a last message is small, but a script's turns can come after a question.
@@ -29,7 +31,8 @@ struct ClaudeConversations {
     }
 
     /// The question the session waits with, read again only when its file changed. A busy session writes to it all the
-    /// time while its turn runs, and has no open question then: its file is read once it stayed the same for one look.
+    /// time while its turn runs: its file is read once it stayed the same for one look, or at once while it has an open
+    /// question, to notice the answer.
     mutating func ask(session: String, folder: String, busy: Bool = false, now: Date) -> Ask? {
         guard let file = file(session, folder: folder, now: now) else { return nil }
         var info = stat()
@@ -37,7 +40,7 @@ struct ClaudeConversations {
         if let known = known[session], known.size == info.st_size, known.modified.tv_sec == info.st_mtimespec.tv_sec,
            known.modified.tv_nsec == info.st_mtimespec.tv_nsec {
             if known.read { return known.ask }
-        } else if busy {
+        } else if busy, known[session]?.ask == nil {
             known[session] = Known(modified: info.st_mtimespec, size: info.st_size, ask: nil, read: false)
             return nil
         }
@@ -48,6 +51,8 @@ struct ClaudeConversations {
             case let .asks(found): ask = found
             case .no: break
             case .unknown: continue
+            // A long turn, most often one the user started: worth reading further only for a question known to be open.
+            case .turn: if known[session]?.ask != nil { continue }
             }
             break
         }
@@ -82,7 +87,7 @@ struct ClaudeConversations {
 
     // MARK: Reading
 
-    enum Found: Equatable { case asks(Ask), no, unknown }
+    enum Found: Equatable { case asks(Ask), no, unknown, turn }
 
     private struct Line: Decodable {
         struct Origin: Decodable { var kind: String? }
@@ -130,45 +135,42 @@ struct ClaudeConversations {
         var message: Message?
     }
 
-    /// Reads backwards from the end. In a turn, only a question menu without its answer counts: Claude can call other
-    /// tools in the same message, and their results may come first. Once the turn is over, it is its last message, or that
-    /// of an earlier turn as long as only scripts and hooks spoke since: until the user does, the question is still open.
+    /// Reads backwards from the end, to a question or to the user speaking: a hook or a finished script that starts
+    /// another turn answers nothing, so the question before it stays open, also while that turn runs. In a turn, a
+    /// question menu without its answer comes first. Claude can call other tools in the same message, and their results may
+    /// come before. `unknown` and `turn` (still in the last turn) say the data starts too late to tell.
     static func find(in data: Data, whole: Bool) -> Found {
         let lines = data.split(separator: UInt8(ascii: "\n"))
         let decoder = JSONDecoder()
         var over = false
-        // In a turn: the tool calls that have their result, and the message they came from. Its parts are lines of their own.
-        var answered: Set<String?> = [], calling: String?
+        // In a turn: the tool calls that have their result, and the last message, whose parts are lines of their own.
+        var answered: Set<String?> = [], last: String?, earlier = false
         // The first line of a part of the file is cut.
         for bytes in (whole ? lines[...] : lines.dropFirst()).reversed() {
             guard let line = try? decoder.decode(Line.self, from: Data(bytes)), line.isSidechain != true else { continue }
             let blocks = line.message?.content?.blocks ?? []
             if line.type == "assistant" {
-                if !over, calling == nil || calling == line.message?.id,
-                   let menu = blocks.last(where: { $0.name == "AskUserQuestion" && !answered.contains($0.id) })?.input?.questions?.first?.question,
-                   let text = ClaudeSessions.clean(menu, limit: questionLimit), let at = date(line.timestamp) {
-                    return .asks(Ask(text: text, at: at))
+                if let last, last != line.message?.id { earlier = true }
+                if let menu = blocks.last(where: { $0.name == "AskUserQuestion" }) {
+                    // Answered, there or by what came after: the user has spoken.
+                    guard !over, !earlier, !answered.contains(menu.id),
+                          let text = ClaudeSessions.clean(menu.input?.questions?.first?.question, limit: questionLimit),
+                          let at = date(line.timestamp) else { return .no }
+                    return .asks(Ask(text: text, at: at, menu: true))
                 }
-                guard line.message?.stop_reason == "end_turn" else {
-                    if over { continue }
-                    guard let id = line.message?.id, calling == nil || calling == id else { return .no }
-                    calling = id
-                    continue
-                }
-                guard over || (calling == nil && answered.isEmpty) else { return .no }
+                last = line.message?.id ?? ""
+                guard line.message?.stop_reason == "end_turn" else { continue }
                 over = true
                 if let text = blocks.last(where: { $0.type == "text" })?.text, let question = question(in: text), let at = date(line.timestamp) {
                     return .asks(Ask(text: question, at: at))
                 }
             } else if line.type == "user" {
                 let results = blocks.filter { $0.type == "tool_result" }
-                if !over, !results.isEmpty { answered.formUnion(results.map(\.answers)); continue }
-                // Mid-turn, or the user has spoken.
-                let fromScript = line.isMeta == true || line.origin?.kind == "task-notification"
-                guard over, !results.isEmpty || fromScript else { return .no }
+                if !results.isEmpty { answered.formUnion(results.map(\.answers)); continue }
+                guard line.isMeta == true || line.origin?.kind == "task-notification" else { return .no }
             }
         }
-        return whole ? .no : .unknown
+        return whole ? .no : !over && earlier ? .turn : .unknown
     }
 
     private static func date(_ text: String?) -> Date? {
