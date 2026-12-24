@@ -20,6 +20,14 @@ struct PinValueTests {
         #expect(PinValues.resolve(output, showing: "RAM")?.text == "RAM 4 GB")
     }
 
+    /// A choice the pin couldn't show isn't offered, and one made earlier falls back to Automatic.
+    @Test(arguments: ["", "  ", String(repeating: " ", count: 25)])
+    func aBlankValueIsNoChoice(blank: String) throws {
+        let out = try Output.parse(Data(#"{"v":1,"value":"\#(blank)","unit":"%","state":"Down","pin":"\#(blank)","tiles":[{"label":"RAM","value":"4 GB"}]}"#.utf8)).get()
+        #expect(PinValues.labels(out) == ["RAM"])
+        #expect(PinValues.resolve(out, showing: "Main value")?.text == "Down" && PinValues.resolve(out)?.text == "Down")
+    }
+
     @Test func automaticOrderIsScriptThenWorstNamedStatusThenValueThenState() {
         var out = output
         out.pin = "My script pin"

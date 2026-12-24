@@ -134,7 +134,9 @@ public extension Output {
     }
 
     static func check(_ any: Any) -> Result<CheckedOutput, SchemaErrors> {
-        guard let object = any as? [String: Any] else { return .failure(SchemaErrors(["$: must be a JSON object"])) }
+        guard var object = any as? [String: Any] else { return .failure(SchemaErrors(["$: must be a JSON object"])) }
+        // Before anything is shortened, so blank text leaves no "…" and no note.
+        for (key, _) in ownText where (object[key] as? String).map(isBlank) == true { object[key] = nil }
         var reader = Reader()
         var out = Output()
 
@@ -163,6 +165,19 @@ public extension Output {
         out.tiles = reader.list(object["tiles"], field: "tiles", shape: "{label, value, status?}") { reader, item, path in reader.row(item, at: path, list: "tiles") }
         out.gauges = reader.list(object["gauges"], field: "gauges", shape: "{label, value 0…1, status?}") { reader, item, path in reader.gauge(item, at: path) }
         return reader.problems.isEmpty ? .success(CheckedOutput(output: out, shortened: reader.notes)) : .failure(SchemaErrors(reader.problems))
+    }
+
+    /// The text fields where blank text says nothing: it counts as not sent, so cards, pins and the summary all show the
+    /// next best thing. Labels and values inside rows, tiles and gauges stay as they are: pins find them by name.
+    private static let ownText: [(key: String, path: WritableKeyPath<Output, String?> & Sendable)] = [
+        ("state", \.state), ("title", \.title), ("subtitle", \.subtitle), ("value", \.value), ("unit", \.unit),
+        ("icon", \.icon), ("progressLabel", \.progressLabel), ("pin", \.pin),
+    ]
+    private static func isBlank(_ text: String) -> Bool { text.allSatisfy(\.isWhitespace) }
+
+    /// The same for output saved before this rule.
+    mutating func dropBlankText() {
+        for (_, path) in Self.ownText where self[keyPath: path].map(Self.isBlank) == true { self[keyPath: path] = nil }
     }
 
     /// 28.364 → "28.4", 50836 → "50836", 3.0 → "3".

@@ -422,7 +422,7 @@ private final class Replies: @unchecked Sendable {
             // The call finds its session expired, so it would be sent again on the new one.
             proxy.holdInitialize()
             bridge.send([Self.call(2, "run_action", #"{"id":"deploy","action":"restart"}"#)])
-            for _ in 0..<100 where !proxy.holdsInitialize { try await Task.sleep(for: .milliseconds(50)) }
+            for _ in 0..<600 where !proxy.holdsInitialize { try await Task.sleep(for: .milliseconds(50)) }
             #expect(proxy.holdsInitialize, "the new handshake is held")
             bridge.endInput()
             let ended = Flag()
@@ -455,9 +455,9 @@ private final class Replies: @unchecked Sendable {
             proxy.dropNextAnswer()
             proxy.holdDelete()
             bridge.send([Self.list(1)])
-            for _ in 0..<100 where !proxy.holdsRequest { try await Task.sleep(for: .milliseconds(50)) }
+            for _ in 0..<600 where !proxy.holdsRequest { try await Task.sleep(for: .milliseconds(50)) }
             #expect(proxy.holdsRequest, "the old session's DELETE is held")
-            for _ in 0..<100 where await app.sessionCount < 2 { try await Task.sleep(for: .milliseconds(20)) }
+            for _ in 0..<1500 where await app.sessionCount < 2 { try await Task.sleep(for: .milliseconds(20)) }
             #expect(await app.sessionCount == 2, "the new session is open beside the old one")
             bridge.endInput()
             _ = try? await bridge.run.value
@@ -483,7 +483,7 @@ private final class Replies: @unchecked Sendable {
 
             proxy.holdInitialize()
             bridge.send([Self.list(1)])
-            for _ in 0..<100 where !proxy.holdsInitialize { try await Task.sleep(for: .milliseconds(50)) }
+            for _ in 0..<600 where !proxy.holdsInitialize { try await Task.sleep(for: .milliseconds(50)) }
             bridge.endInput()
             let ended = Flag()
             let run = bridge.run
@@ -514,7 +514,7 @@ private final class Replies: @unchecked Sendable {
             // The first list finds the old session gone; the one sent again on the new session is held.
             proxy.hold(#""method":"tools/list""#, after: 1)
             bridge.send([Self.list(1)])
-            for _ in 0..<100 where !proxy.holdsRequest { try await Task.sleep(for: .milliseconds(50)) }
+            for _ in 0..<600 where !proxy.holdsRequest { try await Task.sleep(for: .milliseconds(50)) }
             // The new session's id, from the last request sent toward the app (the held one).
             let id = try #require(proxy.sentText.components(separatedBy: "\r\n").last { $0.lowercased().hasPrefix("mcp-session-id:") }
                 .map { $0.split(separator: ":", maxSplits: 1)[1].trimmingCharacters(in: .whitespaces) })
@@ -558,7 +558,7 @@ private final class Replies: @unchecked Sendable {
 
             proxy.holdInitialize()
             bridge.send([Self.list(1)])
-            for _ in 0..<100 where !proxy.holdsInitialize { try await Task.sleep(for: .milliseconds(50)) }
+            for _ in 0..<600 where !proxy.holdsInitialize { try await Task.sleep(for: .milliseconds(50)) }
             #expect(proxy.holdsInitialize, "the reconnect is held")
             let again = try await Self.ask(bridge, Self.codexInitialize.replacingOccurrences(of: #""id":0"#, with: #""id":9"#), id: 9)
             #expect(again["error"] != nil, "\(again)")

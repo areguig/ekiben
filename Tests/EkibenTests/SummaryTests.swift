@@ -45,12 +45,62 @@ struct SummaryTests {
         #expect(summary.worst == .error)
         #expect(summary.rest == "1 fine")
         #expect(summary.short == "2 need you · 1 fine")
-        #expect(!summary.namesOnly)
+        #expect(!summary.isList)
     }
 
-    @Test func pastTwoNamesItSaysHowManyMore() {
-        let summary = Summary.make((1...4).map { .init(id: "\($0)", title: "C\($0)", sample: .failed("x")) })
-        #expect(summary.shown.map(\.name) == ["C1", "C2"] && summary.more == 2 && summary.namesOnly)
+    @Test(arguments: [(2, false, 2), (3, true, 3), (6, true, 6), (7, true, 5), (20, true, 5)])
+    func pastTwoCardsEachGetsALine(count: Int, isList: Bool, listed: Int) {
+        let summary = Summary.make((1...count).map { .init(id: "\($0)", title: "C\($0)", sample: .failed("x")) })
+        #expect(summary.isList == isList && summary.listed.count == listed)
+        #expect(summary.listed.map(\.name) == (1...listed).map { "C\($0)" }, "in card order")
+    }
+
+    @Test func theListSaysWhyInFull() {
+        let cases: [(Sample, String)] = [
+            (out(.warn, value: "+12", unit: "min late", state: "Departs 9:06"), "Departs 9:06 · +12 min late"),
+            (out(.warn, value: "91", unit: "%"), "91%"),
+            (out(.error), "Error"),
+            (.failed("The server answered 503"), "The server answered 503"),
+            (.failed("exit 2: no such\nfile"), "No such file"),
+            (.failed("exit 1"), "Failed (exit 1)"),
+            (.failed("timed out after 10 s"), "Timed out after 10 s"),
+            (.failed(""), "Failed"),
+            (.schemaError(["v"]), "Can't be read"),
+            (.needsApproval(command: ["x"], changed: false), "Needs approval"),
+            (.needsApproval(command: ["x"], changed: true), "Changed, needs approval"),
+        ]
+        for (sample, reason) in cases {
+            #expect(Summary.make([.init(id: "a", title: "A", sample: sample)]).items.map(\.reason) == [reason])
+        }
+    }
+
+    @Test(arguments: [
+        (#"{"v":1,"status":"error","state":""}"#, "Error", "error"),
+        (#"{"v":1,"status":"warn","state":" \t"}"#, "Warning", "warning"),
+        (#"{"v":1,"status":"warn","state":"","value":""}"#, "Warning", "warning"),
+        (#"{"v":1,"status":"warn","state":" ","value":"91","unit":"%"}"#, "91%", "91%"),
+        (#"{"v":1,"status":"error","state":"Down","value":""}"#, "Down", "Down"),
+        (#"{"v":1,"status":"error","value":"","unit":"%"}"#, "Error", "error"),
+        (#"{"v":1,"status":"error","state":"Down","value":" ","unit":"%"}"#, "Down", "Down"),
+        // Longer than the parser keeps: 24 characters of a value, 60 of a state.
+        (#"{"v":1,"status":"error","value":"\#(String(repeating: " ", count: 25))","unit":"%"}"#, "Error", "error"),
+        (#"{"v":1,"status":"error","state":"\#(String(repeating: " ", count: 61))"}"#, "Error", "error"),
+        (#"{"v":1,"status":"error","state":"Down","value":"\#(String(repeating: " ", count: 25))","unit":"%"}"#, "Down", "Down"),
+    ])
+    func blankTextIsNoReason(json: String, reason: String, detail: String) throws {
+        let output = try Output.parse(Data(json.utf8)).get()
+        let item = try #require(Summary.make([.init(id: "a", title: "A", sample: .output(output))]).items.first)
+        #expect(item.reason == reason && item.detail == detail)
+    }
+
+    @Test func aRestoredOldPushFollowsTheSameRule() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var old = Output()
+        old.status = .error; old.value = ""; old.unit = "%"
+        StateStore(folder: folder).save("job", old)
+        let restored = try #require(StateStore(folder: folder).load("job"))
+        #expect(Summary.make([.init(id: "job", title: "Job", sample: .output(restored))]).items.map(\.reason) == ["Error"])
     }
 
     @Test func approvalAndUnreadableOutputSayWhatIsWrong() {

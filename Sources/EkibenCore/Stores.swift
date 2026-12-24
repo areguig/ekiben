@@ -200,7 +200,9 @@ public struct StateStore: Sendable {
         // text then shows shortened, with a note, until the next push saves it again.
         let notes = folder.appending(path: ".warnings/\(id).json")
         let metadata = (try? Data(contentsOf: notes)).flatMap { try? JSONDecoder().decode(WarningNotes.self, from: $0) }
-        if let metadata, metadata.digest == Self.digest(data), let saved = try? JSONDecoder().decode(Output.self, from: data) {
+        if let metadata, metadata.digest == Self.digest(data), var saved = try? JSONDecoder().decode(Output.self, from: data) {
+            // Versions before 1.3 saved blank text.
+            saved.dropBlankText()
             return .output(CheckedOutput(output: saved, shortened: metadata.shortened))
         }
         switch Output.check(data) {
