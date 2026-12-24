@@ -70,7 +70,7 @@ struct WidgetCard: View {
                     content(tick)
                 }
                 // Open-Meteo's licence asks for a link beside its data.
-                if case .weather = widget.source, output != nil {
+                if case .weather = widget.source, output != nil || showsLastGood {
                     Link("Open-Meteo.com", destination: WeatherSource.site)
                         .font(.caption2).foregroundStyle(.secondary).help("Weather data by Open-Meteo.com")
                 }
@@ -289,6 +289,12 @@ struct WidgetCard: View {
         case .waiting:
             Text("Waiting for its first update").font(.callout).foregroundStyle(.secondary)
         }
+    }
+
+    /// Whether a failed card still shows earlier data (`lastGood`).
+    private var showsLastGood: Bool {
+        guard !compact, card.lastGood != nil else { return false }
+        return switch sample { case .failed?, .schemaError?: true; default: false }
     }
 
     /// After a failure, the last data that came through, dimmed and labelled with its age so it's never taken for live.

@@ -269,6 +269,16 @@ enum ViewFixture {
             let weather = await height(.weather(city: "Paris"), half: half), other = await height(.system(metric: "cpu"), half: half)
             #expect(weather > other + 10)
         }
+        // After a failed refresh the last forecast still shows, and so does its credit; a compact card shows neither.
+        var state = model.state
+        state.lastGood["w"] = ViewFixture.weather
+        model.apply(state)
+        func failed(_ source: Source) async -> CGFloat {
+            await ViewSnapshot.image(WidgetCard(model: model, widget: Widget(id: "w", title: "Weather", source: source), sample: .failed("No answer from Open-Meteo"),
+                                                compact: compact).frame(width: 344), appearance: .aqua).size.height
+        }
+        let weather = await failed(.weather(city: "Paris")), other = await failed(.system(metric: "cpu"))
+        #expect(compact ? weather == other : weather > other + 10)
     }
 
     /// The first-run box: empty, then with This Mac and Weather in their places. Claude Code's place where it's
