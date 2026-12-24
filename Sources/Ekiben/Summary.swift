@@ -81,8 +81,7 @@ struct Summary: Equatable {
         case .schemaError?: return "can't be read"
         case let .needsApproval(_, changed, _)?: return changed ? "changed, needs approval" : "needs approval"
         case let .output(out)?:
-            if let value = out.valueText { return value }
-            return out.state ?? alert.word.lowercased()
+            return out.valueText?.nonBlank ?? out.state?.nonBlank ?? alert.word.lowercased()
         default: return alert.word.lowercased()
         }
     }
@@ -96,7 +95,7 @@ struct Summary: Equatable {
             guard !words.isEmpty, words.wholeMatch(of: #/exit \d+/#) == nil else { return words.isEmpty ? "Failed" : "Failed (\(words))" }
             return words.prefix(1).uppercased() + words.dropFirst()
         case let .output(out)?:
-            let parts = [out.state, out.valueText].compactMap { $0 }
+            let parts = [out.state, out.valueText].compactMap { $0?.nonBlank }
             return parts.isEmpty ? alert.word : parts.joined(separator: " · ")
         case .needsApproval(_, true, _)?: return "Changed, needs approval"
         default: return alert.word
@@ -242,7 +241,7 @@ struct SummaryLine: View {
         }
     }
 
-    private static let rowHeight: CGFloat = 26, tallest = 8
+    static let rowHeight: CGFloat = 26, tallest = 8
 
     /// In the window the counts sit on the right, and a reason stays near its name.
     private var list: some View {

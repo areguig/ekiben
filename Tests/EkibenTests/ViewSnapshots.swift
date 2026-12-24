@@ -189,6 +189,39 @@ enum ViewFixture {
         #expect(ten == forty)
     }
 
+    /// The list driven with the mouse: open it, go to a card it hid, fold it again.
+    @Test func problemListControls() async throws {
+        let summary = Summary.make((1...8).map { .init(id: "id-\($0)", title: "Card \($0)", sample: .failed("x")) })
+        var jumps: [String] = []
+        let host = NSHostingView(rootView: SummaryLine(summary: summary, jump: { jumps.append($0) }).frame(width: 344).fixedSize())
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        /// Clicks the middle of a line, counted from the top.
+        func click(_ line: Int) async throws {
+            window.setContentSize(host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            let point = NSPoint(x: 60, y: host.bounds.height - (7 + SummaryLine.rowHeight * (CGFloat(line) + 0.5)))
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let folded = host.fittingSize.height
+        try await click(1)
+        #expect(jumps == ["id-2"])
+        try await click(5)
+        #expect(host.fittingSize.height == folded + 3 * SummaryLine.rowHeight, "\"and 3 more\" opens the list")
+        try await click(6)
+        #expect(jumps == ["id-2", "id-7"], "a card the folded list hid")
+        try await click(8)
+        #expect(host.fittingSize.height == folded, "\"Show fewer\" folds it")
+        #expect(jumps.count == 2, "opening and folding go nowhere")
+    }
+
     /// The Agents page, rendered on its own once every agent is checked, so no row is caught "Checking…".
     @Test func agents() async throws {
         let model = try await ViewFixture.model()

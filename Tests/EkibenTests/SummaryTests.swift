@@ -74,6 +74,19 @@ struct SummaryTests {
         }
     }
 
+    @Test(arguments: [
+        (#"{"v":1,"status":"error","state":""}"#, "Error", "error"),
+        (#"{"v":1,"status":"warn","state":" \t"}"#, "Warning", "warning"),
+        (#"{"v":1,"status":"warn","state":"","value":""}"#, "Warning", "warning"),
+        (#"{"v":1,"status":"warn","state":" ","value":"91","unit":"%"}"#, "91%", "91%"),
+        (#"{"v":1,"status":"error","state":"Down","value":""}"#, "Down", "Down"),
+    ])
+    func blankTextIsNoReason(json: String, reason: String, detail: String) throws {
+        let output = try Output.parse(Data(json.utf8)).get()
+        let item = try #require(Summary.make([.init(id: "a", title: "A", sample: .output(output))]).items.first)
+        #expect(item.reason == reason && item.detail == detail)
+    }
+
     @Test func approvalAndUnreadableOutputSayWhatIsWrong() {
         let summary = Summary.make([
             .init(id: "a", title: "Backup", sample: .needsApproval(command: ["x"], changed: false)),
