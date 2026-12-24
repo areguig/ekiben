@@ -57,14 +57,21 @@ import Testing
         #expect(Output.format(123.6) == "124")
     }
 
+    /// Only in fields of their own: a pin can point to a gauge by a label of one space.
     @Test func blankTextCountsAsNotSent() throws {
-        let long = String(repeating: " ", count: 200)
         let fields = ["state", "title", "subtitle", "unit", "icon", "pin", "progressLabel", "value"]
-        for blank in ["", " \\t", long] {
-            let json = "{\"v\":1," + fields.map { "\"\($0)\":\"\(blank)\"" }.joined(separator: ",") + "}"
-            let checked = try Output.check(Data(json.utf8)).get()
-            #expect(checked.output == Output() && checked.shortened.isEmpty)
+        for blank in ["", " \\t", String(repeating: " ", count: 200)] {
+            let json = "{\"v\":1," + fields.map { "\"\($0)\":\"\(blank)\"" }.joined(separator: ",")
+                + #","gauges":[{"label":" ","value":0.4}],"rows":[{"label":" ","value":" "}],"tiles":[{"label":"","value":"  "}]}"#
+            let out = try Output.check(Data(json.utf8)).get().output
+            var expected = Output()
+            expected.gauges = [Gauge(label: " ", value: 0.4)]
+            expected.rows = [Row(label: " ", value: " ")]
+            expected.tiles = [Row(label: "", value: "  ")]
+            #expect(out == expected)
+            #expect(PinValues.resolve(out, showing: " ")?.text == "  40%")
         }
+        #expect(try Output.parse(Data(#"{"v":1,"value":"…","state":" ok"}"#.utf8)).get().value == "…")
     }
 
     @Test func pinTextFallsBackToValueAndUnit() {

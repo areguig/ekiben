@@ -140,4 +140,23 @@ struct PushedWarningTests {
         #expect(next.output.value == "1e+25" && next.shortened.isEmpty)
     }
 
+
+    /// Before 1.3 a blank value was saved as it came, whole or shortened.
+    @Test(arguments: ["", String(repeating: " ", count: 23) + "…"])
+    func anOldBlankValueIsDroppedWhenRestored(blank: String) throws {
+        let home = try TempHome()
+        let states = StateStore(folder: home.paths.state)
+        var old = Output()
+        old.status = .error; old.value = blank; old.unit = "%"; old.state = "Down"
+        old.rows = [Row(label: "size", value: "1000000000000000000000000")]
+        states.save("job", old, shortened: ["Shortened the title to 60 characters; only the shortened text is kept"])
+        let checked = try #require(StateStore(folder: home.paths.state).loadChecked("job"))
+        #expect(checked.output.value == nil && checked.output.state == "Down" && checked.output.rows == old.rows)
+        #expect(checked.shortened.count == 1, "its notes are kept")
+        #expect(PinValues.labels(checked.output) == ["size"])
+        #expect(PinValues.resolve(checked.output, showing: "Main value")?.text == "Down")
+        old.state = nil
+        states.save("job", old)
+        #expect(WidgetAttention(states.load("job").map(Sample.output))?.word == "Error")
+    }
 }

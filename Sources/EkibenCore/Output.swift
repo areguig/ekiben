@@ -146,16 +146,15 @@ public extension Output {
         case nil: reader.problems.append("$.v: missing; set \"v\": 1")
         default: reader.problems.append("$.v: must be 1")
         }
-        // Blank text says nothing: as if it wasn't sent, so cards, pins and the summary all show the next best thing.
         out.status = reader.status(object["status"], at: "$.status")
-        out.state = reader.string(object["state"], field: "state")?.nonEmpty
-        out.title = reader.string(object["title"], field: "title")?.nonEmpty
-        out.subtitle = reader.string(object["subtitle"], field: "subtitle")?.nonEmpty
-        out.unit = reader.string(object["unit"], field: "unit")?.nonEmpty
-        out.icon = reader.string(object["icon"], field: "icon")?.nonEmpty
-        out.pin = reader.string(object["pin"], field: "pin")?.nonEmpty
-        out.progressLabel = reader.string(object["progressLabel"], field: "progressLabel")?.nonEmpty
-        out.value = reader.value(object["value"], at: "$.value", field: "value")?.nonEmpty
+        out.state = reader.string(object["state"], field: "state")
+        out.title = reader.string(object["title"], field: "title")
+        out.subtitle = reader.string(object["subtitle"], field: "subtitle")
+        out.unit = reader.string(object["unit"], field: "unit")
+        out.icon = reader.string(object["icon"], field: "icon")
+        out.pin = reader.string(object["pin"], field: "pin")
+        out.progressLabel = reader.string(object["progressLabel"], field: "progressLabel")
+        out.value = reader.value(object["value"], at: "$.value", field: "value")
         if let raw = object["progress"] {
             if let p = number(raw), (0...1).contains(p) { out.progress = p } else { reader.problems.append("$.progress: must be a number from 0 to 1") }
         }
@@ -163,7 +162,19 @@ public extension Output {
         out.rows = reader.list(object["rows"], field: "rows", shape: "{label, value, status?}") { reader, item, path in reader.row(item, at: path, list: "rows") }
         out.tiles = reader.list(object["tiles"], field: "tiles", shape: "{label, value, status?}") { reader, item, path in reader.row(item, at: path, list: "tiles") }
         out.gauges = reader.list(object["gauges"], field: "gauges", shape: "{label, value 0…1, status?}") { reader, item, path in reader.gauge(item, at: path) }
+        out.dropBlankText()
         return reader.problems.isEmpty ? .success(CheckedOutput(output: out, shortened: reader.notes)) : .failure(SchemaErrors(reader.problems))
+    }
+
+    /// Blank text in a field of its own says nothing: as if it wasn't sent, so cards, pins and the summary all show the
+    /// next best thing. Labels and values inside rows, tiles and gauges stay as they are: pins find them by name.
+    mutating func dropBlankText() {
+        for field in [\Output.state, \.title, \.subtitle, \.value, \.unit, \.icon, \.progressLabel, \.pin] {
+            guard let text = self[keyPath: field] else { continue }
+            // Long blank text was shortened to spaces and "…". A lone "…" is a source's own word.
+            let words = text.first?.isWhitespace == true && text.last == "…" ? text.dropLast() : text[...]
+            if words.allSatisfy(\.isWhitespace) { self[keyPath: field] = nil }
+        }
     }
 
     /// 28.364 → "28.4", 50836 → "50836", 3.0 → "3".
@@ -241,10 +252,6 @@ public struct Spark: Codable, Sendable, Equatable, RandomAccessCollection, Expre
     }
 }
 
-private extension String {
-    var nonEmpty: String? { isEmpty ? nil : self }
-}
-
 /// Reads one output, collecting problems and what it shortened.
 private struct Reader {
     var problems: [String] = []
@@ -310,9 +317,7 @@ private struct Reader {
         return text.count <= max ? text : String(text.prefix(max - 1)) + "…"
     }
 
-    /// Blank text becomes empty, before "…" could make it look like something.
     mutating func fitted(_ text: String, field: String) -> String {
-        if text.allSatisfy(\.isWhitespace) { return "" }
         let short = shorten(text, field: field)
         if short != text { note(field) }
         return short

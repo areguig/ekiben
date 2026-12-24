@@ -93,6 +93,16 @@ struct SummaryTests {
         #expect(item.reason == reason && item.detail == detail)
     }
 
+    @Test func aRestoredOldPushFollowsTheSameRule() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var old = Output()
+        old.status = .error; old.value = ""; old.unit = "%"
+        StateStore(folder: folder).save("job", old)
+        let restored = try #require(StateStore(folder: folder).load("job"))
+        #expect(Summary.make([.init(id: "job", title: "Job", sample: .output(restored))]).items.map(\.reason) == ["Error"])
+    }
+
     @Test func approvalAndUnreadableOutputSayWhatIsWrong() {
         let summary = Summary.make([
             .init(id: "a", title: "Backup", sample: .needsApproval(command: ["x"], changed: false)),
