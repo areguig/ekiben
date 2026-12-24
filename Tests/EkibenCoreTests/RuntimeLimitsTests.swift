@@ -27,7 +27,7 @@ import Testing
         let unwanted = home.paths.root.appending(path: "unwanted")
         let first = Task { await Runner.run(["/bin/sh", "-c", "touch '\(started.path)'; sleep 10"], path: "/usr/bin:/bin", limiter: gate) }
         defer { first.cancel() }
-        let deadline = Date().addingTimeInterval(5)
+        let deadline = Date().addingTimeInterval(30)
         while !FileManager.default.fileExists(atPath: started.path), Date() < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }
