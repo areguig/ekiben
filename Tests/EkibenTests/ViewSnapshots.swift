@@ -161,14 +161,17 @@ enum ViewFixture {
     /// waiting session takes two lines, a working one takes one, and an empty list only the header.
     @Test func sessions() async throws {
         let model = try await ViewFixture.model()
-        func height(_ phase: AgentSession.Phase?, size: WidgetSize? = nil) async -> CGFloat {
-            let list = phase.map { [AgentSession(id: "s", name: "Fix login", folder: "app", phase: $0, reason: "Needs permission", since: Date() - 300, pid: 1)] } ?? []
+        func height(_ phase: AgentSession.Phase?, asks: String? = nil, size: WidgetSize? = nil) async -> CGFloat {
+            let list = phase.map { [AgentSession(id: "s", name: "Fix login", folder: "app", phase: $0, reason: "Has a question", question: asks, since: Date() - 300, pid: 1)] } ?? []
             let widget = Widget(id: "claude-code", title: "Claude Code", source: .claude, size: size)
             let card = WidgetCard(model: model, widget: widget, sample: .output(ClaudeSessions.card(list)), half: size == .small, shared: size == .small)
             return await ViewSnapshot.image(card.frame(width: size == .small ? 173 : 356), appearance: .aqua).size.height
         }
         let none = await height(nil), working = await height(.working), waiting = await height(.waiting)
         #expect(none < working && working < waiting)
+        let asking = await height(.waiting, asks: "Should I push it?")
+        let long = await height(.waiting, asks: String(repeating: "very long question ", count: 12)), longer = await height(.waiting, asks: String(repeating: "very long question ", count: 40))
+        #expect(waiting < asking && asking < long && long == longer, "the question is on the card, three lines at most")
         for phase in [AgentSession.Phase.finished, .failed, .idle] {
             let other = await height(phase)
             #expect(other == working, "\(phase)")

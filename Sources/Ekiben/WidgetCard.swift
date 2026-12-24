@@ -251,7 +251,7 @@ struct WidgetCard: View {
         if Self.opensSessions(widget, interactive: interactive), let first = output?.sessions?.items.first, first.phase == .waiting {
             Button { model.open(first, on: widget) } label: { halfSlots(tick).contentShape(Rectangle()) }
                 .buttonStyle(.plain)
-                .help("Open \(first.name)")
+                .help(first.question ?? "Open \(first.name)")
         } else {
             halfSlots(tick)
         }

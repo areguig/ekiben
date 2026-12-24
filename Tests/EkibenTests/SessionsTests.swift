@@ -84,6 +84,8 @@ import Testing
         #expect(SessionRow.detail(session(.working), now: now) == "Running · app")
         #expect(SessionRow.detail(session(.idle), now: now) == "Idle · app")
         #expect(SessionRow.spoken(session(), now: now) == "Fix login, Has a question, app, 5 min")
+        var asking = session(); asking.question = "Push it?"
+        #expect(SessionRow.spoken(asking, now: now) == "Fix login, Has a question, Push it?, app, 5 min")
         #expect(SessionRow.spoken(session(.working), now: now) == "Fix login, running, app")
     }
 
