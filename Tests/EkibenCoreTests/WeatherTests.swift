@@ -92,7 +92,7 @@ struct WeatherTests {
         let none = Fetch(json: { _ in .ok(JSON(["generationtime_ms": 0.1])) })
         #expect(await WeatherSource().sample("Zzqx", fetch: none) == .failed(WeatherSource.unknown))
         let offline = Fetch(json: { _ in .unreachable })
-        #expect(await WeatherSource().sample("Paris", fetch: offline) == .failed("No answer from Open-Meteo"))
+        #expect(await WeatherSource().sample("Paris", fetch: offline) == .failed(WeatherSource.silent))
     }
 
     @Test func weatherWidgetsRoundTripAndStayPrivate() throws {

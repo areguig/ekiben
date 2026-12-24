@@ -10,31 +10,26 @@ public actor WeatherSource {
 
     struct Place: Sendable, Equatable { let name: String, latitude: Double, longitude: Double }
 
-    private var places: [String: Place] = [:]
-    private var answers: [String: (output: Output, at: Date)] = [:]
+    /// Each city's place, looked up once, and its last forecast.
+    private var known: [String: (place: Place, output: Output, at: Date)] = [:]
 
     public init() {}
 
     public func sample(_ city: String, fetch: Fetch, now: Date = Date(), locale: Locale = .current) async -> Sample {
-        let fahrenheit = UnitTemperature(forLocale: locale) == .fahrenheit
-        let key = city.lowercased() + (fahrenheit ? "|F" : "|C")
-        if let last = answers[key], (0..<Self.keep).contains(now.timeIntervalSince(last.at)) { return .output(last.output) }
+        let last = known[city]
+        if let last, (0..<Self.keep).contains(now.timeIntervalSince(last.at)) { return .output(last.output) }
         let place: Place
-        if let known = places[city.lowercased()] { place = known } else {
+        if let last { place = last.place } else {
             guard let url = Self.searchURL(city) else { return .failed(Self.unknown) }
-            switch await fetch.json(url) {
-            case .unreachable, .failed: return .failed("No answer from Open-Meteo")
-            case let .ok(json):
-                guard let found = Self.place(in: json.value, for: city) else { return .failed(Self.unknown) }
-                place = found
-            }
+            guard case let .ok(json) = await fetch.json(url) else { return .failed(Self.silent) }
+            guard let found = Self.place(in: json.value, for: city) else { return .failed(Self.unknown) }
+            place = found
         }
-        guard case let .ok(json) = await fetch.json(Self.forecastURL(place, fahrenheit: fahrenheit)),
-              let output = Self.output(json.value, in: place, locale: locale) else { return .failed("No answer from Open-Meteo") }
-        // A person has a few cities; typing in the library must not grow this forever.
-        if places.count >= 20 { places = [:]; answers = [:] }
-        places[city.lowercased()] = place
-        answers[key] = (output, now)
+        let forecast = Self.forecastURL(place, fahrenheit: UnitTemperature(forLocale: locale) == .fahrenheit)
+        guard case let .ok(json) = await fetch.json(forecast), let output = Self.output(json.value, in: place, locale: locale) else {
+            return .failed(Self.silent)
+        }
+        known[city] = (place, output, now)
         return .output(output)
     }
 
@@ -45,6 +40,7 @@ public actor WeatherSource {
         return out
     }()
 
+    static let silent = "No answer from Open-Meteo.com"
     /// Without the city's name: agents read why a widget fails even when its data isn't shared with them.
     static let unknown = "Open-Meteo.com doesn't know this city. Try the nearest large town"
 
