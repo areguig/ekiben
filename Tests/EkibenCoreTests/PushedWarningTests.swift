@@ -141,8 +141,8 @@ struct PushedWarningTests {
     }
 
 
-    /// Before 1.3 a blank value was saved as it came, whole or shortened.
-    @Test(arguments: ["", String(repeating: " ", count: 23) + "…"])
+    /// Before 1.3 a blank value was saved as it came.
+    @Test(arguments: ["", "   "])
     func anOldBlankValueIsDroppedWhenRestored(blank: String) throws {
         let home = try TempHome()
         let states = StateStore(folder: home.paths.state)

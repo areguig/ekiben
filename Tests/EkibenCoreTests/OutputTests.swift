@@ -63,7 +63,9 @@ import Testing
         for blank in ["", " \\t", String(repeating: " ", count: 200)] {
             let json = "{\"v\":1," + fields.map { "\"\($0)\":\"\(blank)\"" }.joined(separator: ",")
                 + #","gauges":[{"label":" ","value":0.4}],"rows":[{"label":" ","value":" "}],"tiles":[{"label":"","value":"  "}]}"#
-            let out = try Output.check(Data(json.utf8)).get().output
+            let checked = try Output.check(Data(json.utf8)).get()
+            let out = checked.output
+            #expect(checked.shortened.isEmpty, "nothing was kept, so nothing was shortened")
             var expected = Output()
             expected.gauges = [Gauge(label: " ", value: 0.4)]
             expected.rows = [Row(label: " ", value: " ")]
@@ -71,7 +73,14 @@ import Testing
             #expect(out == expected)
             #expect(PinValues.resolve(out, showing: " ")?.text == "  40%")
         }
-        #expect(try Output.parse(Data(#"{"v":1,"value":"…","state":" ok"}"#.utf8)).get().value == "…")
+    }
+
+    @Test(arguments: ["…", " …"]) func anEllipsisIsTheSourcesOwnWord(text: String) throws {
+        let out = try Output.parse(Data(#"{"v":1,"status":"error","state":"\#(text)","value":"\#(text)"}"#.utf8)).get()
+        #expect(out.state == text && out.value == text)
+        let home = try TempHome()
+        StateStore(folder: home.paths.state).save("job", out)
+        #expect(StateStore(folder: home.paths.state).load("job") == out)
     }
 
     @Test func pinTextFallsBackToValueAndUnit() {
