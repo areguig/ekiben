@@ -85,7 +85,7 @@ public actor WeatherSource {
         return Place(name: region.map { "\(name), \($0)" } ?? name, latitude: latitude, longitude: longitude)
     }
 
-    /// "9° in Paris", and what the sky does: "Rain from 16:00", "Rain until 18:00" or just "Cloudy".
+    /// "9° in Paris", and what the sky does: "Rain from 16:00", "Rain until 18:00", "Rain, then snow" or just "Cloudy".
     static func output(_ json: Any, in place: Place, locale: Locale) -> Output? {
         guard let json = json as? [String: Any], let current = json["current"] as? [String: Any],
               let temperature = current["temperature_2m"] as? Double, let code = current["weather_code"] as? Int,
@@ -103,8 +103,12 @@ public actor WeatherSource {
         out.pin = degrees
         out.icon = sky.symbol(day: (current["is_day"] as? Int) != 0)
         if let falls = sky.falls {
-            let end = later.first { $0.sky.falls == nil }.flatMap { clock($0.time, locale) }
-            out.state = end.map { "\(falls) until \($0)" } ?? falls
+            // A drizzle that thickens is still the same rain; snow or a storm after it is news, and "until" would
+            // promise a dry sky.
+            if let change = later.first(where: { !$0.sky.isLike(sky) }) {
+                if let next = change.sky.falls { out.state = "\(falls), then \(next.lowercased())" }
+                else { out.state = clock(change.time, locale).map { "\(falls) until \($0)" } ?? falls }
+            } else { out.state = falls }
         } else if let next = later.first(where: { $0.sky.falls != nil }), let time = clock(next.time, locale) {
             out.state = "\(next.sky.falls!) from \(time)"
         } else {
@@ -151,6 +155,11 @@ public actor WeatherSource {
             case .storm: "Storm"
             default: nil
             }
+        }
+
+        func isLike(_ other: Sky) -> Bool {
+            func kind(_ sky: Sky) -> String? { sky == .drizzle ? Sky.rain.falls : sky.falls }
+            return kind(self) == kind(other)
         }
 
         func word(day: Bool) -> String {
