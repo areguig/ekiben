@@ -8,7 +8,7 @@ public enum Accent: String, Codable, Sendable, CaseIterable {
 /// The fields of a widget that take one of a fixed set of words, with those words: what errors, repairs and the
 /// guide all list, so an agent always learns the allowed values for the very field it got wrong.
 public enum Choices {
-    public static let sourceTypes = ["command", "http", "push", "system", "openai", "calendar", "claude"]
+    public static let sourceTypes = ["command", "http", "push", "system", "openai", "calendar", "claude", "weather"]
 
     /// The allowed words for a field, by its key ("accent", "when", "type", "metric"); nil for free fields.
     public static func allowed(_ key: String) -> [String]? {
@@ -66,6 +66,8 @@ public enum Source: Sendable, Equatable {
     case calendar(show: CalendarShow, calendars: [String]?)
     /// Built into the app: this Mac's Claude Code sessions, those waiting for you first.
     case claude
+    /// Built into the app: the weather in a city ("Paris" or "Paris, Texas"), from Open-Meteo.
+    case weather(city: String)
 
     public var type: String {
         switch self {
@@ -76,12 +78,13 @@ public enum Source: Sendable, Equatable {
         case .openai: "openai"
         case .calendar: "calendar"
         case .claude: "claude"
+        case .weather: "weather"
         }
     }
 }
 
 extension Source: Codable {
-    private enum Key: String, CodingKey { case type, command, timeout, url, map, metric, show, calendars }
+    private enum Key: String, CodingKey { case type, command, timeout, url, map, metric, show, calendars, city }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
@@ -99,6 +102,7 @@ extension Source: Codable {
             }
             self = .calendar(show: show, calendars: try c.decodeIfPresent([String].self, forKey: .calendars))
         case "claude": self = .claude
+        case "weather": self = .weather(city: try c.decode(String.self, forKey: .city))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: Choices.notAllowed(other, Choices.sourceTypes))
         }
@@ -120,6 +124,7 @@ extension Source: Codable {
         case let .calendar(show, calendars):
             try c.encode(show.rawValue, forKey: .show)
             try c.encodeIfPresent(calendars, forKey: .calendars)
+        case let .weather(city): try c.encode(city, forKey: .city)
         }
     }
 }
@@ -225,6 +230,10 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
             if let calendars, calendars.isEmpty || calendars.count > 20 || calendars.contains(where: { $0.isEmpty || $0.count > 80 }) {
                 out.append("source.calendars: 1 to 20 calendar or list names as shown in Calendar or Reminders; leave it out for all")
             }
+        case let .weather(city):
+            if city.trimmingCharacters(in: .whitespaces).isEmpty || city.count > WeatherSource.maxCity {
+                out.append("source.city: a city, 1 to \(WeatherSource.maxCity) characters, e.g. \"Paris\" or \"Paris, Texas\"")
+            }
         }
         for (name, reference) in credentials ?? [:] {
             if name.range(of: #"^[A-Z_][A-Z0-9_]{0,79}$"#, options: .regularExpression) == nil || !CredentialStore.validReference(reference) {
@@ -240,7 +249,7 @@ public struct Widget: Codable, Sendable, Equatable, Identifiable {
         return out
     }
 
-    /// Only this Mac and the tailnet: a widget never calls the internet.
+    /// Only this Mac and the tailnet: a URL in a widget never reaches the internet.
     static func urlProblems(_ text: String, at path: String) -> [String] {
         guard let url = URL(string: text), let scheme = url.scheme, ["http", "https"].contains(scheme), let host = url.host() else {
             return ["\(path): an http(s) URL, e.g. http://127.0.0.1:8001"]

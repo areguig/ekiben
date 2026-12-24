@@ -10,6 +10,7 @@ extension Widget {
         case .http: "network"
         case .push: "arrow.down.circle"
         case .claude: "sparkles.rectangle.stack"
+        case .weather: "cloud.sun"
         case .system: "gauge.with.dots.needle.50percent"
         case .openai: "brain.head.profile"
         case let .calendar(show, _): show == .events ? "calendar" : "checklist"
@@ -67,6 +68,11 @@ struct WidgetCard: View {
                     }
                 } else if !compact || requiresExpandedContent {
                     content(tick)
+                }
+                // Open-Meteo's licence asks for a link beside its data.
+                if case .weather = widget.source, output != nil, !compact {
+                    Link("Open-Meteo.com", destination: WeatherSource.site)
+                        .font(.caption2).foregroundStyle(.secondary).help("Weather data by Open-Meteo.com")
                 }
                 if let note = card.note {
                     Text(note).font(.caption).foregroundStyle(.secondary)

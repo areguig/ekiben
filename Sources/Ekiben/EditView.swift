@@ -287,6 +287,7 @@ struct WidgetEditor: View {
         case let .system(metric): "Built in: \(metric)"
         case let .openai(url): "Model server at \(url)"
         case .claude: "Built in: Claude Code sessions"
+        case let .weather(city): "The weather in \(city), from Open-Meteo.com"
         case let .calendar(show, calendars):
             (show == .events ? "Events from " : "Reminders from ") + (calendars?.joined(separator: ", ") ?? "every \(show == .events ? "calendar" : "list")")
         }

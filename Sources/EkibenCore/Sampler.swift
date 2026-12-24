@@ -25,6 +25,7 @@ public struct Sampler: Sendable {
     let states: StateStore
     let system: SystemStats
     let calendar = CalendarSource()
+    let weather = WeatherSource()
     let claude: ClaudeSessions
     let path: String
     let fetch: Fetch
@@ -105,6 +106,7 @@ public struct Sampler: Sendable {
         case let .openai(url): sample = .output(await ModelServer(url: url, fetch: fetch).output())
         case let .calendar(show, calendars): sample = .output(await calendar.output(show, calendars: calendars, asks: asks))
         case .claude: sample = await claude.sample(path: path)
+        case let .weather(city): sample = await weather.sample(city, fetch: fetch)
         }
         return SamplingRun(sample: sample, report: RunReport(widget: widget, startedAt: started, sample: sample,
             approval: approval, executable: executable, result: result, output: captured, shortened: shortened, secrets: Array(environment.values)))
