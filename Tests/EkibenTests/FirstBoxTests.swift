@@ -6,6 +6,8 @@ import Testing
 @MainActor struct FirstBoxTests {
     private func widget(_ id: String, _ preset: String? = nil) -> Widget { Widget(id: id, title: id, source: .push, preset: preset) }
 
+    private func fill(_ widgets: [Widget], with offered: [Starter]) -> [String] { Starter.fill(widgets, among: widgets, with: offered) }
+
     @Test func offersClaudeCodeOnlyWhereItIsInstalled() {
         #expect(Starter.offered(claudeInstalled: true) == [.mac, .calendar, .weather, .claude])
         #expect(Starter.offered(claudeInstalled: false) == [.mac, .calendar, .weather, .reminders])
@@ -15,11 +17,14 @@ import Testing
 
     @Test func aWidgetTakesItsPlaceAndTheOthersStay() {
         let offered = Starter.offered(claudeInstalled: true)
-        #expect(Starter.fill([], with: offered) == ["place:system", "place:calendar", "place:weather", "place:claude-code"])
-        #expect(Starter.fill([widget("weather", "weather")], with: offered) == ["place:system", "place:calendar", "weather", "place:claude-code"])
-        #expect(Starter.fill([widget("a"), widget("weather", "weather"), widget("system", "system")], with: offered)
+        #expect(fill([], with: offered) == ["place:system", "place:calendar", "place:weather", "place:claude-code"])
+        #expect(fill([widget("weather", "weather")], with: offered) == ["place:system", "place:calendar", "weather", "place:claude-code"])
+        #expect(fill([widget("a"), widget("weather", "weather"), widget("system", "system")], with: offered)
             == ["a", "weather", "system", "place:calendar", "place:claude-code"], "the user's own order is kept")
-        #expect(Starter.fill([widget("mine")], with: [.mac]) == ["place:system", "mine"])
+        #expect(fill([widget("mine")], with: [.mac]) == ["place:system", "mine"])
+        let grouped = [widget("weather", "weather")]
+        #expect(Starter.fill(grouped, among: grouped + [widget("system", "system")], with: offered)
+            == ["place:calendar", "weather", "place:claude-code"], "This Mac is in a group: no place for a second one")
         #expect(Starter(place: "system") == nil && Starter(place: "place:system") == .mac)
     }
 
@@ -45,12 +50,7 @@ import Testing
     /// The city's answer comes after the user hid the places, or after they left the form (its task is cancelled).
     @Test(arguments: [true, false]) func anAnswerAfterLeavingAddsNothing(hides: Bool) async throws {
         let gate = Gate()
-        let (model, paths) = try made(Fetch(json: { url in
-            await gate.wait()
-            let forecast: [String: Any] = ["current": ["time": "2026-12-24T14:15", "temperature_2m": 9.5, "weather_code": 3, "is_day": 1] as [String: Any]]
-            let places: [String: Any] = ["results": [["name": "Paris", "latitude": 48.9, "longitude": 2.3] as [String: Any]]]
-            return .ok(JSON(url.host() == "api.open-meteo.com" ? forecast : places))
-        }))
+        let (model, paths) = try made(gate.fetch)
         defer { try? FileManager.default.removeItem(at: paths.root) }
         #expect(model.add(.mac) == nil)
         for _ in 0..<3000 where model.widgets.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
@@ -68,6 +68,21 @@ import Testing
         await model.engine.suspend()
     }
 
+    /// A click anywhere closes a menu bar panel; the city was already confirmed, so its widget is still added.
+    @Test func closingThePanelKeepsAConfirmedCity() async throws {
+        let gate = Gate()
+        let (model, paths) = try made(gate.fetch)
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        model.panelShown = true
+        let lookup = Task { await model.addWeather(city: "Paris") }
+        await gate.reached()
+        model.panelShown = false
+        await gate.open()
+        #expect(await lookup.value == nil)
+        #expect(WidgetStore(folder: paths.widgets).load().widgets.map(\.id) == ["weather"])
+        await model.engine.suspend()
+    }
+
     private func made(_ fetch: Fetch = Fetch(json: { _ in .unreachable })) throws -> (AppModel, Paths) {
         let paths = Paths(root: FileManager.default.temporaryDirectory.appending(path: "ekiben-box-\(UUID().uuidString)"))
         try paths.create()
@@ -78,6 +93,15 @@ import Testing
     private actor Gate {
         private var isOpen = false, asked = false
         private var held: [CheckedContinuation<Void, Never>] = [], watching: [CheckedContinuation<Void, Never>] = []
+        /// Paris and its weather, once open.
+        nonisolated var fetch: Fetch {
+            Fetch(json: { url in
+                await self.wait()
+                let forecast: [String: Any] = ["current": ["time": "2026-12-24T14:15", "temperature_2m": 9.5, "weather_code": 3, "is_day": 1] as [String: Any]]
+                let places: [String: Any] = ["results": [["name": "Paris", "latitude": 48.9, "longitude": 2.3] as [String: Any]]]
+                return .ok(JSON(url.host() == "api.open-meteo.com" ? forecast : places))
+            })
+        }
         func wait() async {
             asked = true
             watching.forEach { $0.resume() }; watching = []

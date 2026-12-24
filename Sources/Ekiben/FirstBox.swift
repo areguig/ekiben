@@ -42,10 +42,11 @@ enum Starter: String, CaseIterable {
     }
 
     /// The panel's cards with each empty place where its widget will go: after the starters that come before it, at the
-    /// start when there are none. The cards keep the user's order.
-    static func fill(_ widgets: [Widget], with offered: [Starter]) -> [String] {
+    /// start when there are none. The cards keep the user's order. `all` also has the widgets shown elsewhere: one moved to a
+    /// group leaves no empty place behind.
+    static func fill(_ widgets: [Widget], among all: [Widget], with offered: [Starter]) -> [String] {
         var ids = widgets.map(\.id)
-        for (index, starter) in offered.enumerated() where !widgets.contains(where: { $0.preset == starter.rawValue }) {
+        for (index, starter) in offered.enumerated() where !all.contains(where: { $0.preset == starter.rawValue }) {
             let earlier = offered.prefix(index).flatMap { before in
                 [before.place] + widgets.filter { $0.preset == before.rawValue }.map(\.id)
             }
@@ -141,7 +142,9 @@ struct EmptyPlace: View {
         Task { focused = true }
     }
 
-    /// Asks for the weather first, so a mistyped city is said here instead of leaving a broken widget.
+    /// Asks for the weather first, so a mistyped city is said here instead of leaving a broken widget. Closing the
+    /// panel doesn't stop it: a click anywhere closes a menu bar panel, and the user has already said Add. The widget,
+    /// or what's wrong with the city, is there when it opens again.
     private func addWeather() {
         guard !trimmed.isEmpty, !checking else { return }
         problem = nil

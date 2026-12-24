@@ -238,7 +238,7 @@ struct PanelView: View {
     private func rows(_ section: WidgetSection) -> [[Bento.Cell]] {
         // The panel's width is fixed: its cards area is the panel less its padding.
         let half = Bento.halfWidth(width: Metrics.panelWidth - 28, columns: 2, spacing: compact ? 6 : Bento.spacing)
-        let ids = section.name == nil && model.packing ? Starter.fill(section.widgets, with: offered) : section.widgets.map(\.id)
+        let ids = section.name == nil && model.packing ? Starter.fill(section.widgets, among: model.widgets, with: offered) : section.widgets.map(\.id)
         return Bento.rows(ids.compactMap { id in
             if let starter = Starter(place: id) { return (id, starter.width) }
             return section.widgets.first { $0.id == id }.map { (id, CardWidth.of($0, model.card($0).sample, halfWidth: half)) }
