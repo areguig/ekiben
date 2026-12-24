@@ -35,23 +35,41 @@ enum Starter: String, CaseIterable {
 
     /// The width its card takes once it has data.
     var width: CardWidth { self == .mac || self == .claude ? .full : .half }
+}
 
-    /// The places to offer: Claude Code where it's installed, else Reminders; neither while that isn't known yet.
-    static func offered(claudeInstalled: Bool?) -> [Starter] {
-        [.mac, .calendar, .weather] + (claudeInstalled.map { [$0 ? .claude : .reminders] } ?? [])
+/// The first-run box: the places on offer, and which of them hold their widget.
+struct FirstBox {
+    let offered: [Starter]
+    private let filled: Set<Starter>
+    /// Nothing but first-run widgets so far.
+    let holdsOnlyStarters: Bool
+
+    /// Claude Code is offered where it's installed, else Reminders; neither while that isn't known yet.
+    init(_ widgets: [Widget], claudeInstalled: Bool?) {
+        let starters = widgets.map { $0.preset.flatMap(Starter.init(rawValue:)) }
+        filled = Set(starters.compactMap { $0 })
+        holdsOnlyStarters = !starters.contains(nil)
+        let last: Starter? = filled.contains(.claude) ? .claude : filled.contains(.reminders) ? .reminders
+            : claudeInstalled.map { $0 ? .claude : .reminders }
+        offered = [.mac, .calendar, .weather] + (last.map { [$0] } ?? [])
     }
 
-    /// The panel's cards with each empty place where its widget will go: after the starters that come before it, at the
-    /// start when there are none. The cards keep the user's order. `all` also has the widgets shown elsewhere: one moved to a
-    /// group leaves no empty place behind.
-    static func fill(_ widgets: [Widget], among all: [Widget], with offered: [Starter]) -> [String] {
-        var ids = widgets.map(\.id)
-        for (index, starter) in offered.enumerated() where !all.contains(where: { $0.preset == starter.rawValue }) {
-            let earlier = offered.prefix(index).flatMap { before in
-                [before.place] + widgets.filter { $0.preset == before.rawValue }.map(\.id)
+    var isFull: Bool { offered.count == 4 && filled.isSuperset(of: offered) }
+
+    /// The ungrouped cards with each empty place where its widget will go: after the starters that come before it, at
+    /// the start when there are none. The cards keep the user's order.
+    func ids(_ ungrouped: [Widget]) -> [String] {
+        var ids = ungrouped.map(\.id)
+        var next = 0
+        for starter in offered {
+            if filled.contains(starter) {
+                // In a group, it's not among these cards, and leaves no place behind.
+                guard let id = ungrouped.last(where: { $0.preset == starter.rawValue })?.id, let at = ids.firstIndex(of: id) else { continue }
+                next = max(next, at + 1)
+            } else {
+                ids.insert(starter.place, at: next)
+                next += 1
             }
-            let after = ids.lastIndex { earlier.contains($0) }.map { $0 + 1 } ?? 0
-            ids.insert(starter.place, at: after)
         }
         return ids
     }
@@ -63,7 +81,8 @@ struct EmptyPlace: View {
     let starter: Starter
     @State private var typing = false
     @State private var city = ""
-    @State private var check: Task<Void, Never>?
+    /// The add under way: Weather's first looks its city up.
+    @State private var adding: Task<Void, Never>?
     @State private var problem: String?
     @State private var hovering = false
     @FocusState private var focused: Bool
@@ -83,11 +102,9 @@ struct EmptyPlace: View {
         .onDisappear(perform: leave)
     }
 
-    private var checking: Bool { check != nil }
-
     /// Leaving the city drops its lookup, so a late answer adds nothing.
     private func leave() {
-        check?.cancel(); check = nil
+        adding?.cancel(); adding = nil
         typing = false; problem = nil
     }
 
@@ -118,10 +135,10 @@ struct EmptyPlace: View {
                 TextField("City", text: $city, prompt: Text("Paris")).textFieldStyle(.roundedBorder)
                     .accessibilityLabel("City")
                     .focused($focused)
-                    .onSubmit(addWeather)
-                    .disabled(checking)
-                if checking { ProgressView().controlSize(.small) } else {
-                    Button("Add", action: addWeather).systemButton(prominent: true).disabled(trimmed.isEmpty)
+                    .onSubmit(add)
+                    .disabled(adding != nil)
+                if adding != nil { ProgressView().controlSize(.small) } else {
+                    Button("Add", action: add).systemButton(prominent: true).disabled(trimmed.isEmpty)
                         .accessibilityLabel("Add the city")
                 }
             }
@@ -136,30 +153,29 @@ struct EmptyPlace: View {
     private var trimmed: String { city.trimmingCharacters(in: .whitespaces) }
 
     private func tap() {
-        guard starter == .weather else { model.add(starter); return }
+        guard starter == .weather else { add(); return }
         typing = true
         // The field exists on the next turn of the run loop.
         Task { focused = true }
     }
 
-    /// Asks for the weather first, so a mistyped city is said here instead of leaving a broken widget. Closing the
-    /// panel doesn't stop it: a click anywhere closes a menu bar panel, and the user has already said Add. The widget,
-    /// or what's wrong with the city, is there when it opens again.
-    private func addWeather() {
-        guard !trimmed.isEmpty, !checking else { return }
+    /// Closing the panel doesn't stop it: a click anywhere closes a menu bar panel, and the user has already said Add.
+    /// The widget, or what's wrong with the city, is there when it opens again.
+    private func add() {
+        guard adding == nil, starter != .weather || !trimmed.isEmpty else { return }
         problem = nil
-        check = Task {
-            let why = await model.addWeather(city: trimmed)
+        adding = Task {
+            let why = await model.add(starter, city: trimmed)
             guard !Task.isCancelled else { return }
-            check = nil
+            adding = nil
             problem = why
-            if problem != nil { focused = true }
+            if why != nil { focused = true }
         }
     }
 }
 
 /// The way to any other widget: ask the agent here, ask the one that's connected, or connect one.
-struct AgentRow: View {
+struct AgentOffer: View {
     enum Way: Equatable {
         /// Ekiben can hand the request to this agent itself.
         case ask(String)
@@ -177,27 +193,43 @@ struct AgentRow: View {
     }
 
     let model: AppModel
-    let checks: AgentChecks
+    /// What the ask field says, when there is one.
+    let prompt: String?
     /// False where the panel already shows the answer below.
-    var showsAnswer = true
+    let showsAnswer: Bool
+    @State private var checks: AgentChecks
     @State private var copied = false
+    @Environment(\.onScreen) private var onScreen
     static let example = "Add an Ekiben widget that shows "
 
+    init(model: AppModel, prompt: String? = nil, showsAnswer: Bool = true) {
+        (self.model, self.prompt, self.showsAnswer) = (model, prompt, showsAnswer)
+        _checks = State(initialValue: AgentChecks(model: model))
+    }
+
     var body: some View {
-        switch Way.of(askable: model.agentAvailable, askName: model.settings.currentAgent.name, standing: checks.standing) {
-        case nil: EmptyView()
-        case let .ask(name)?:
-            AskBox(model: model, prompt: "Ask \(name) for any other widget", showsAnswer: showsAnswer)
-        case let .askThere(agent)?:
-            line("\(agent.title) is connected", "Ask it for any other widget, in its own window.") {
-                Button(copied ? "Copied" : "Copy a Start") {
-                    model.copy(Self.example); copied = true
-                    Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+        Group {
+            switch Way.of(askable: model.agentAvailable, askName: model.settings.currentAgent.name, standing: checks.standing) {
+            // Something to hang the check on: an empty view runs no task.
+            case nil: Color.clear.frame(height: 0)
+            case let .ask(name)?:
+                AskBox(model: model, prompt: prompt ?? "Ask \(name) for any other widget", showsAnswer: showsAnswer)
+            case let .askThere(agent)?:
+                line("\(agent.title) is connected", "Ask it for any other widget, in its own window.") {
+                    Button(copied ? "Copied" : "Copy a Start") {
+                        model.copy(Self.example); copied = true
+                        Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+                    }
+                    .help("Copies “\(Self.example)…”")
                 }
-                .help("Copies “\(Self.example)…”")
+            case .connect?:
+                line("Any other widget?", "Your AI agent can build it for you.") { ConnectMenu(checks: checks) }
             }
-        case .connect?:
-            line("Any other widget?", "Your AI agent can build it for you.") { ConnectMenu(checks: checks) }
+        }
+        // Checking runs an agent's own command, so only when there's none to ask here; again at each opening, as one may
+        // have been installed or connected since.
+        .task(id: onScreen && model.agentAvailable == false) {
+            if onScreen, model.agentAvailable == false { await checks.checkAll() }
         }
     }
 

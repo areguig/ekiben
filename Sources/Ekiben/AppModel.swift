@@ -406,42 +406,25 @@ final class AppModel {
     /// The panel shows the first-run box's empty places: while it has no widget, then until they're filled or hidden.
     var packing: Bool { broken.isEmpty && (widgets.isEmpty || storedSettings.packing == true) }
 
-    func hidePlaces() {
-        var changed = settings
-        changed.packing = nil
-        settings = changed
-    }
+    func hidePlaces() { settings.packing = nil }
 
-    /// Puts a first-run widget in its place; the others stay on offer.
+    /// Puts a first-run widget in its place; the others stay on offer. Says why when it can't: a city Open-Meteo doesn't
+    /// know, for example. Adds nothing once its form was left (the task cancelled) or the places were hidden.
     @discardableResult
-    func add(_ starter: Starter, values: [String: String] = [:]) -> String? {
-        // The files, not `widgets`: a second tap can come before the engine has read the first one's.
-        guard let preset = Preset.named(starter.rawValue),
-              !WidgetStore(folder: engine.paths.widgets).load().widgets.contains(where: { $0.preset == preset.id }) else { return nil }
-        switch draft(preset, values: values, options: WidgetOptions()) {
+    func add(_ starter: Starter, city: String = "") async -> String? {
+        guard let preset = Preset.named(starter.rawValue) else { return nil }
+        switch draft(preset, values: starter == .weather ? ["city": city] : [:], options: WidgetOptions()) {
         case let .failure(error): return WidgetStore.describe(error)
         case var .success(widget):
-            widget.title = starter.title
-            widget.order = Starter.allCases.firstIndex(of: starter)! + 1
-            if storedSettings.packing != true {
-                var changed = settings
-                changed.packing = true
-                settings = changed
-            }
-            return add(widget)
-        }
-    }
-
-    /// Adds the weather once Open-Meteo knows the city; else says why, and adds nothing. Nor does it add anything when
-    /// the form was left (its task cancelled) or the places hidden before the answer came.
-    func addWeather(city: String) async -> String? {
-        switch draft(Preset.weather, values: ["city": city], options: WidgetOptions()) {
-        case let .failure(error): return WidgetStore.describe(error)
-        case let .success(widget):
             let why = await engine.problem(adding: widget)
             guard !Task.isCancelled, packing else { return nil }
             if let why { return why }
-            return add(.weather, values: ["city": city])
+            // The files, not `widgets`: a second tap can come before the engine has read the first one's.
+            guard !WidgetStore(folder: engine.paths.widgets).load().widgets.contains(where: { $0.preset == preset.id }) else { return nil }
+            widget.title = starter.title
+            widget.order = Starter.allCases.firstIndex(of: starter)! + 1
+            if storedSettings.packing != true { settings.packing = true }
+            return add(widget)
         }
     }
 

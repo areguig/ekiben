@@ -20,7 +20,7 @@ struct AgentsPage: View {
     var body: some View {
         HStack(spacing: 0) {
             List(AgentHarness.allCases, selection: Binding(get: { chosen }, set: { if let new = $0 { nav.agent = new } })) { harness in
-                AgentStandingRow(harness: harness, standing: checks.standing(harness)).tag(harness)
+                AgentRow(harness: harness, standing: checks.standing(harness)).tag(harness)
             }
             .listStyle(.inset)
             .frame(width: 250)
@@ -38,7 +38,7 @@ struct AgentsPage: View {
     }
 }
 
-private struct AgentStandingRow: View {
+private struct AgentRow: View {
     let harness: AgentHarness
     let standing: AgentStanding
 

@@ -6,31 +6,37 @@ import Testing
 @MainActor struct FirstBoxTests {
     private func widget(_ id: String, _ preset: String? = nil) -> Widget { Widget(id: id, title: id, source: .push, preset: preset) }
 
-    private func fill(_ widgets: [Widget], with offered: [Starter]) -> [String] { Starter.fill(widgets, among: widgets, with: offered) }
-
     @Test func offersClaudeCodeOnlyWhereItIsInstalled() {
-        #expect(Starter.offered(claudeInstalled: true) == [.mac, .calendar, .weather, .claude])
-        #expect(Starter.offered(claudeInstalled: false) == [.mac, .calendar, .weather, .reminders])
-        #expect(Starter.offered(claudeInstalled: nil) == [.mac, .calendar, .weather])
+        func offered(_ installed: Bool?, _ widgets: [Widget] = []) -> [Starter] { FirstBox(widgets, claudeInstalled: installed).offered }
+        #expect(offered(true) == [.mac, .calendar, .weather, .claude])
+        #expect(offered(false) == [.mac, .calendar, .weather, .reminders])
+        #expect(offered(nil) == [.mac, .calendar, .weather])
+        #expect(offered(true, [widget("r", "reminders")]).last == .reminders, "what is there stays, whatever is installed since")
         #expect(Starter.allCases.allSatisfy { Preset.named($0.rawValue) != nil })
     }
 
     @Test func aWidgetTakesItsPlaceAndTheOthersStay() {
-        let offered = Starter.offered(claudeInstalled: true)
-        #expect(fill([], with: offered) == ["place:system", "place:calendar", "place:weather", "place:claude-code"])
-        #expect(fill([widget("weather", "weather")], with: offered) == ["place:system", "place:calendar", "weather", "place:claude-code"])
-        #expect(fill([widget("a"), widget("weather", "weather"), widget("system", "system")], with: offered)
+        func ids(_ widgets: [Widget], grouped: [Widget] = []) -> [String] { FirstBox(widgets + grouped, claudeInstalled: true).ids(widgets) }
+        #expect(ids([]) == ["place:system", "place:calendar", "place:weather", "place:claude-code"])
+        #expect(ids([widget("weather", "weather")]) == ["place:system", "place:calendar", "weather", "place:claude-code"])
+        #expect(ids([widget("a"), widget("weather", "weather"), widget("system", "system")])
             == ["a", "weather", "system", "place:calendar", "place:claude-code"], "the user's own order is kept")
-        #expect(fill([widget("mine")], with: [.mac]) == ["place:system", "mine"])
-        let grouped = [widget("weather", "weather")]
-        #expect(Starter.fill(grouped, among: grouped + [widget("system", "system")], with: offered)
+        #expect(ids([widget("mine")]) == ["place:system", "place:calendar", "place:weather", "place:claude-code", "mine"])
+        #expect(ids([widget("weather", "weather")], grouped: [widget("system", "system")])
             == ["place:calendar", "weather", "place:claude-code"], "This Mac is in a group: no place for a second one")
         #expect(Starter(place: "system") == nil && Starter(place: "place:system") == .mac)
     }
 
+    @Test func knowsWhenItIsFull() {
+        let all = ["system", "calendar", "weather", "reminders"].map { widget($0, $0) }
+        #expect(FirstBox(all, claudeInstalled: nil).isFull && FirstBox(all, claudeInstalled: nil).holdsOnlyStarters)
+        #expect(!FirstBox(Array(all.dropLast()), claudeInstalled: nil).isFull, "the fourth place isn't known yet")
+        #expect(!FirstBox(all + [widget("mine")], claudeInstalled: true).holdsOnlyStarters)
+    }
+
     @Test func thereIsAlwaysAWayToAnAgentOnceTheMacIsChecked() {
-        func way(_ askable: Bool?, _ standings: [AgentHarness: AgentStanding], rest: AgentStanding = .notInstalled) -> AgentRow.Way? {
-            AgentRow.Way.of(askable: askable, askName: "Claude Code") { standings[$0] ?? rest }
+        func way(_ askable: Bool?, _ standings: [AgentHarness: AgentStanding], rest: AgentStanding = .notInstalled) -> AgentOffer.Way? {
+            AgentOffer.Way.of(askable: askable, askName: "Claude Code") { standings[$0] ?? rest }
         }
         #expect(way(true, [:]) == .ask("Claude Code"))
         #expect(way(false, [.codex: .connected(seen: false)]) == .askThere(.codex))
@@ -40,10 +46,11 @@ import Testing
         #expect(way(nil, [:]) == nil && way(false, [:], rest: .checking) == nil, "nothing flashes before it's known")
     }
 
-    @Test func tappingTwiceBeforeTheReloadAddsOneWidget() throws {
+    @Test func tappingTwiceBeforeTheReloadAddsOneWidget() async throws {
         let (model, paths) = try made()
         defer { try? FileManager.default.removeItem(at: paths.root) }
-        #expect(model.add(.mac) == nil && model.add(.mac) == nil)
+        async let first = model.add(.mac), second = model.add(.mac)
+        #expect(await [first, second] == [nil, nil])
         #expect(WidgetStore(folder: paths.widgets).load().widgets.map(\.id) == ["system"])
     }
 
@@ -52,9 +59,9 @@ import Testing
         let gate = Gate()
         let (model, paths) = try made(gate.fetch)
         defer { try? FileManager.default.removeItem(at: paths.root) }
-        #expect(model.add(.mac) == nil)
+        #expect(await model.add(.mac) == nil)
         for _ in 0..<3000 where model.widgets.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        let lookup = Task { await model.addWeather(city: "Paris") }
+        let lookup = Task { await model.add(.weather, city: "Paris") }
         await gate.reached()
         if hides { model.hidePlaces() } else { lookup.cancel() }
         await gate.open()
@@ -62,7 +69,7 @@ import Testing
         #expect(WidgetStore(folder: paths.widgets).load().widgets.map(\.id) == ["system"])
         #expect(model.packing == !hides)
         if !hides {
-            #expect(await model.addWeather(city: "Paris") == nil)
+            #expect(await model.add(.weather, city: "Paris") == nil)
             #expect(WidgetStore(folder: paths.widgets).load().widgets.count == 2, "staying adds it")
         }
         await model.engine.suspend()
@@ -74,7 +81,7 @@ import Testing
         let (model, paths) = try made(gate.fetch)
         defer { try? FileManager.default.removeItem(at: paths.root) }
         model.panelShown = true
-        let lookup = Task { await model.addWeather(city: "Paris") }
+        let lookup = Task { await model.add(.weather, city: "Paris") }
         await gate.reached()
         model.panelShown = false
         await gate.open()
@@ -122,13 +129,14 @@ import Testing
         }
         #expect(model.packing)
         // The later place first: the first one still comes before it.
-        #expect(model.add(.reminders) == nil)
+        #expect(await model.add(.reminders) == nil)
         _ = try await saved(1)
-        #expect(model.add(.mac) == nil)
+        #expect(await model.add(.mac) == nil)
         let widgets = try await saved(2)
         #expect(widgets.map(\.title) == ["This Mac", "Reminders"])
         #expect(model.packing && Settings.load(paths).packing == true)
-        #expect(model.add(.mac) == nil && WidgetStore(folder: paths.widgets).load().widgets.count == 2, "a second tap adds nothing")
+        #expect(await model.add(.mac) == nil)
+        #expect(WidgetStore(folder: paths.widgets).load().widgets.count == 2, "a second tap adds nothing")
         model.hidePlaces()
         #expect(!model.packing && Settings.load(paths).packing == nil)
         await model.engine.suspend()

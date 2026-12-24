@@ -28,8 +28,8 @@ struct PanelView: View {
     /// an arrow key is pressed, as a menu highlights nothing until you do.
     @FocusState private var focusedCard: String?
     @State private var showsFocus = false
-    /// Which agents this Mac has, looked up only while the first-run box shows.
-    @State private var checks: AgentChecks?
+    /// Looked up only while the first-run box shows.
+    @State private var claudeInstalled: Bool?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -42,23 +42,24 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
             UpdateNotice(model: model)
-            if model.packing { PackingTitle(started: !model.widgets.isEmpty, done: packed) }
-            if !model.widgets.isEmpty, !(model.packing && onlyStarters) {
+            let box = box
+            if let box { PackingTitle(started: !model.widgets.isEmpty, done: box.isFull) }
+            if !model.widgets.isEmpty, box?.holdsOnlyStarters != true {
                 LiveSummary(model: model, hiding: groups.hidden) { jump(to: $0, proxy) }
             }
             // Not while filling the box: it would push the next place away from under the pointer. ⌘Z still works.
-            if let label = model.undoLabel, bannerShown == label, !model.packing { UndoBanner(label: label) { model.undo() } }
+            if let label = model.undoLabel, bannerShown == label, box == nil { UndoBanner(label: label) { model.undo() } }
             if let problem = model.problem {
                 ProblemLine(text: problem)
             }
             cards(proxy)
-            if model.packing {
+            if let box {
                 HStack(spacing: 14) {
                     Button("All Widgets…") { Windows.shared.show(.library(nil)) }
-                    if !model.widgets.isEmpty { Button(packed ? "Done" : "Hide the Empty Places") { model.hidePlaces() } }
+                    if !model.widgets.isEmpty { Button(box.isFull ? "Done" : "Hide the Empty Places") { model.hidePlaces() } }
                 }
                 .buttonStyle(.link).font(.callout)
-                if let checks { AgentRow(model: model, checks: checks, showsAnswer: false) }
+                AgentOffer(model: model, showsAnswer: false)
             }
             if model.asker.phase != .idle { AskAnswer(model: model) }
         }
@@ -73,14 +74,10 @@ struct PanelView: View {
         .animation(.snappy(duration: 0.25), value: model.widgets.map(\.id))
         .animation(.snappy(duration: 0.25), value: bannerShown)
         .animation(.snappy(duration: 0.25), value: model.packing)
-        // Again each time the panel opens: an agent may have been installed or connected since.
         .task(id: model.packing && layout.onScreen) {
             guard model.packing, layout.onScreen else { return }
             // The box was filled the last time: from now on it is an ordinary panel.
-            if packed { model.hidePlaces(); return }
-            let checks = checks ?? AgentChecks(model: model)
-            self.checks = checks
-            await checks.checkAll()
+            if box?.isFull == true { model.hidePlaces() } else { claudeInstalled = await model.agentInstalled(.claude) }
         }
         .task(id: model.undoLabel) {
             bannerShown = model.undoLabel
@@ -209,40 +206,27 @@ struct PanelView: View {
         visibleSections.flatMap(rows).map { $0.filter { Starter(place: $0.id) == nil } }.filter { !$0.isEmpty }
     }
 
+    /// The first-run box, while it shows.
+    private var box: FirstBox? { model.packing ? FirstBox(model.widgets, claudeInstalled: claudeInstalled) : nil }
+
     /// The groups, with one for ungrouped cards whenever empty places need it.
     private var sections: [WidgetSection] {
         let sections = WidgetSection.make(model.widgets, hiding: groups.hidden)
-        let needed = model.packing && sections.first.map { $0.name != nil } ?? true
-        return needed ? [WidgetSection(name: nil, widgets: [])] + sections : sections
+        guard model.packing, sections.first.map({ $0.name != nil }) ?? true else { return sections }
+        return [WidgetSection(name: nil, widgets: [])] + sections
     }
-
-    private var offered: [Starter] {
-        if model.widgets.contains(where: { $0.preset == Starter.claude.rawValue }) { return Starter.offered(claudeInstalled: true) }
-        if model.widgets.contains(where: { $0.preset == Starter.reminders.rawValue }) { return Starter.offered(claudeInstalled: false) }
-        let standing = checks?.standing(.claude) ?? .checking
-        return Starter.offered(claudeInstalled: standing == .checking ? nil : standing != .notInstalled)
-    }
-
-    /// Every place offered holds its widget.
-    private var packed: Bool {
-        offered.count == 4 && offered.allSatisfy { starter in model.widgets.contains { $0.preset == starter.rawValue } }
-    }
-
-    private var onlyStarters: Bool { model.widgets.allSatisfy { $0.preset.flatMap { Starter(rawValue: $0) } != nil } }
 
     private var visibleSections: [WidgetSection] {
-        sections
-            .filter { section in section.name.map { !groups.collapsed.contains($0) } ?? true }
+        sections.filter { section in section.name.map { !groups.collapsed.contains($0) } ?? true }
     }
 
     private func rows(_ section: WidgetSection) -> [[Bento.Cell]] {
         // The panel's width is fixed: its cards area is the panel less its padding.
         let half = Bento.halfWidth(width: Metrics.panelWidth - 28, columns: 2, spacing: compact ? 6 : Bento.spacing)
-        let ids = section.name == nil && model.packing ? Starter.fill(section.widgets, among: model.widgets, with: offered) : section.widgets.map(\.id)
-        return Bento.rows(ids.compactMap { id in
-            if let starter = Starter(place: id) { return (id, starter.width) }
-            return section.widgets.first { $0.id == id }.map { (id, CardWidth.of($0, model.card($0).sample, halfWidth: half)) }
-        }, columns: 2)
+        let cards = section.widgets.map { ($0.id, CardWidth.of($0, model.card($0).sample, halfWidth: half)) }
+        guard section.name == nil, let box else { return Bento.rows(cards, columns: 2) }
+        let widths = Dictionary(uniqueKeysWithValues: cards)
+        return Bento.rows(box.ids(section.widgets).map { ($0, widths[$0] ?? Starter(place: $0)?.width ?? .half) }, columns: 2)
     }
 
     /// Where the cards are now, in panel order. Frames of places no card holds any more (another row, a collapsed

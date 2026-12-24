@@ -8,13 +8,6 @@ struct LibraryView: View {
     @Bindable var nav: Navigation
     @State private var search = ""
     @State private var selected: String?
-    @State private var checks: AgentChecks
-
-    init(model: AppModel, nav: Navigation) {
-        self.model = model
-        self.nav = nav
-        _checks = State(initialValue: AgentChecks(model: model))
-    }
 
     static func categories(_ presets: [Preset]) -> [String] {
         // Alphabetical, so categories from new templates land where you'd look for them.
@@ -35,11 +28,7 @@ struct LibraryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if model.agentAvailable == true {
-                AskBox(model: model, prompt: "Describe a widget: “my GitLab MRs with CI status”")
-            } else {
-                AgentRow(model: model, checks: checks)
-            }
+            AgentOffer(model: model, prompt: "Describe a widget: “my GitLab MRs with CI status”")
             TemplateNotes(model: model)
             CategoryFilters(categories: Self.categories(model.presets), chosen: nav.libraryCategory) { nav.destination = .add($0) }
             if presets.isEmpty {
@@ -56,7 +45,6 @@ struct LibraryView: View {
             }
         }
         .padding(20)
-        .task(id: model.agentAvailable) { if model.agentAvailable == false { await checks.checkAll() } }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.background)
         .navigationTitle("Add Widget")
@@ -200,8 +188,8 @@ struct PresetEditor: View {
     @State private var options = WidgetOptions()
     @State private var preview: Sample?
     @State private var problem: String?
-    /// Looking up what the widget needs before it's saved; leaving the form drops it.
-    @State private var check: Task<Void, Never>?
+    /// The add under way: Weather's first looks its city up. Leaving the form drops it.
+    @State private var adding: Task<Void, Never>?
 
     private var draft: Result<Widget, Error> { model.draft(preset, values: values, options: options) }
 
@@ -244,10 +232,10 @@ struct PresetEditor: View {
                         .help("A readable script and its form. Edit it, or copy the folder to make your own widget.")
                 }
                 Spacer()
-                if check != nil { ProgressView().controlSize(.small) }
+                if adding != nil { ProgressView().controlSize(.small) }
                 Button("Add Widget") { add() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled((try? draft.get()) == nil || check != nil)
+                    .disabled((try? draft.get()) == nil || adding != nil)
             }
             .controlSize(.large)
             .padding(14)
@@ -258,7 +246,7 @@ struct PresetEditor: View {
             guard case let .success(widget) = draft else { preview = nil; return }
             preview = await model.engine.preview(widget)
         }
-        .onDisappear { check?.cancel(); check = nil }
+        .onDisappear { adding?.cancel(); adding = nil }
     }
 
     /// Required fields not filled in yet, by their label.
@@ -275,10 +263,10 @@ struct PresetEditor: View {
         switch draft {
         case let .success(widget):
             problem = nil
-            check = Task {
+            adding = Task {
                 let why = await model.engine.problem(adding: widget)
                 guard !Task.isCancelled else { return }
-                check = nil
+                adding = nil
                 problem = why ?? model.add(widget)
                 if problem == nil { nav?.select(widget.id, pane: .details) }
             }
