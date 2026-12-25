@@ -205,7 +205,7 @@ footer p{max-width:58ch}
   <div class="panel drop" id="panel">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="img/hero-dark.png">
-      <img src="img/hero-light.png" width="372" height="674" alt="Ekiben’s panel with sample data: a summary saying the RER B train is 12 minutes late and the basil needs water; the train departing 9:06 from platform 2; Claude usage at 27% of the 5-hour limit and 9% of the week; a parcel out for delivery by 14:00; basil soil at 21%; 18.4 kWh of solar today with its curve; and a stock, a deploy and a YouTube channel below.">
+      <img src="img/hero-light.png" width="372" height="646" alt="Ekiben’s panel with sample data: a summary saying the RER B train is 12 minutes late and the basil needs water; the train departing 9:06 from platform 2, at Châtelet by 9:31; Claude usage at 27% of the 5-hour limit and 9% of the week; a parcel out for delivery by 14:00; basil soil at 21%; 18.4 kWh of solar today with its curve; and a stock, a deploy and a YouTube channel below.">
     </picture>
   </div>
   <div class="copy">
@@ -235,8 +235,9 @@ footer p{max-width:58ch}
         <p class="intro">Ekiben comes with ready-made widgets. Choose one, answer a few questions and watch the preview fill in before you add it.</p>
         <ul class="list">
           <li>Calendar</li><li>Reminders</li>
+          <li>This Mac</li><li>Claude Code sessions</li>
           <li>Claude usage</li><li>Codex usage</li>
-          <li>Copilot usage</li><li>This Mac</li>
+          <li>Copilot usage</li><li>Agent jobs</li>
           <li>GitHub issues and PRs</li><li>Kubernetes</li>
           <li>Stock quote</li><li>YouTube channel</li>
           <li>Local AI model</li><li>JSON from a URL</li>
@@ -247,7 +248,7 @@ footer p{max-width:58ch}
         <header><i></i><i></i><i></i><b>Add Widget</b></header>
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="img/add-dark.png">
-          <img src="img/add-light.png" width="1080" height="700" loading="lazy" alt="Ekiben’s Add Widget window: a library of widget templates with category filters (System, Calendar, Reminders, Local model server, Agent job, JSON from a URL), and the System widget’s form with a live preview of CPU, memory and disk rings.">
+          <img src="img/add-light.png" width="1080" height="700" loading="lazy" alt="Ekiben’s Add Widget window: a library of widget templates with category filters (System, Claude Code, Calendar, Reminders, Local model server, Agent job), and the System widget’s form with a live preview of CPU, memory and disk rings.">
         </picture>
       </figure>
     </div>
@@ -290,6 +291,7 @@ footer p{max-width:58ch}
       <div class="side">
         <h2 id="h-agents">Something nobody has made yet?</h2>
         <p class="intro">Describe it to the coding agent you already use, or point Ekiben at a script. Both are optional: the ready-made widgets need neither.</p>
+        <p class="intro">Using Claude Code? Its card lists your open sessions, says which one waits for you and shows its question. Click it to go there. Ekiben never answers for you.</p>
         <p class="small"><a href="https://github.com/areguig/ekiben/blob/main/docs/REFERENCE.md">Read the widget reference</a></p>
       </div>
     </div>
@@ -301,7 +303,7 @@ footer p{max-width:58ch}
     <div class="pane">
       <ul class="rows">
         <li><b>Scripts</b><span>Run only when you approve</span><p>A script runs only after you click Approve, and again after any change to it. Agents can’t approve.</p></li>
-        <li><b>Your data</b><span>Stays on this Mac</span><p>Calendar and Reminders are read on your Mac and sent nowhere. No account, no trackers.</p></li>
+        <li><b>Your data</b><span>Stays on this Mac</span><p>Calendar, Reminders and Claude Code sessions are read on your Mac and sent nowhere. No account, no trackers.</p></li>
         <li><b>Agents</b><span>See only what you share</span><p>This Mac’s system widgets by default. Everything else only when you mark a widget readable.</p></li>
         <li><b>Keys</b><span>Stay in your Keychain</span><p>A widget names a key, never contains it. It reaches only the commands you approved.</p></li>
         <li><b>A broken source</b><span>Says so</span><p>A failing widget keeps its last good value, says how old it is and why it failed. It never passes for healthy.</p></li>
@@ -319,7 +321,7 @@ footer p{max-width:58ch}
       <div class="pane">
         <div class="qa">
           <details><summary>Do I need an AI agent or any code?</summary><p>No. Ready-made widgets come with a short form. Agents and scripts are there when you want a widget nobody has made yet.</p></details>
-          <details><summary>Will it slow my Mac down?</summary><p>No. With ten widgets and the panel closed, Ekiben 1.2.3 used about 0.2% of one CPU core and 39 MB of memory on an M1 Max. Scripts you add use their own. Each widget refreshes only as often as it asks.</p></details>
+          <details><summary>Will it slow my Mac down?</summary><p>No. With ten widgets and the panel closed, Ekiben 1.3.0 used about 0.2% of one CPU core and 39 MB of memory on an M1 Max. Scripts you add use their own. Each widget refreshes only as often as it asks.</p></details>
           <details><summary>Which Macs does it run on?</summary><p>Macs with Apple silicon, on macOS 15 or later.</p></details>
           <details><summary>Where does the data come from?</summary><p>Your Calendar and Reminders, built-in Mac stats, a web service through a template, a JSON address on your Mac or network, a script you approve, or a push from a script or agent.</p></details>
           <details><summary>How do updates work?</summary><p>When a new version is out, Ekiben says so in Settings › General. Click Update and it installs and relaunches. With Homebrew, brew upgrade works too. Installed from the DMG? brew install --cask --adopt areguig/tap/ekiben lets Homebrew take it over.</p></details>
