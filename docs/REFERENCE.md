@@ -15,9 +15,9 @@ Ekiben’s menu bar panel and its window show the same widgets. The window conta
 ## First steps
 
 1. Open Ekiben. Click its menu bar icon or press **⌥⌘E** to show the panel.
-2. Click **Add Your First Widget**, pick one from the library, fill its form and click **Add Widget**. A template that runs a script waits for your **Approve**.
+2. The panel starts as an empty box. Tap a place (This Mac, Calendar, Reminders, and Claude Code where it is installed) and its widget appears there. **Hide the Empty Places** ends this; **All Widgets…** opens the library, where a template that runs a script waits for your **Approve**.
 3. Right-click a widget, or use its **…** menu, to edit, pin, pause, refresh or see its details.
-4. To let an agent build widgets, open **Agents** in the window (see below).
+4. For any other widget, ask your agent at the bottom of the box. Ekiben asks Claude Code itself; with another agent connected, ask it in its own window. With none, **Connect an Agent** lists the ones it supports, those on this Mac first (see below).
 
 ## Everyday use
 

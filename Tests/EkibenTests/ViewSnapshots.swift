@@ -108,6 +108,38 @@ enum ViewFixture {
         return model
     }
 
+    /// A first run: no widget, and Claude Code installed (it can be asked) or no agent at all.
+    static func emptyModel(claude: Bool) async throws -> AppModel {
+        let paths = Paths(root: URL(filePath: "/tmp/ekiben-snapshots"))
+        try? FileManager.default.removeItem(at: paths.root)
+        try paths.create()
+        // A command every Mac has stands in for Claude Code's; nothing runs it.
+        try Settings(agent: Agent(name: "Claude Code", command: [claude ? "/usr/bin/true" : "ekiben-snapshots-no-agent"])).save(paths)
+        let agents = try FakeAgents(paths: paths)
+        let model = AppModel(paths: paths, serve: false, agentConnector: agents.connector { claude && $0 == "claude" },
+                             credentials: CredentialStore(service: "app.ekiben.snapshots"), appVersion: "1.2.0")
+        let deadline = ContinuousClock.now + .seconds(30)
+        while model.agentAvailable == nil {
+            guard ContinuousClock.now < deadline else { throw ModelNotReady() }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        await model.engine.suspend()
+        try await Task.sleep(for: .milliseconds(200))
+        return model
+    }
+
+    static var rings: Output {
+        var out = Output()
+        out.gauges = [Gauge(label: "CPU", value: 0.15), Gauge(label: "Memory", value: 0.49), Gauge(label: "Disk", value: 0.61)]
+        return out
+    }
+
+    static var nextEvent: Output {
+        var out = Output()
+        out.status = .ok; out.state = "Design review at 14:00"; out.value = "3"; out.unit = "left today"
+        return out
+    }
+
     struct ModelNotReady: Error {}
 
     /// When every fixture card last ran: a fixed moment shown in UTC, over a week back, where a card's
@@ -151,7 +183,9 @@ enum ViewFixture {
     /// The main window on each page that shows only the fixture's data.
     @Test(arguments: [("widgets", Navigation.Destination.widgets), ("inbox", .inbox), ("add", .add(nil)), ("general", .general), ("keys", .keys)])
     func window(page: String, destination: Navigation.Destination) async throws {
-        let model = try await ViewFixture.model()
+        // With an agent to ask, Add Widget is complete at once; without, it looks for others after it opens, and the
+        // picture could be taken before the answer.
+        let model = page == "add" ? try await ViewFixture.emptyModel(claude: true) : try await ViewFixture.model()
         let nav = Navigation()
         nav.destination = destination
         await ViewSnapshot.check(MainView(model: model, nav: nav).frame(width: 1080, height: 700), named: page)
@@ -225,6 +259,25 @@ enum ViewFixture {
         #expect(jumps.count == 2, "opening and folding go nowhere")
     }
 
+    /// The first-run box: empty, then with This Mac and Calendar in their places. Claude Code has one only where
+    /// it's installed.
+    @Test(arguments: [true, false]) func firstBox(claude: Bool) async throws {
+        let name = claude ? "claude" : "no-agent"
+        let model = try await ViewFixture.emptyModel(claude: claude)
+        await ViewSnapshot.check(PanelView(model: model).frame(width: 380).background(.background), named: name)
+        #expect(model.packing)
+        var state = model.state
+        state.widgets = [Widget(id: "system", title: "This Mac", source: .push, order: 1, preset: "system"),
+                         Widget(id: "calendar", title: "Calendar", icon: "calendar", source: .push, order: 2, preset: "calendar")]
+        state.samples["system"] = .output(ViewFixture.rings)
+        state.samples["calendar"] = .output(ViewFixture.nextEvent)
+        var settings = model.settings; settings.packing = true; model.settings = settings
+        model.apply(state)
+        await ViewSnapshot.check(PanelView(model: model).frame(width: 380).background(.background), named: "\(name)-started")
+        model.hidePlaces()
+        #expect(!model.packing && Settings.load(model.engine.paths).packing == nil)
+    }
+
     /// The Agents page, rendered on its own once every agent is checked, so no row is caught "Checking…".
     @Test func agents() async throws {
         let model = try await ViewFixture.model()
@@ -233,7 +286,7 @@ enum ViewFixture {
         #expect(checks.standing(.claude) == .connected(seen: false))
         #expect(checks.standing(.codex) == .notSetUp)
         #expect(checks.standing(.copilot) == .notInstalled)
-        await ViewSnapshot.check(AgentsPage(model: model, checks: checks).frame(width: 860, height: 700).background(.background),
+        await ViewSnapshot.check(AgentsPage(model: model, nav: Navigation(), checks: checks).frame(width: 860, height: 700).background(.background),
                                  named: "agents")
     }
 

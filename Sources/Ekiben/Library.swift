@@ -28,10 +28,7 @@ struct LibraryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Only with an agent installed to answer.
-            if model.agentAvailable == true {
-                AskBox(model: model, prompt: "Describe a widget: “my GitLab MRs with CI status”")
-            }
+            AgentOffer(model: model, prompt: "Describe a widget: “my GitLab MRs with CI status”")
             TemplateNotes(model: model)
             CategoryFilters(categories: Self.categories(model.presets), chosen: nav.libraryCategory) { nav.destination = .add($0) }
             if presets.isEmpty {
