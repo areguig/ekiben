@@ -37,17 +37,40 @@ private actor SlowControl: EkibenControl {
     }
 }
 
-/// A TCP relay between the bridge and the app that can drop the next answer (the request reaches the app, its
-/// handler runs, and the connection closes before the reply gets back), or hold the next initialize or DELETE request
-/// until released.
+/// One whole HTTP request, taken off a connection's bytes once all of it has come.
+private struct RelayedRequest {
+    let data: Data
+    var text: String { String(decoding: data, as: UTF8.self) }
+    var session: String? { Self.header("mcp-session-id", in: text) }
+
+    init?(from pending: inout Data) {
+        guard let head = pending.range(of: Data("\r\n\r\n".utf8)) else { return nil }
+        let length = Self.header("content-length", in: String(decoding: pending[..<head.lowerBound], as: UTF8.self)).flatMap(Int.init) ?? 0
+        guard pending.endIndex - head.upperBound >= length else { return nil }
+        data = Data(pending[..<(head.upperBound + length)])
+        pending = Data(pending[(head.upperBound + length)...])
+    }
+
+    private static func header(_ name: String, in text: String) -> String? {
+        text.components(separatedBy: "\r\n").first { $0.lowercased().hasPrefix(name + ":") }
+            .map { $0.dropFirst(name.count + 1).trimmingCharacters(in: .whitespaces) }
+    }
+}
+
+/// A TCP relay between the bridge and the app that can drop the answer to a request (the request reaches the app, its
+/// handler runs, and the connection closes before the reply gets back), or hold a request until released. Both name
+/// the request, never "the next one": an answer's last bytes can come late, and a request can be lost on its way here.
 private final class DroppingProxy: @unchecked Sendable {
     private let listener: NWListener
     private let lock = NSLock()
-    private var drop = false
-    private var holding: Data?
-    private var skipping = 0
-    private var sent = Data()
-    private var held: [(Data, NWConnection)] = []
+    private var dropping: String?
+    /// The connection whose next answer is dropped.
+    private var dropped: ObjectIdentifier?
+    private var holding: String?
+    /// The session whose requests pass while others are held.
+    private var passing: String?
+    private var sent: [RelayedRequest] = []
+    private var held: (RelayedRequest, NWConnection)?
     private var connections: [NWConnection] = []
     private(set) var port = 0
 
@@ -62,8 +85,8 @@ private final class DroppingProxy: @unchecked Sendable {
             let upstream = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: UInt16(target))!, using: .tcp)
             self.lock.withLock { self.connections += [client, upstream] }
             client.start(queue: .global()); upstream.start(queue: .global())
-            self.pump(from: client, to: upstream, answers: false)
-            self.pump(from: upstream, to: client, answers: true)
+            self.relayRequests(from: client, to: upstream)
+            self.relayAnswers(from: upstream, to: client)
         }
         listener.start(queue: .global())
         var port = 0
@@ -71,40 +94,51 @@ private final class DroppingProxy: @unchecked Sendable {
         self.port = port
     }
 
-    func dropNextAnswer() { lock.withLock { drop = true } }
-    func holdInitialize() { lock.withLock { holding = Data(#""method":"initialize""#.utf8) } }
-    func holdDelete() { lock.withLock { holding = Data("DELETE ".utf8) } }
-    /// Holds the request containing `marker` after letting `skip` such requests through.
-    func hold(_ marker: String, after skip: Int) { lock.withLock { holding = Data(marker.utf8); skipping = skip } }
-    /// Everything sent toward the app so far, held requests included.
-    var sentText: String { lock.withLock { String(decoding: sent, as: UTF8.self) } }
-    var holdsInitialize: Bool { holdsRequest }
-    var holdsRequest: Bool { lock.withLock { !held.isEmpty } }
+    /// Drops the answer to the next request containing `marker`.
+    func dropAnswer(to marker: String) { lock.withLock { dropping = marker } }
+    /// Holds the first request containing `marker` that isn't on `session`.
+    func hold(_ marker: String, notOn session: String? = nil) { lock.withLock { (holding, passing) = (marker, session) } }
+    /// Every request sent toward the app so far, the held one included.
+    var requests: [RelayedRequest] { lock.withLock { sent } }
+    /// The session of the last request that has one.
+    var lastSession: String? { requests.last { $0.session != nil }?.session }
+    var holdsRequest: Bool { lock.withLock { held != nil } }
     func release() {
-        let held = lock.withLock { holding = nil; let h = self.held; self.held = []; return h }
-        held.forEach { data, destination in destination.send(content: data, completion: .contentProcessed { _ in }) }
+        guard let (request, app) = lock.withLock({ defer { holding = nil; held = nil }; return held }) else { return }
+        app.send(content: request.data, completion: .contentProcessed { _ in })
     }
 
-    private func pump(from source: NWConnection, to destination: NWConnection, answers: Bool) {
-        source.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, done, error in
+    /// Reads in tiny pieces, so that every run has requests cut anywhere, as TCP may.
+    private func relayRequests(from bridge: NWConnection, to app: NWConnection, pending: Data = Data()) {
+        bridge.receive(minimumIncompleteLength: 1, maximumLength: 16) { [weak self] data, _, done, error in
             guard let self else { return }
-            if answers, data != nil, self.lock.withLock({ let d = self.drop; self.drop = false; return d }) {
-                source.cancel(); destination.cancel()
-                return
+            var pending = pending + (data ?? Data())
+            while let request = RelayedRequest(from: &pending) {
+                if !self.keeps(request, to: app) { app.send(content: request.data, completion: .contentProcessed { _ in }) }
             }
-            if !answers, let data { self.lock.withLock { self.sent.append(data) } }
-            if !answers, let data, self.lock.withLock({
-                guard let marker = self.holding, data.range(of: marker) != nil else { return false }
-                if self.skipping > 0 { self.skipping -= 1; return false }
-                self.held.append((data, destination)); self.holding = nil // the first match only
-                return true
-            }) {
-                self.pump(from: source, to: destination, answers: answers)
-                return
-            }
-            if let data { destination.send(content: data, completion: .contentProcessed { _ in }) }
-            if done || error != nil { destination.cancel(); return }
-            self.pump(from: source, to: destination, answers: answers)
+            if done || error != nil { app.cancel(); return }
+            self.relayRequests(from: bridge, to: app, pending: pending)
+        }
+    }
+
+    /// Notes a request on its way to the app, and whether it is the one to hold.
+    private func keeps(_ request: RelayedRequest, to app: NWConnection) -> Bool {
+        lock.withLock {
+            sent.append(request)
+            if let marker = dropping, request.text.contains(marker) { (dropping, dropped) = (nil, ObjectIdentifier(app)) }
+            guard let marker = holding, request.text.contains(marker), passing == nil || request.session != passing else { return false }
+            (holding, held) = (nil, (request, app))
+            return true
+        }
+    }
+
+    private func relayAnswers(from app: NWConnection, to bridge: NWConnection) {
+        app.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, done, error in
+            guard let self else { return }
+            if data != nil, self.lock.withLock({ self.dropped == ObjectIdentifier(app) }) { app.cancel(); bridge.cancel(); return }
+            if let data { bridge.send(content: data, completion: .contentProcessed { _ in }) }
+            if done || error != nil { bridge.cancel(); return }
+            self.relayAnswers(from: app, to: bridge)
         }
     }
 
@@ -389,7 +423,7 @@ private final class Replies: @unchecked Sendable {
             _ = try await Self.ask(bridge, Self.codexInitialize, id: 0)
             bridge.send([Self.initialized])
             #expect(try await Self.ask(bridge, Self.call(1), id: 1)["result"] != nil)
-            proxy.dropNextAnswer()
+            proxy.dropAnswer(to: "run_action")
             let lost = try await Self.ask(bridge, Self.call(2, "run_action", #"{"id":"deploy","action":"restart"}"#), id: 2)
             #expect(lost["error"] != nil, "\(lost)")
             try await Task.sleep(for: .milliseconds(500))
@@ -420,10 +454,10 @@ private final class Replies: @unchecked Sendable {
             restarted = serving2
 
             // The call finds its session expired, so it would be sent again on the new one.
-            proxy.holdInitialize()
+            proxy.hold(#""method":"initialize""#)
             bridge.send([Self.call(2, "run_action", #"{"id":"deploy","action":"restart"}"#)])
-            for _ in 0..<600 where !proxy.holdsInitialize { try await Task.sleep(for: .milliseconds(50)) }
-            #expect(proxy.holdsInitialize, "the new handshake is held")
+            for _ in 0..<600 where !proxy.holdsRequest { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(proxy.holdsRequest, "the new handshake is held")
             bridge.endInput()
             let ended = Flag()
             let run = bridge.run
@@ -452,8 +486,8 @@ private final class Replies: @unchecked Sendable {
             _ = try await Self.ask(bridge, Self.codexInitialize, id: 0)
             bridge.send([Self.initialized])
             // The answer is lost: the old session is still on the app, so leaving it sends a DELETE, held here.
-            proxy.dropNextAnswer()
-            proxy.holdDelete()
+            proxy.dropAnswer(to: "tools/list")
+            proxy.hold("DELETE ")
             bridge.send([Self.list(1)])
             for _ in 0..<600 where !proxy.holdsRequest { try await Task.sleep(for: .milliseconds(50)) }
             #expect(proxy.holdsRequest, "the old session's DELETE is held")
@@ -481,9 +515,9 @@ private final class Replies: @unchecked Sendable {
             let (_, _, _, serving2) = try await Self.startApp(paths: paths, port: port)
             restarted = serving2
 
-            proxy.holdInitialize()
+            proxy.hold(#""method":"initialize""#)
             bridge.send([Self.list(1)])
-            for _ in 0..<600 where !proxy.holdsInitialize { try await Task.sleep(for: .milliseconds(50)) }
+            for _ in 0..<600 where !proxy.holdsRequest { try await Task.sleep(for: .milliseconds(50)) }
             bridge.endInput()
             let ended = Flag()
             let run = bridge.run
@@ -511,13 +545,14 @@ private final class Replies: @unchecked Sendable {
             let (app, _, _, serving2) = try await Self.startApp(paths: paths, port: port)
             restarted = serving2
 
-            // The first list finds the old session gone; the one sent again on the new session is held.
-            proxy.hold(#""method":"tools/list""#, after: 1)
+            // The list finds the old session gone, or its connection; the one sent again on the new session is held.
+            let old = try #require(proxy.lastSession)
+            proxy.hold(#""method":"tools/list""#, notOn: old)
             bridge.send([Self.list(1)])
             for _ in 0..<600 where !proxy.holdsRequest { try await Task.sleep(for: .milliseconds(50)) }
-            // The new session's id, from the last request sent toward the app (the held one).
-            let id = try #require(proxy.sentText.components(separatedBy: "\r\n").last { $0.lowercased().hasPrefix("mcp-session-id:") }
-                .map { $0.split(separator: ":", maxSplits: 1)[1].trimmingCharacters(in: .whitespaces) })
+            #expect(proxy.holdsRequest, "the list sent again is held")
+            let id = try #require(proxy.lastSession)
+            #expect(id != old, "a list on the old session passes")
             // The app forgets that session before the request reaches it.
             var forget = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/mcp")!)
             forget.httpMethod = "DELETE"
@@ -529,7 +564,7 @@ private final class Replies: @unchecked Sendable {
             var first = try await bridge.replies.next(within: 8)
             while first["id"] as? Int != 1 { first = try await bridge.replies.next(within: 8) }
             #expect(first["error"] != nil, "sent once more only: \(first)")
-            let uses = { proxy.sentText.lowercased().components(separatedBy: "mcp-session-id: \(id.lowercased())").count - 1 }
+            let uses = { proxy.requests.count { $0.session == id } }
             let usedBefore = uses()
 
             let next = try await Self.ask(bridge, Self.list(2), id: 2)
@@ -556,10 +591,10 @@ private final class Replies: @unchecked Sendable {
             let (app, _, _, serving2) = try await Self.startApp(paths: paths, port: port)
             restarted = serving2
 
-            proxy.holdInitialize()
+            proxy.hold(#""method":"initialize""#)
             bridge.send([Self.list(1)])
-            for _ in 0..<600 where !proxy.holdsInitialize { try await Task.sleep(for: .milliseconds(50)) }
-            #expect(proxy.holdsInitialize, "the reconnect is held")
+            for _ in 0..<600 where !proxy.holdsRequest { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(proxy.holdsRequest, "the reconnect is held")
             let again = try await Self.ask(bridge, Self.codexInitialize.replacingOccurrences(of: #""id":0"#, with: #""id":9"#), id: 9)
             #expect(again["error"] != nil, "\(again)")
             proxy.release()
