@@ -191,6 +191,18 @@ enum ViewFixture {
         await ViewSnapshot.check(MainView(model: model, nav: nav).frame(width: 1080, height: 700), named: page)
     }
 
+    /// On a wide window the page stops at 1000 points, in the middle. Read off the summary's red box, which spans the page
+    /// inside its 20-point margins. A Mac that always shows scroll bars gives the page what the bar leaves.
+    @Test func widePage() async throws {
+        let page = WidgetsPage(model: try await ViewFixture.model(), nav: Navigation()).frame(width: 1400, height: 600)
+        let image = await ViewSnapshot.image(page, appearance: .aqua)
+        let rep = try #require(image.representations.first as? NSBitmapImageRep)
+        let red = (0..<rep.pixelsWide).filter { x in rep.colorAt(x: x, y: 120).map { $0.redComponent - $0.blueComponent > 0.02 } ?? false }
+        let left = try #require(red.first) / 2, right = try #require(red.last) / 2 // drawn at 2x
+        let bar = NSScroller.preferredScrollerStyle == .legacy ? Int(NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)) : 0
+        #expect(abs(right - left - 960) <= 2 && abs(left + right - (1400 - bar)) <= 4, "drawn from \(left) to \(right) of \(rep.pixelsWide / 2) points")
+    }
+
     /// The Claude Code card draws in every state. It shows ages, which follow the clock, so no reference image: a
     /// waiting session takes two lines, a working one takes one, and an empty list only the header.
     @Test func sessions() async throws {

@@ -83,6 +83,8 @@ struct WidgetsPage: View {
     @FocusState private var focusedCard: String?
     @State private var gridWidth: CGFloat = 0
     private let spacing: CGFloat = 14
+    /// The page stops growing here: past it, a value and its details drift apart.
+    private nonisolated static let maxWidth: CGFloat = 1000
 
     /// The card a summary link just pointed at: outlined for a moment.
     @State private var flashed: String?
@@ -183,9 +185,11 @@ struct WidgetsPage: View {
                         }
                     }
                     .padding(20)
+                    .frame(maxWidth: Self.maxWidth)
+                    .frame(maxWidth: .infinity)
                 }
                 // Only the column count comes from this width; the rows split whatever width they are offered.
-                .onGeometryChange(for: CGFloat.self) { $0.size.width - 40 } action: { gridWidth = $0 }
+                .onGeometryChange(for: CGFloat.self) { min($0.size.width, Self.maxWidth) - 40 } action: { gridWidth = $0 }
                 }
                 .modifier(OfferedSizeModifier())
             }
