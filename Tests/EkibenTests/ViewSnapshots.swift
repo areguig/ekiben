@@ -183,8 +183,9 @@ enum ViewFixture {
     /// The main window on each page that shows only the fixture's data.
     @Test(arguments: [("widgets", Navigation.Destination.widgets), ("inbox", .inbox), ("add", .add(nil)), ("general", .general), ("keys", .keys)])
     func window(page: String, destination: Navigation.Destination) async throws {
-        // Add Widget looks for agents as it opens: with none here, no command's speed decides what the picture shows.
-        let model = page == "add" ? try await ViewFixture.emptyModel(claude: false) : try await ViewFixture.model()
+        // With an agent to ask, Add Widget is complete at once; without, it looks for others after it opens, and the
+        // picture could be taken before the answer.
+        let model = page == "add" ? try await ViewFixture.emptyModel(claude: true) : try await ViewFixture.model()
         let nav = Navigation()
         nav.destination = destination
         await ViewSnapshot.check(MainView(model: model, nav: nav).frame(width: 1080, height: 700), named: page)
