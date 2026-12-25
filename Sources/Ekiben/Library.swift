@@ -188,8 +188,6 @@ struct PresetEditor: View {
     @State private var options = WidgetOptions()
     @State private var preview: Sample?
     @State private var problem: String?
-    /// The add under way: Weather's first looks its city up. Leaving the form drops it.
-    @State private var adding: Task<Void, Never>?
 
     private var draft: Result<Widget, Error> { model.draft(preset, values: values, options: options) }
 
@@ -232,21 +230,19 @@ struct PresetEditor: View {
                         .help("A readable script and its form. Edit it, or copy the folder to make your own widget.")
                 }
                 Spacer()
-                if adding != nil { ProgressView().controlSize(.small) }
                 Button("Add Widget") { add() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled((try? draft.get()) == nil || adding != nil)
+                    .disabled((try? draft.get()) == nil)
             }
             .controlSize(.large)
             .padding(14)
             .background(.bar)
         }
         .task(id: draftKey) {
-            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            try? await Task.sleep(for: .milliseconds(300))
             guard case let .success(widget) = draft else { preview = nil; return }
             preview = await model.engine.preview(widget)
         }
-        .onDisappear { adding?.cancel(); adding = nil }
     }
 
     /// Required fields not filled in yet, by their label.
@@ -262,13 +258,9 @@ struct PresetEditor: View {
     private func add() {
         switch draft {
         case let .success(widget):
-            problem = nil
-            adding = Task {
-                let why = await model.engine.problem(adding: widget)
-                guard !Task.isCancelled else { return }
-                adding = nil
-                problem = why ?? model.add(widget)
-                if problem == nil { nav?.select(widget.id, pane: .details) }
+            problem = model.add(widget)
+            if problem == nil {
+                if let id = try? draft.get().id { nav?.select(id, pane: .details) }
             }
         case let .failure(error):
             problem = WidgetStore.describe(error)

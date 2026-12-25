@@ -159,20 +159,15 @@ public struct Tools: Sendable {
         case "get_widget":
             guard let widget = widgets.get(id) else { return ("No widget \(id)", true) }
             let reading = await control.reading(widget.id)
-            return (Self.json(Self.hidingCity(widget)) + "\n\n" + Self.health(widget, reading) + "\n" + card(widget, reading), false)
+            return (Self.json(widget) + "\n\n" + Self.health(widget, reading) + "\n" + card(widget, reading), false)
         case "add_widget", "update_widget":
-            var widget: Widget
+            let widget: Widget
             do {
                 widget = try JSONDecoder().decode(Widget.self, from: JSONEncoder().encode(arguments["widget"] ?? .null))
             } catch {
                 return ("Can't read the widget: \(WidgetStore.describe(error))", true)
             }
             let exists = widgets.get(widget.id) != nil
-            // An agent sends back the definition it read: a city it couldn't see stays the user's.
-            if widget.source == .weather(city: Self.hiddenCity) {
-                guard case let .weather(city)? = widgets.get(widget.id)?.source else { return ("source.city: name a city, e.g. \"Paris\"", true) }
-                widget.source = .weather(city: city)
-            }
             if name == "add_widget", exists { return ("\(widget.id) exists; use update_widget", true) }
             if name == "update_widget", !exists { return ("No widget \(widget.id); use add_widget", true) }
             return await name == "add_widget" ? add(widget) : save(widget, verb: "Updated")
@@ -293,16 +288,6 @@ public struct Tools: Sendable {
         return set(&value, keys[...])
     }
 
-    static let hiddenCity = "hidden: not shared with agents"
-
-    /// The definition an agent may read: where the user is stays out of it until they share the widget.
-    static func hidingCity(_ widget: Widget) -> Widget {
-        guard case .weather = widget.source, !widget.sharedWithAgents else { return widget }
-        var hidden = widget
-        hidden.source = .weather(city: hiddenCity)
-        return hidden
-    }
-
     private func add(_ widget: Widget) async -> (text: String, isError: Bool) {
         if widgets.get(widget.id) != nil { return ("\(widget.id) exists; use update_widget or another id", true) }
         return await save(widget, verb: "Added")
@@ -418,7 +403,9 @@ public struct Tools: Sendable {
                 } else if let message = report?.message {
                     lines.append("Reason: " + message)
                 }
-                next = fix(widget, report)
+                next = report?.approval == .executableMissing ? "Fix the program path in source.command (absolute path, or a program on the login PATH)."
+                    : report?.outcome == .timedOut ? "Make the script faster or raise source.timeout (seconds)."
+                    : "Fix the script: run its command yourself in a terminal to see the error, then wait for the next run."
             case let .needsApproval(_, changed, what)?:
                 next = waiting(changed: changed, what: what)
             case .waiting?:
@@ -427,18 +414,6 @@ public struct Tools: Sendable {
         }
         lines.append("Next: " + next)
         return lines.joined(separator: "\n")
-    }
-
-    /// What gets a failed widget going again.
-    private static func fix(_ widget: Widget, _ report: RunReport?) -> String {
-        if case .weather = widget.source {
-            return "Ask the user whether the city is spelled right; if Open-Meteo.com didn't answer, it tries again on its own."
-        }
-        if report?.approval == .executableMissing {
-            return "Fix the program path in source.command (absolute path, or a program on the login PATH)."
-        }
-        if report?.outcome == .timedOut { return "Make the script faster or raise source.timeout (seconds)." }
-        return "Fix the script: run its command yourself in a terminal to see the error, then wait for the next run."
     }
 
     /// Built-in sources plus the installed templates: the same list Add Widget shows.

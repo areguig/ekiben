@@ -108,7 +108,7 @@ public struct Preset: Sendable, Identifiable {
 }
 
 public extension Preset {
-    static let all: [Preset] = [system, claudeCode, calendar, reminders, weather, modelServer, agentJob, jsonURL, script]
+    static let all: [Preset] = [system, claudeCode, calendar, reminders, modelServer, agentJob, jsonURL, script]
 
     static func named(_ id: String) -> Preset? { all.first { $0.id == id } }
 
@@ -159,17 +159,6 @@ public extension Preset {
         build: { p in
             Widget(id: slug(p["title"]!), title: p["title"]!, icon: "checklist", accent: .orange, every: 60,
                    source: .calendar(show: .reminders, calendars: names(p["lists"])))
-        })
-
-    static let weather = Preset(
-        id: "weather", title: "Weather",
-        summary: "How warm it is in your city, and when the rain starts or stops.",
-        details: "Built in, no script, no account. Ekiben sends the city, typed by you or set by your agent, to Open-Meteo.com, which provides the weather. Agents can't read it unless you allow it.",
-        icon: "cloud.sun", category: "Web",
-        params: [Param(name: "title", summary: "widget title", fallback: "Weather"),
-                 Param(name: "city", summary: "a city; add a region when several share the name", fallback: nil, example: "Paris or Paris, Texas")],
-        build: { p in
-            Widget(id: slug(p["title"]!), title: p["title"]!, icon: "cloud.sun", accent: .blue, every: 900, source: .weather(city: p["city"]!))
         })
 
     static let system = Preset(

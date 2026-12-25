@@ -134,9 +134,9 @@ enum ViewFixture {
         return out
     }
 
-    static var weather: Output {
+    static var nextEvent: Output {
         var out = Output()
-        out.status = .ok; out.state = "Rain from 16:00"; out.value = "9°"; out.unit = "in Paris"; out.icon = "cloud.fill"
+        out.status = .ok; out.state = "Design review at 14:00"; out.value = "3"; out.unit = "left today"
         return out
     }
 
@@ -259,32 +259,8 @@ enum ViewFixture {
         #expect(jumps.count == 2, "opening and folding go nowhere")
     }
 
-    /// Open-Meteo's credit stays beside its data in every layout: the card is taller than the same one from elsewhere.
-    @Test(arguments: [true, false]) func weatherCredit(compact: Bool) async throws {
-        let model = try await ViewFixture.emptyModel(claude: false)
-        func height(_ source: Source, half: Bool) async -> CGFloat {
-            let widget = Widget(id: "w", title: "Weather", source: source)
-            return await ViewSnapshot.image(WidgetCard(model: model, widget: widget, sample: .output(ViewFixture.weather), compact: compact,
-                                                       half: half, shared: half).frame(width: half ? 167 : 344), appearance: .aqua).size.height
-        }
-        for half in [true, false] {
-            let weather = await height(.weather(city: "Paris"), half: half), other = await height(.system(metric: "cpu"), half: half)
-            #expect(weather > other + 10)
-        }
-        // After a failed refresh the last forecast still shows, and so does its credit; a compact card shows neither.
-        var state = model.state
-        state.lastGood["w"] = ViewFixture.weather
-        model.apply(state)
-        func failed(_ source: Source) async -> CGFloat {
-            await ViewSnapshot.image(WidgetCard(model: model, widget: Widget(id: "w", title: "Weather", source: source), sample: .failed("No answer from Open-Meteo"),
-                                                compact: compact).frame(width: 344), appearance: .aqua).size.height
-        }
-        let weather = await failed(.weather(city: "Paris")), other = await failed(.system(metric: "cpu"))
-        #expect(compact ? weather == other : weather > other + 10)
-    }
-
-    /// The first-run box: empty, then with This Mac and Weather in their places. Claude Code's place where it's
-    /// installed, Reminders' where it isn't.
+    /// The first-run box: empty, then with This Mac and Calendar in their places. Claude Code has one only where
+    /// it's installed.
     @Test(arguments: [true, false]) func firstBox(claude: Bool) async throws {
         let name = claude ? "claude" : "no-agent"
         let model = try await ViewFixture.emptyModel(claude: claude)
@@ -292,9 +268,9 @@ enum ViewFixture {
         #expect(model.packing)
         var state = model.state
         state.widgets = [Widget(id: "system", title: "This Mac", source: .push, order: 1, preset: "system"),
-                         Widget(id: "weather", title: "Weather", source: .weather(city: "Paris"), order: 3, preset: "weather")]
+                         Widget(id: "calendar", title: "Calendar", icon: "calendar", source: .push, order: 2, preset: "calendar")]
         state.samples["system"] = .output(ViewFixture.rings)
-        state.samples["weather"] = .output(ViewFixture.weather)
+        state.samples["calendar"] = .output(ViewFixture.nextEvent)
         var settings = model.settings; settings.packing = true; model.settings = settings
         model.apply(state)
         await ViewSnapshot.check(PanelView(model: model).frame(width: 380).background(.background), named: "\(name)-started")

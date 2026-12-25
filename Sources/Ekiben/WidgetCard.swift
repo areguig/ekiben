@@ -10,7 +10,6 @@ extension Widget {
         case .http: "network"
         case .push: "arrow.down.circle"
         case .claude: "sparkles.rectangle.stack"
-        case .weather: "cloud.sun"
         case .system: "gauge.with.dots.needle.50percent"
         case .openai: "brain.head.profile"
         case let .calendar(show, _): show == .events ? "calendar" : "checklist"
@@ -68,11 +67,6 @@ struct WidgetCard: View {
                     }
                 } else if !compact || requiresExpandedContent {
                     content(tick)
-                }
-                // Open-Meteo's licence asks for a link beside its data.
-                if case .weather = widget.source, (output ?? earlier) != nil {
-                    Link("Open-Meteo.com", destination: WeatherSource.site)
-                        .font(.caption2).foregroundStyle(.secondary).help("Weather data by Open-Meteo.com")
                 }
                 if let note = card.note {
                     Text(note).font(.caption).foregroundStyle(.secondary)
@@ -291,15 +285,9 @@ struct WidgetCard: View {
         }
     }
 
-    /// The last good data, while a failed card shows it.
-    private var earlier: Output? {
-        guard !compact else { return nil }
-        return switch sample { case .failed?, .schemaError?: card.lastGood; default: nil }
-    }
-
     /// After a failure, the last data that came through, dimmed and labelled with its age so it's never taken for live.
     @ViewBuilder private func lastGood(_ tick: Tick) -> some View {
-        if let out = earlier {
+        if !compact, let out = card.lastGood {
             VStack(alignment: .leading, spacing: 6) {
                 if let last = card.lastSuccess {
                     Label("Last good data, \(TimeText.ago(last, now: tick.now))", systemImage: "clock.arrow.circlepath")

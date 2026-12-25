@@ -4,7 +4,7 @@ import SwiftUI
 /// The widgets offered on first run, each at its place in the panel: an empty place becomes the real widget in one tap.
 enum Starter: String, CaseIterable {
     // In the order of their places.
-    case mac = "system", calendar, weather, claude = "claude-code", reminders
+    case mac = "system", calendar, reminders, claude = "claude-code"
 
     /// The place's id among the panel's cards; a widget id never holds a colon.
     var place: String { "place:" + rawValue }
@@ -17,7 +17,6 @@ enum Starter: String, CaseIterable {
         switch self {
         case .mac: "This Mac"
         case .calendar: "Calendar"
-        case .weather: "Weather"
         case .claude: "Claude Code"
         case .reminders: "Reminders"
         }
@@ -27,7 +26,6 @@ enum Starter: String, CaseIterable {
         switch self {
         case .mac: "Processor, memory and disk"
         case .calendar: "Your next event. macOS asks for access"
-        case .weather: "Rain or sun today. Type your city"
         case .claude: "Found on this Mac. See who waits for you"
         case .reminders: "What is due today. macOS asks for access"
         }
@@ -43,18 +41,18 @@ struct FirstBox {
     private let filled: Set<Starter>
     /// Nothing but first-run widgets so far.
     let holdsOnlyStarters: Bool
+    /// Every place on offer has its widget; not before it's known whether Claude Code is one.
+    let isFull: Bool
 
-    /// Claude Code is offered where it's installed, else Reminders; neither while that isn't known yet.
+    /// Claude Code is offered once it's known to be installed.
     init(_ widgets: [Widget], claudeInstalled: Bool?) {
         let starters = widgets.map { $0.preset.flatMap(Starter.init(rawValue:)) }
         filled = Set(starters.compactMap { $0 })
         holdsOnlyStarters = !starters.contains(nil)
-        let last: Starter? = filled.contains(.claude) ? .claude : filled.contains(.reminders) ? .reminders
-            : claudeInstalled.map { $0 ? .claude : .reminders }
-        offered = [.mac, .calendar, .weather] + (last.map { [$0] } ?? [])
+        let claude = filled.contains(.claude) ? true : claudeInstalled
+        offered = claude == true ? Starter.allCases : Starter.allCases.filter { $0 != .claude }
+        isFull = claude != nil && filled.isSuperset(of: offered)
     }
-
-    var isFull: Bool { offered.count == 4 && filled.isSuperset(of: offered) }
 
     /// The ungrouped cards with each empty place where its widget will go: after the starters that come before it, at
     /// the start when there are none. The cards keep the user's order.
@@ -75,43 +73,16 @@ struct FirstBox {
     }
 }
 
-/// An empty place in the box: what would go there, and one tap to put it there. Weather asks for a city first.
+/// An empty place in the box: what would go there, and one tap to put it there.
 struct EmptyPlace: View {
     let model: AppModel
     let starter: Starter
-    @State private var typing = false
-    @State private var city = ""
-    /// The add under way: Weather's first looks its city up.
-    @State private var adding: Task<Void, Never>?
-    @State private var problem: String?
     @State private var hovering = false
-    @FocusState private var focused: Bool
     @Environment(\.cardFillsHeight) private var fillsHeight
 
     var body: some View {
-        Group {
-            if typing { form } else { offer }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 96, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
-        .background(hovering && !typing ? AnyShapeStyle(.fill.quaternary) : AnyShapeStyle(.clear), in: shape)
-        .overlay(shape.strokeBorder(.secondary.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, dash: typing ? [] : [5, 4])))
-        .contentShape(shape)
-        .onTapGesture { if !typing { tap() } }
-        .onHover { hovering = $0 }
-        .onDisappear(perform: leave)
-    }
-
-    /// Leaving the city drops its lookup, so a late answer adds nothing.
-    private func leave() {
-        adding?.cancel(); adding = nil
-        typing = false; problem = nil
-    }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous) }
-
-    private var offer: some View {
-        Button(action: tap) {
+        let shape = RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+        Button { model.add(starter) } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(starter.title).font(.headline)
                 Text(starter.summary).font(.caption).foregroundStyle(.secondary)
@@ -120,57 +91,16 @@ struct EmptyPlace: View {
                 Label("Add", systemImage: "plus").font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
             }
             .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .contentShape(Rectangle())
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 96, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
+            .background(hovering ? AnyShapeStyle(.fill.quaternary) : AnyShapeStyle(.clear), in: shape)
+            .overlay(shape.strokeBorder(.secondary.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .accessibilityLabel("Add \(starter.title)")
         .accessibilityHint(starter.summary)
-    }
-
-    private var form: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(starter.title).font(.headline)
-            HStack(spacing: 6) {
-                TextField("City", text: $city, prompt: Text("Paris")).textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("City")
-                    .focused($focused)
-                    .onSubmit(add)
-                    .disabled(adding != nil)
-                if adding != nil { ProgressView().controlSize(.small) } else {
-                    Button("Add", action: add).systemButton(prominent: true).disabled(trimmed.isEmpty)
-                        .accessibilityLabel("Add the city")
-                }
-            }
-            Text(problem ?? "Sent to Open-Meteo.com only").font(.caption)
-                .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        // Escape leaves the city, not the panel.
-        .onExitCommand(perform: leave)
-    }
-
-    private var trimmed: String { city.trimmingCharacters(in: .whitespaces) }
-
-    private func tap() {
-        guard starter == .weather else { add(); return }
-        typing = true
-        // The field exists on the next turn of the run loop.
-        Task { focused = true }
-    }
-
-    /// Closing the panel doesn't stop it: a click anywhere closes a menu bar panel, and the user has already said Add.
-    /// The widget, or what's wrong with the city, is there when it opens again.
-    private func add() {
-        guard adding == nil, starter != .weather || !trimmed.isEmpty else { return }
-        problem = nil
-        adding = Task {
-            let why = await model.add(starter, city: trimmed)
-            guard !Task.isCancelled else { return }
-            adding = nil
-            problem = why
-            if why != nil { focused = true }
-        }
     }
 }
 

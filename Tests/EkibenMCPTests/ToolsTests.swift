@@ -205,32 +205,6 @@ extension ToolsTests {
         }
     }
 
-    /// Where the user is stays out of what agents read, and survives an agent's edit, until the user shares the widget.
-    @Test func aWeatherCityIsHiddenUntilShared() async throws {
-        let store = WidgetStore(folder: home.widgets)
-        try store.save(Widget(id: "w", title: "Weather", source: .weather(city: "Reykjavik")))
-        // A city Open-Meteo doesn't know, as the source reports it.
-        let failed = await WeatherSource().sample("Reykjavik", fetch: Fetch(json: { _ in .ok(JSON([String: Any]())) }))
-        func fail() async throws {
-            let saved = try #require(store.get("w"))
-            await control.set("w", Reading(sample: failed, report: RunReport(widget: saved, startedAt: Date(), sample: failed, approval: .notRequired), failures: 1))
-        }
-        try await fail()
-        let text = await tools.call("get_widget", ["id": "w"]).text, list = await tools.call("list_widgets", [:]).text
-        #expect(!text.contains("Reykjavik") && !list.contains("Reykjavik"))
-        #expect(text.contains(Tools.hiddenCity) && text.contains("Reason: Open-Meteo.com doesn't know this city") && !text.contains("Fix the script"))
-
-        let edit = #"{"id":"w","title":"Outside","source":{"type":"weather","city":"\#(Tools.hiddenCity)"}}"#
-        #expect(await !tools.call("update_widget", ["widget": try widget(edit)]).isError)
-        #expect(store.get("w")?.title == "Outside" && store.get("w")?.source == .weather(city: "Reykjavik"))
-        let new = edit.replacingOccurrences(of: #""w""#, with: #""other""#)
-        #expect(await tools.call("add_widget", ["widget": try widget(new)]).isError && store.get("other") == nil)
-
-        var shared = try #require(store.get("w")); shared.agents = true
-        try store.save(shared); try await fail()
-        #expect(await tools.call("get_widget", ["id": "w"]).text.contains("Reykjavik"))
-    }
-
     @Test func healthIsAlwaysShownWithoutPrintedText() async throws {
         let json = #"{"id":"mrs","title":"MRs","source":{"type":"command","command":["/bin/sh","/tmp/mrs.sh"]}}"#
         _ = await tools.call("add_widget", ["widget": try widget(json)])

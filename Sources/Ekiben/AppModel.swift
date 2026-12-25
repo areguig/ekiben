@@ -77,7 +77,6 @@ final class AppModel {
          updateNotification: (@MainActor (AppRelease) async -> Bool)? = nil,
          agentConnector: AgentConnector? = nil,
          credentials: CredentialStore = CredentialStore(),
-         fetch: Fetch = .live,
          appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev",
          appBundle: URL? = Bundle.main.bundleURL) {
         self.appBundle = appBundle
@@ -89,7 +88,7 @@ final class AppModel {
         instanceIdentity = InstanceIdentity(root: paths.root, labelled: Launch.snapshot == nil)
         integrationsEnabled = serve
         storedSettings = Settings.load(paths)
-        engine = Engine(paths: paths, fetch: fetch)
+        engine = Engine(paths: paths)
         asker = Asker(paths: paths, port: port)
         self.credentials = credentials
         credentialReferences = (try? credentials.references()) ?? []
@@ -408,24 +407,15 @@ final class AppModel {
 
     func hidePlaces() { settings.packing = nil }
 
-    /// Puts a first-run widget in its place; the others stay on offer. Says why when it can't: a city Open-Meteo doesn't
-    /// know, for example. Adds nothing once its form was left (the task cancelled) or the places were hidden.
-    @discardableResult
-    func add(_ starter: Starter, city: String = "") async -> String? {
-        guard let preset = Preset.named(starter.rawValue) else { return nil }
-        switch draft(preset, values: starter == .weather ? ["city": city] : [:], options: WidgetOptions()) {
-        case let .failure(error): return WidgetStore.describe(error)
-        case var .success(widget):
-            let why = await engine.problem(adding: widget)
-            guard !Task.isCancelled, packing else { return nil }
-            if let why { return why }
-            // The files, not `widgets`: a second tap can come before the engine has read the first one's.
-            guard !WidgetStore(folder: engine.paths.widgets).load().widgets.contains(where: { $0.preset == preset.id }) else { return nil }
-            widget.title = starter.title
-            widget.order = Starter.allCases.firstIndex(of: starter)! + 1
-            if storedSettings.packing != true { settings.packing = true }
-            return add(widget)
-        }
+    /// Puts a first-run widget in its place; the others stay on offer.
+    func add(_ starter: Starter) {
+        // The files, not `widgets`: a second tap can come before the engine has read the first one's.
+        guard let preset = Preset.named(starter.rawValue), case var .success(widget) = draft(preset, values: [:], options: WidgetOptions()),
+              !WidgetStore(folder: engine.paths.widgets).load().widgets.contains(where: { $0.preset == preset.id }) else { return }
+        widget.title = starter.title
+        widget.order = Starter.allCases.firstIndex(of: starter)! + 1
+        if storedSettings.packing != true { settings.packing = true }
+        _ = add(widget)
     }
 
     /// Adds a widget, last unless it has a place; the error text when it can't.

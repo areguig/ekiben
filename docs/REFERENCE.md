@@ -9,13 +9,13 @@ Ekiben’s menu bar panel and its window show the same widgets. The window conta
 - A script or button command runs only after you approve it, and again after any change to it or to a file it runs. Agents can't approve.
 - Agents read only the widgets you mark as readable (this Mac's system widgets by default). Inbox reading is a separate switch in **Agents**. Widget and inbox text reaches agents marked as untrusted data.
 - API keys stay in your Keychain. A widget names a key; it never contains it.
-- Control requests to the local server require a token; it listens on `127.0.0.1` only. Web sources can reach this Mac and your tailnet only; public APIs go through scripts you approve. The one exception is the built-in Weather widget, which sends its city, typed by you or set by your agent, to Open-Meteo.com.
+- Control requests to the local server require a token; it listens on `127.0.0.1` only. Web sources can reach this Mac and your tailnet only; public APIs go through scripts you approve.
 - Widgets, scripts and pushed state are plain files in `~/.config/ekiben`.
 
 ## First steps
 
 1. Open Ekiben. Click its menu bar icon or press **⌥⌘E** to show the panel.
-2. The panel starts as an empty box. Tap a place (This Mac, Calendar, Weather, and Claude Code where it is installed, else Reminders) and its widget appears there. **Hide the Empty Places** ends this; **All Widgets…** opens the library, where a template that runs a script waits for your **Approve**.
+2. The panel starts as an empty box. Tap a place (This Mac, Calendar, Reminders, and Claude Code where it is installed) and its widget appears there. **Hide the Empty Places** ends this; **All Widgets…** opens the library, where a template that runs a script waits for your **Approve**.
 3. Right-click a widget, or use its **…** menu, to edit, pin, pause, refresh or see its details.
 4. For any other widget, ask your agent at the bottom of the box. Ekiben asks Claude Code itself; with another agent connected, ask it in its own window. With none, **Connect an Agent** lists the ones it supports, those on this Mac first (see below).
 
@@ -85,7 +85,6 @@ A widget is a JSON file in `~/.config/ekiben/widgets/<id>.json`. Add one from th
 | `openai` | An OpenAI-compatible model server: stopped, starting, ready or generating, plus speed and context when the server reports them (MTPLX, llama.cpp). |
 | `calendar` | Built in, read with EventKit after macOS asks once. `"show": "events"` (the default) shows what's on now, how many events are left today, and the next ones today and tomorrow. `"show": "reminders"` shows reminders due today, overdue ones first with a warning. `"calendars": ["Work"]` limits it to calendars or lists by name. Never shared with agents unless you turn that on. |
 | `claude` | Built in. Lists this Mac's Claude Code sessions with `claude agents --json`: those waiting for you first, longest wait on top, then what is running, just finished or idle. A session also counts as running while a background script it started is. Click a session to go to it: its own tab in Herdr, the app it runs in elsewhere, or a new terminal window for a background session with no window. Ekiben never answers for you. When Claude ends its turn with a question, or opens a question menu, the session counts as waiting and the card shows the question. For that Ekiben reads the end of the session's conversation file on this Mac; the question stays in memory and is never saved or sent. A question without a question mark isn't noticed, and one left for over a day is no longer shown, unless its menu is still open. A hook or a finished script that wakes Claude up doesn't answer it: only you do. Other wait times count from when Ekiben first sees them ("5+ min" when it was already waiting). A background session that was blocked before Ekiben looked and is over a day old is only counted. Never shared with agents unless you turn that on. |
-| `weather` | Built in. `"city": "Paris"` (or `"Paris, Texas"` when several cities share the name) shows the temperature and when rain or snow starts or stops in the next 12 hours, in your Mac's units. The city goes to [Open-Meteo.com](https://open-meteo.com/), which needs no account; its answer is reused for 5 minutes. An agent can set the city, but reads neither it nor the weather unless you share the widget. |
 
 Required fields: `id` (1–40 lowercase letters, digits or hyphens, starting with a letter or digit), `title` (1–40 characters) and `source`. `source.command` is an argv array: name the program first; shell syntax is not interpreted. For shell scripts, invoke `/bin/sh` explicitly or make the script executable. `source.timeout` is 0.5–60 seconds (default 10). HTTP maps support schema-v1 text/number fields, not nested arrays.
 
