@@ -50,6 +50,20 @@ enum ViewSnapshot {
         return rep
     }
 
+    /// The part of a view, in points, that differs between two pictures of it; null when they are the same.
+    static func changed(from old: NSBitmapImageRep, to new: NSBitmapImageRep) throws -> CGRect {
+        try #require(old.bytesPerRow == new.bytesPerRow && old.pixelsHigh == new.pixelsHigh)
+        let before = try #require(old.bitmapData), after = try #require(new.bitmapData)
+        let row = old.bytesPerRow, pixel = old.bitsPerPixel / 8
+        var changed = CGRect.null
+        for y in 0..<old.pixelsHigh where memcmp(before + y * row, after + y * row, old.pixelsWide * pixel) != 0 {
+            for x in 0..<old.pixelsWide where memcmp(before + y * row + x * pixel, after + y * row + x * pixel, pixel) != 0 {
+                changed = changed.union(CGRect(x: CGFloat(x) / 2, y: CGFloat(y) / 2, width: 0.5, height: 0.5)) // drawn at 2x
+            }
+        }
+        return changed
+    }
+
     /// Checks the view in light and dark against `name-light.png` and `name-dark.png`.
     /// On GitHub Actions, unless a workflow on another runner image than CI's, which drew the references, opts out.
     static let comparing = ProcessInfo.processInfo.environment["CI"] == "true"
@@ -203,6 +217,22 @@ enum ViewFixture {
         #expect(abs(right - left - 960) <= 2 && abs(left + right - (1400 - bar)) <= 4, "drawn from \(left) to \(right) of \(rep.pixelsWide / 2) points")
     }
 
+    /// Unsaved changes add one word to a card's header, wide or half, and move nothing else on the page.
+    @Test(arguments: ["claude", "parcel"]) func editedIsOneWordInTheHeader(id: String) async throws {
+        let model = try await ViewFixture.model(), nav = Navigation()
+        func draw() async throws -> NSBitmapImageRep {
+            let image = await ViewSnapshot.image(WidgetsPage(model: model, nav: nav).frame(width: 860, height: 560), appearance: .aqua)
+            return try #require(image.representations.first as? NSBitmapImageRep)
+        }
+        let saved = try await draw()
+        let widget = try #require(model.widgets.first { $0.id == id })
+        nav.drafts[id] = EditorDraft(widget: widget, json: "")
+        let changed = try ViewSnapshot.changed(from: saved, to: try await draw())
+        #expect(!changed.isNull && changed.width <= 45 && changed.height <= 15, "changed \(changed)")
+        #expect(WidgetCard.showsAge(edited: false, stale: false, paused: false) && !WidgetCard.showsAge(edited: true, stale: false, paused: false))
+        #expect(WidgetCard.showsAge(edited: true, stale: true, paused: false) && WidgetCard.showsAge(edited: true, stale: false, paused: true))
+    }
+
     /// Pointing at a graph changes nothing outside it, where a value or a title sits: under the value, and as the value.
     @Test(arguments: [true, false], [0, 2, 5]) func hoverStaysInsideTheGraph(underValue: Bool, point: Int) async throws {
         let height = underValue ? HalfSlots.lineHeight : HalfValue.height
@@ -213,16 +243,11 @@ enum ViewFixture {
             return try #require(image.representations.first as? NSBitmapImageRep)
         }
         let plain = try await draw(nil), hovered = try await draw(point)
-        // Drawn at 2x; the dot on the first or last point sticks out by its radius, 3 points.
-        let inside = CGRect(x: 60, y: 60, width: 180, height: height * 2).insetBy(dx: -6, dy: -2)
-        var changed = 0
-        for x in 0..<plain.pixelsWide {
-            for y in 0..<plain.pixelsHigh where plain.colorAt(x: x, y: y) != hovered.colorAt(x: x, y: y) {
-                changed += 1
-                if !inside.contains(CGPoint(x: x, y: y)) { Issue.record("drawn outside the graph at \(x), \(y)"); return }
-            }
-        }
-        #expect(changed > 500, "the label is drawn")
+        let changed = try ViewSnapshot.changed(from: plain, to: hovered)
+        // The dot on the first or last point sticks out by its radius, 3 points.
+        let inside = CGRect(x: 30, y: 30, width: 90, height: height).insetBy(dx: -3, dy: -1)
+        #expect(inside.contains(changed), "changed \(changed), the graph is \(inside)")
+        #expect(changed.width > 30, "the label is drawn")
     }
 
     /// The Claude Code card draws in every state. It shows ages, which follow the clock, so no reference image: a
