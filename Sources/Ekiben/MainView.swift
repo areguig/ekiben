@@ -91,15 +91,9 @@ struct WidgetsPage: View {
 
     private func tile(_ widget: Widget, half: Bool, shared: Bool) -> some View {
         WidgetCard(model: model, card: model.card(widget),
-                   highlighted: widget.id == nav.selectedWidget || widget.id == flashed, half: half, shared: shared)
+                   highlighted: widget.id == nav.selectedWidget || widget.id == flashed, half: half, shared: shared,
+                   edited: nav.drafts[widget.id] != nil)
             .id(widget.id)
-            .overlay(alignment: .topTrailing) {
-                if nav.drafts[widget.id] != nil {
-                    Text("Edited").font(.caption2.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(.orange.opacity(0.2), in: Capsule()).padding(8)
-                        .help("Unsaved changes")
-                }
-            }
             .focusable()
             .focused($focusedCard, equals: widget.id)
             .onKeyPress(keys: [.return, .space]) { _ in

@@ -41,6 +41,8 @@ struct WidgetCard: View {
     var half = false
     /// Beside another card on its row: an empty value slot keeps its height, so the neighbours' values line up.
     var shared = false
+    /// Has changes in the editor that aren't saved: said in the header, as a window's title does.
+    var edited = false
     @Environment(\.onScreen) private var onScreen
     @State private var hovering = false
     @FocusState private var focused: Bool
@@ -109,6 +111,9 @@ struct WidgetCard: View {
         half || (small && (shared || compact) && !needsYou)
     }
 
+    /// "Edited" takes the place of a plain age, never of "Stale" or "Paused".
+    nonisolated static func showsAge(edited: Bool, stale: Bool, paused: Bool) -> Bool { !edited || stale || paused }
+
     /// Buttons go in the card's footer, except on a Small card, in compact mode, or when more than two would crowd a
     /// half cell: then they're in its menus.
     private var buttonsInMenu: Bool { compact || (halfLayout && (small || actions.count > 2)) }
@@ -143,6 +148,9 @@ struct WidgetCard: View {
                 StatusDot(status: status, dimmed: tick.stale)
             }
             Spacer(minLength: 4)
+            if edited {
+                Text("Edited").font(.caption.weight(.semibold)).foregroundStyle(.secondary).fixedSize().help("Unsaved changes")
+            }
             // A half cell says it in its slots instead, where the state goes.
             if let alert = reportedAlert, !halfLayout || compact {
                 // Said in words, with the dot: never colour alone.
@@ -164,7 +172,7 @@ struct WidgetCard: View {
                 if compact, let output, !requiresExpandedContent, output.sessions == nil || reportedAlert == nil {
                     CompactValue(output: output, dimmed: tick.stale)
                 }
-                Freshness(card: card, tick: tick)
+                if Self.showsAge(edited: edited, stale: tick.stale, paused: widget.isPaused) { Freshness(card: card, tick: tick) }
             }
             if interactive {
                 // One trailing slot: the pin glyph at rest, the controls on hover or focus. The controls stay in the tree
