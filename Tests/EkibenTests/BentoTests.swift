@@ -1,5 +1,6 @@
 import EkibenCore
 import Foundation
+import AppKit
 import SwiftUI
 import Testing
 @testable import Ekiben
@@ -163,6 +164,22 @@ struct BentoTests {
             return shown
         }
         #expect(await task.value == [false])
+    }
+
+    @Test func iconsAreFoundByWordAndByExactName() {
+        #expect(IconChoices.matching("").count == IconChoices.all.count)
+        #expect(IconChoices.matching("money card") == ["creditcard"])
+        #expect(IconChoices.matching("tortoise.fill") == ["tortoise.fill"], "any SF Symbol, by its name")
+        #expect(IconChoices.matching("power").first == "power", "an exact name comes before the words it matches")
+        #expect(IconChoices.matching("no-such-icon").isEmpty)
+        #expect(Set(IconChoices.all.map(\.name)).count == IconChoices.all.count)
+        #expect(IconChoices.all.allSatisfy { IconChoices.exists($0.name) })
+    }
+
+    @Test func anIconThisMacDoesNotHaveStillShowsSomethingToClick() {
+        let widget = Widget(id: "w", title: "W", icon: "no-such-icon", source: .push)
+        #expect(IconChoices.exists(IconChoices.drawable(widget.symbol)))
+        #expect(IconChoices.drawable("cart") == "cart")
     }
 
     /// An empty value slot keeps its height beside a neighbour, half or not, and goes on a card alone on its row.
