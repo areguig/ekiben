@@ -115,6 +115,27 @@ struct BentoTests {
         #expect(items.allSatisfy { !Bento.isHalf($0.id, in: one, columns: 1) })
     }
 
+    @Test func theRefreshSignShowsOnlyOnceARefreshHasLasted() async {
+        var shown: [Bool] = []
+        await CardIcon.follow(true, wait: { #expect(shown == [false], "nothing during the wait") }, show: { shown.append($0) })
+        #expect(shown == [false, true])
+        await CardIcon.follow(false, wait: { Issue.record("nothing to wait for") }, show: { shown.append($0) })
+        #expect(shown == [false, true, false], "the end of the refresh brings the icon back")
+    }
+
+    /// A refresh that ends early cancels the wait, even when the wait is over by the time it is cancelled.
+    @Test(arguments: [true, false]) func aRefreshThatEndsEarlyNeverShowsTheSign(waitThrows: Bool) async {
+        let task = Task { @MainActor in
+            var shown: [Bool] = []
+            await CardIcon.follow(true, wait: {
+                withUnsafeCurrentTask { $0?.cancel() }
+                if waitThrows { try Task.checkCancellation() }
+            }, show: { shown.append($0) })
+            return shown
+        }
+        #expect(await task.value == [false])
+    }
+
     /// An empty value slot keeps its height beside a neighbour, half or not, and goes on a card alone on its row.
     @Test func anEmptyValueSlotStaysBesideANeighbourAndGoesAlone() {
         // Three columns: a Small card after another widens to two, out of the half layout but still beside it.

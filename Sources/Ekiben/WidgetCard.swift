@@ -137,11 +137,7 @@ struct WidgetCard: View {
 
     private func header(_ tick: Tick) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: output?.icon ?? widget.symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 18)
-                .accessibilityHidden(true)
+            CardIcon(card: card, symbol: output?.icon ?? widget.symbol, tint: tint)
             Text(output?.title ?? widget.title).font(.headline).lineLimit(1)
             if !widget.isPaused, reportedAlert == nil, output?.state == nil, let status = output?.status, status != .ok {
                 StatusDot(status: status, dimmed: tick.stale)
@@ -171,9 +167,6 @@ struct WidgetCard: View {
                 Freshness(card: card, tick: tick)
             }
             if interactive {
-                if card.refreshing {
-                    ProgressView().controlSize(.mini).frame(width: 18, height: 26).accessibilityLabel("Refreshing")
-                }
                 // One trailing slot: the pin glyph at rest, the controls on hover or focus. The controls stay in the tree
                 // (keyboard and VoiceOver reach them) inside a single stack, so their zero width adds no spacing.
                 ZStack(alignment: .trailing) {
@@ -507,9 +500,38 @@ extension Output {
     }
 }
 
+/// A card's icon, which turns while a refresh takes a moment. Most take far less, and show nothing: a sign at every one
+/// would flash all day. It alone looks at whether the card is refreshing, so a refresh redraws nothing else.
+struct CardIcon: View {
+    let card: CardState
+    let symbol: String
+    let tint: Color
+    @State private var slow = false
+
+    var body: some View {
+        Group {
+            if slow {
+                ProgressView().controlSize(.mini).accessibilityLabel("Refreshing")
+            } else {
+                Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(tint).accessibilityHidden(true)
+            }
+        }
+        .frame(width: 18)
+        .task(id: card.refreshing) { await Self.follow(card.refreshing) { slow = $0 } }
+    }
+
+    /// Shows the sign once a refresh has lasted, and hides it when the next change starts. A refresh that ends cancels its wait.
+    static func follow(_ refreshing: Bool, wait: () async throws -> Void = { try await Task.sleep(for: .milliseconds(700)) },
+                       show: (Bool) -> Void) async {
+        show(false)
+        guard refreshing, (try? await wait()) != nil, !Task.isCancelled else { return }
+        show(true)
+    }
+}
+
 /// What goes in a half cell's two slots. The line holds the age (or Paused, or Stale) after the compact value in compact
 /// mode, or after the state when the value is the card's main slot; the value slot holds the value (or the state when
-/// there is none) and its sparkline, or a word while there is no data yet.
+/// there is none, or the sparkline when there is neither), or a word while there is no data yet.
 struct HalfSlots: Equatable {
     enum Line: Equatable { case compactValue, state, firstRow, age }
     enum Value: Equatable { case output, note(String), empty }
