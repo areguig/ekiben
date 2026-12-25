@@ -115,6 +115,73 @@ struct BentoTests {
         #expect(items.allSatisfy { !Bento.isHalf($0.id, in: one, columns: 1) })
     }
 
+    @Test func anEmptyLineKeepsItsRoomExceptAboveAList() {
+        let line = HalfSlots(line: .age, value: .output)
+        var output = Output()
+        #expect(line.keepsLine(output, small: false, compact: false))
+        output.rows = [Row(label: "a", value: "1")]
+        #expect(!line.keepsLine(output, small: false, compact: false))
+        #expect(line.keepsLine(output, small: true, compact: false), "a Small card shows no list")
+        #expect(HalfSlots(line: .state, value: .output).keepsLine(output, small: false, compact: false))
+    }
+
+    @Test func aSparklineSitsBesideTheLineUnlessItIsTheValue() {
+        var output = Output()
+        output.spark = Spark(values: [1, 2, 3])
+        #expect(HalfSlots.sparkBelow(output) == nil)
+        output.value = "3"
+        #expect(HalfSlots.sparkBelow(output) == output.spark)
+    }
+
+    /// The label sits inside its graph, which can be low and narrow: it drops the time, then shortens, and never sticks out.
+    @Test @MainActor func aGraphsLabelFitsInsideTheGraph() {
+        func size(_ full: String, in room: CGFloat) -> CGSize {
+            NSHostingController(rootView: HoverLabel(full: full, value: "18.9 °C")).sizeThatFits(in: CGSize(width: room, height: HalfSlots.lineHeight))
+        }
+        let full = "18.9 °C · Dec 4, 14:00", value = size("18.9 °C", in: 300)
+        #expect(size(full, in: 300).width > 100, "with room, the whole reading")
+        #expect(size(full, in: 80).width == value.width, "without, the value alone")
+        #expect(size(full, in: 40).width <= 40)
+        #expect(value.height <= HalfSlots.lineHeight)
+    }
+
+    @Test func theRefreshSignShowsOnlyOnceARefreshHasLasted() async {
+        var shown: [Bool] = []
+        await CardIcon.follow(true, wait: { #expect(shown == [false], "nothing during the wait") }, show: { shown.append($0) })
+        #expect(shown == [false, true])
+        await CardIcon.follow(false, wait: { Issue.record("nothing to wait for") }, show: { shown.append($0) })
+        #expect(shown == [false, true, false], "the end of the refresh brings the icon back")
+    }
+
+    /// A refresh that ends early cancels the wait, even when the wait is over by the time it is cancelled.
+    @Test(arguments: [true, false]) func aRefreshThatEndsEarlyNeverShowsTheSign(waitThrows: Bool) async {
+        let task = Task { @MainActor in
+            var shown: [Bool] = []
+            await CardIcon.follow(true, wait: {
+                withUnsafeCurrentTask { $0?.cancel() }
+                if waitThrows { try Task.checkCancellation() }
+            }, show: { shown.append($0) })
+            return shown
+        }
+        #expect(await task.value == [false])
+    }
+
+    @Test func iconsAreFoundByWordAndByExactName() {
+        #expect(IconChoices.matching("").count == IconChoices.all.count)
+        #expect(IconChoices.matching("money card") == ["creditcard"])
+        #expect(IconChoices.matching("tortoise.fill") == ["tortoise.fill"], "any SF Symbol, by its name")
+        #expect(IconChoices.matching("power").first == "power", "an exact name comes before the words it matches")
+        #expect(IconChoices.matching("no-such-icon").isEmpty)
+        #expect(Set(IconChoices.all.map(\.name)).count == IconChoices.all.count)
+        #expect(IconChoices.all.allSatisfy { IconChoices.exists($0.name) })
+    }
+
+    @Test func anIconThisMacDoesNotHaveStillShowsSomethingToClick() {
+        let widget = Widget(id: "w", title: "W", icon: "no-such-icon", source: .push)
+        #expect(IconChoices.exists(IconChoices.drawable(widget.symbol)))
+        #expect(IconChoices.drawable("cart") == "cart")
+    }
+
     /// An empty value slot keeps its height beside a neighbour, half or not, and goes on a card alone on its row.
     @Test func anEmptyValueSlotStaysBesideANeighbourAndGoesAlone() {
         // Three columns: a Small card after another widens to two, out of the half layout but still beside it.

@@ -51,13 +51,7 @@ struct WidgetEditor: View {
             Form {
                 Section {
                     TextField("Title", text: $widget.title)
-                    LabeledContent("Icon") {
-                        HStack {
-                            TextField("Icon", text: iconBinding, prompt: Text("SF Symbol name, e.g. thermometer.medium"))
-                                .labelsHidden()
-                            Image(systemName: widget.icon ?? "square.grid.2x2").foregroundStyle(widget.tint).frame(width: 20)
-                        }
-                    }
+                    LabeledContent("Icon") { IconPicker(icon: $widget.icon, symbol: widget.symbol, tint: widget.tint) }
                     AccentPicker(accent: $widget.accent)
                     LabeledContent("Group") {
                         HStack {
@@ -214,10 +208,6 @@ struct WidgetEditor: View {
         var values: [Double] = [60, 300, 900, 3600, 86400]
         if let current = widget.staleAfter, !values.contains(current) { values.append(current); values.sort() }
         return values
-    }
-
-    private var iconBinding: Binding<String> {
-        Binding(get: { widget.icon ?? "" }, set: { widget.icon = $0.isEmpty ? nil : $0 })
     }
 
     private var groupNames: [String] { Array(Set(model.widgets.compactMap(\.group))).sorted() }

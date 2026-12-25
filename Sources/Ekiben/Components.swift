@@ -37,8 +37,8 @@ struct Sparkline: View {
     let spark: Spark
     let color: Color
     var unit: String?
-    @State private var hover: Int?
-    @State private var labelWidth: CGFloat = 48
+    /// The point under the pointer; set by tests too.
+    @State var hover: Int?
 
     var body: some View {
         GeometryReader { geometry in
@@ -63,13 +63,9 @@ struct Sparkline: View {
                     Path { $0.move(to: CGPoint(x: point.x, y: 0)); $0.addLine(to: CGPoint(x: point.x, y: geometry.size.height)) }
                         .stroke(.secondary.opacity(0.5), lineWidth: 1)
                     Circle().fill(color).frame(width: 6, height: 6).position(point)
-                    Text(Self.label(spark, at: hover, unit: unit))
-                        .font(.caption2.weight(.semibold)).monospacedDigit()
-                        .padding(.horizontal, 5).padding(.vertical, 2)
-                        .background(.regularMaterial, in: Capsule())
-                        .fixedSize()
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { labelWidth = $0 }
-                        .position(x: Self.labelCenter(at: point.x, labelWidth: labelWidth, in: geometry.size.width), y: -8)
+                    // At the end away from the pointer, within the graph: above it would cover a value or a title.
+                    HoverLabel(full: Self.label(spark, at: hover, unit: unit), value: Self.format(spark[hover], unit: unit))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: point.x < geometry.size.width / 2 ? .trailing : .leading)
                 }
             }
             .contentShape(Rectangle())
@@ -95,13 +91,6 @@ struct Sparkline: View {
         return values.indices.map { i in
             CGPoint(x: xs[i] * size.width, y: 2 + (size.height - 4) * (1 - CGFloat((values[i] - low) / span)))
         }
-    }
-
-    /// Keeps the hover label inside the sparkline: centred on the point, pushed in by half its width at the edges.
-    nonisolated static func labelCenter(at x: CGFloat, labelWidth: CGFloat, in width: CGFloat) -> CGFloat {
-        let half = labelWidth / 2
-        guard width > labelWidth else { return width / 2 }
-        return min(max(x, half), width - half)
     }
 
     /// Each point's place from 0 to 1: by time when every point has one and they span some time, else evenly.
@@ -132,6 +121,20 @@ struct Sparkline: View {
     nonisolated static func summary(_ values: [Double], unit: String?) -> String {
         guard let first = values.first, let last = values.last, let low = values.min(), let high = values.max() else { return "" }
         return "from \(format(first, unit: unit)) to \(format(last, unit: unit)), low \(format(low, unit: unit)), high \(format(high, unit: unit))"
+    }
+}
+
+/// A graph's reading at the pointer, never wider than the graph: without room for the time it keeps the value.
+struct HoverLabel: View {
+    let full: String
+    let value: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) { Text(full); Text(value) }
+            .lineLimit(1)
+            .font(.caption2.weight(.semibold)).monospacedDigit()
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(.regularMaterial, in: Capsule())
     }
 }
 
