@@ -203,6 +203,28 @@ enum ViewFixture {
         #expect(abs(right - left - 960) <= 2 && abs(left + right - (1400 - bar)) <= 4, "drawn from \(left) to \(right) of \(rep.pixelsWide / 2) points")
     }
 
+    /// Pointing at a graph changes nothing outside it, where a value or a title sits: under the value, and as the value.
+    @Test(arguments: [true, false], [0, 2, 5]) func hoverStaysInsideTheGraph(underValue: Bool, point: Int) async throws {
+        let height = underValue ? HalfSlots.lineHeight : HalfValue.height
+        let spark = Spark(values: [3, 1, 4, 1, 5, 9], times: [0, 1, 2, 3, 4, 5].map { 1_794_000_000 + $0 * 3600 })
+        func draw(_ hover: Int?) async throws -> NSBitmapImageRep {
+            let graph = Sparkline(spark: spark, color: .orange, unit: "°C", hover: hover).frame(width: 90, height: height)
+            let image = await ViewSnapshot.image(graph.padding(30).background(.background), appearance: .aqua)
+            return try #require(image.representations.first as? NSBitmapImageRep)
+        }
+        let plain = try await draw(nil), hovered = try await draw(point)
+        // Drawn at 2x; the dot on the first or last point sticks out by its radius, 3 points.
+        let inside = CGRect(x: 60, y: 60, width: 180, height: height * 2).insetBy(dx: -6, dy: -2)
+        var changed = 0
+        for x in 0..<plain.pixelsWide {
+            for y in 0..<plain.pixelsHigh where plain.colorAt(x: x, y: y) != hovered.colorAt(x: x, y: y) {
+                changed += 1
+                if !inside.contains(CGPoint(x: x, y: y)) { Issue.record("drawn outside the graph at \(x), \(y)"); return }
+            }
+        }
+        #expect(changed > 500, "the label is drawn")
+    }
+
     /// The Claude Code card draws in every state. It shows ages, which follow the clock, so no reference image: a
     /// waiting session takes two lines, a working one takes one, and an empty list only the header.
     @Test func sessions() async throws {

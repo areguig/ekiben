@@ -198,26 +198,13 @@ struct WidgetCard: View {
     }
 
     /// A half cell's fixed slots under the header, each keeping its height when empty, so values in neighbouring half
-    /// cells share a baseline whatever else a card says: a line for the state and the age, then the value.
+    /// cells share a baseline whatever else a card says: the value, then a line for the state, the age and the sparkline.
     /// Compact cards have the line only, with the value at its start.
     private func halfSlots(_ tick: Tick) -> some View {
         // A Small card's main value may come from its first tile, gauge or row (HalfSlots.lead).
         let output = self.output.map { HalfSlots.shown($0, small: small, compact: compact, now: tick.now) }
         let slots = HalfSlots(output.map(Sample.output) ?? sample, compact: compact, paused: widget.isPaused, small: small)
         return VStack(alignment: .leading, spacing: 4) {
-            ZStack(alignment: .leading) {
-                Text(verbatim: " ").font(.callout).hidden().accessibilityHidden(true)
-                // The line's lead wins its room; the age shortens or leaves for the tooltip (HalfSlots.ageYields).
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Group {
-                        if slots.line == .compactValue, let output { CompactValue(output: output, dimmed: tick.stale) }
-                        if slots.line == .state, let output { StateLine(output: output, word: HalfSlots.word(output), dimmed: tick.stale) }
-                        if slots.line == .firstRow, let row = output?.rows?.first { FirstRow(row: row, dimmed: tick.stale) }
-                    }
-                    .layoutPriority(slots.ageYields ? 1 : 0)
-                    Freshness(card: card, tick: tick, tight: slots.ageYields)
-                }
-            }
             if slots.drawsValue(compact: compact, beside: half || shared) {
                 Group {
                     switch slots.value {
@@ -228,6 +215,22 @@ struct WidgetCard: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: HalfValue.height, maxHeight: HalfValue.height, alignment: .bottomLeading)
             }
+            // The line's lead wins its room; the age shortens or leaves for the tooltip (HalfSlots.ageYields).
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Group {
+                    if slots.line == .compactValue, let output { CompactValue(output: output, dimmed: tick.stale) }
+                    if slots.line == .state, let output { StateLine(output: output, word: HalfSlots.word(output), dimmed: tick.stale) }
+                    if slots.line == .firstRow, let row = output?.rows?.first { FirstRow(row: row, dimmed: tick.stale) }
+                }
+                .layoutPriority(slots.ageYields ? 1 : 0)
+                Freshness(card: card, tick: tick, tight: slots.ageYields)
+                if !compact, let output, let spark = HalfSlots.sparkBelow(output) {
+                    Sparkline(spark: spark, color: tick.stale ? .secondary : tint, unit: output.unit)
+                        .frame(minWidth: 0, maxWidth: .infinity).frame(height: HalfSlots.lineHeight)
+                }
+            }
+            // Keeps its height when empty, so a card doesn't grow and shrink as its state comes and goes.
+            .frame(minHeight: slots.keepsLine(output, small: small, compact: compact) ? HalfSlots.lineHeight : nil)
         }
         .padding(.top, compact ? 0 : -6)
         // What a Small card leaves out is still read out.
@@ -542,6 +545,15 @@ struct HalfSlots: Equatable {
     /// an empty one goes. Compact cards have the line only.
     nonisolated func drawsValue(compact: Bool, beside: Bool) -> Bool { !compact && (beside || value != .empty) }
 
+    static let lineHeight: CGFloat = 22
+
+    /// An empty line keeps its room at the foot of a card, where it isn't seen; not above a list, where it would be a hole.
+    nonisolated func keepsLine(_ output: Output?, small: Bool, compact: Bool) -> Bool {
+        guard line == .age, !small, !compact, let output else { return true }
+        return (output.rows ?? []).isEmpty && (output.gauges ?? []).isEmpty && (output.tiles ?? []).isEmpty
+            && output.progress == nil && output.subtitle == nil
+    }
+
     /// The age gives way to what leads the line: it shortens, then drops to the tooltip, so "All up" never becomes "All…".
     nonisolated var ageYields: Bool { line != .age }
 
@@ -573,6 +585,12 @@ struct HalfSlots: Equatable {
     /// value, so they keep every item in its list.
     nonisolated static func shown(_ output: Output, small: Bool, compact: Bool, now: Date = Date()) -> Output {
         small && !compact ? lead(output, now: now) : output
+    }
+
+    /// The sparkline beside the line, where it has room; with neither a value nor words it is the value itself.
+    nonisolated static func sparkBelow(_ output: Output) -> Spark? {
+        guard let spark = output.spark, spark.count > 1, output.value != nil || word(output) != nil else { return nil }
+        return spark
     }
 
     /// What a Small card shows as its main value. A source with no value and no state of its own gives its first tile,
@@ -761,28 +779,22 @@ struct ValueLine: View {
     }
 }
 
-/// A half cell's value slot: the value and its unit (or the state when there is no value), with the sparkline at the
-/// end. Its height is fixed and its text sits on the bottom, so neighbours' values share a baseline.
+/// A half cell's value slot: the value and its unit (or the state when there is no value, or the sparkline when there
+/// is neither). Its height is fixed and its text sits on the bottom, so neighbours' values share a baseline.
 struct HalfValue: View, Equatable {
-    static let height: CGFloat = 40
+    static let height: CGFloat = 30
 
     let output: Output
     let tint: Color
     var dimmed = false
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            if output.value != nil {
-                ValueLine(output: output, dimmed: dimmed, singleLine: true).layoutPriority(1)
-            } else {
-                StateLine(output: output, word: HalfSlots.word(output), dimmed: dimmed, prominent: true)
-            }
-            if let spark = output.spark, spark.count > 1 {
-                Spacer(minLength: 0)
-                Sparkline(spark: spark, color: dimmed ? .secondary : tint, unit: output.unit)
-                    .frame(maxWidth: output.value == nil && output.state == nil ? .infinity : 160)
-                    .frame(height: Self.height)
-            }
+        if output.value != nil {
+            ValueLine(output: output, dimmed: dimmed, singleLine: true)
+        } else if let word = HalfSlots.word(output) {
+            StateLine(output: output, word: word, dimmed: dimmed, prominent: true)
+        } else if let spark = output.spark, spark.count > 1 {
+            Sparkline(spark: spark, color: dimmed ? .secondary : tint, unit: output.unit).frame(height: Self.height)
         }
     }
 }

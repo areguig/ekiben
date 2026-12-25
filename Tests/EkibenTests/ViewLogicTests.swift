@@ -119,13 +119,6 @@ struct ViewLogicTests {
         #expect(!AgentStanding.isClient("claude-code", of: .codex))
     }
 
-    @Test func sparklineHoverLabelStaysInside() {
-        #expect(Sparkline.labelCenter(at: 195, labelWidth: 120, in: 200) == 140, "a wide label near the right edge moves in")
-        #expect(Sparkline.labelCenter(at: 2, labelWidth: 120, in: 200) == 60)
-        #expect(Sparkline.labelCenter(at: 100, labelWidth: 40, in: 200) == 100, "a label with room stays on its point")
-        #expect(Sparkline.labelCenter(at: 10, labelWidth: 300, in: 200) == 100, "a label wider than the line is centred")
-    }
-
     @Test func sparklineSpacesTimedPointsByTimeAndNamesTheTime() {
         #expect(Sparkline.positions([1, 2, 3]) == [0, 0.5, 1])
         let gap = Spark(values: [1, 2, 3], times: [0, 100, 400])

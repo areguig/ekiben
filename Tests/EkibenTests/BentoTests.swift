@@ -1,6 +1,5 @@
 import EkibenCore
 import Foundation
-import AppKit
 import SwiftUI
 import Testing
 @testable import Ekiben
@@ -113,6 +112,36 @@ struct BentoTests {
         // One column, as with the details inspector open: every card spans one, and none may lose its content.
         let one = Bento.rows(items, columns: 1)
         #expect(items.allSatisfy { !Bento.isHalf($0.id, in: one, columns: 1) })
+    }
+
+    @Test func anEmptyLineKeepsItsRoomExceptAboveAList() {
+        let line = HalfSlots(line: .age, value: .output)
+        var output = Output()
+        #expect(line.keepsLine(output, small: false, compact: false))
+        output.rows = [Row(label: "a", value: "1")]
+        #expect(!line.keepsLine(output, small: false, compact: false))
+        #expect(line.keepsLine(output, small: true, compact: false), "a Small card shows no list")
+        #expect(HalfSlots(line: .state, value: .output).keepsLine(output, small: false, compact: false))
+    }
+
+    @Test func aSparklineSitsBesideTheLineUnlessItIsTheValue() {
+        var output = Output()
+        output.spark = Spark(values: [1, 2, 3])
+        #expect(HalfSlots.sparkBelow(output) == nil)
+        output.value = "3"
+        #expect(HalfSlots.sparkBelow(output) == output.spark)
+    }
+
+    /// The label sits inside its graph, which can be low and narrow: it drops the time, then shortens, and never sticks out.
+    @Test @MainActor func aGraphsLabelFitsInsideTheGraph() {
+        func size(_ full: String, in room: CGFloat) -> CGSize {
+            NSHostingController(rootView: HoverLabel(full: full, value: "18.9 °C")).sizeThatFits(in: CGSize(width: room, height: HalfSlots.lineHeight))
+        }
+        let full = "18.9 °C · Dec 4, 14:00", value = size("18.9 °C", in: 300)
+        #expect(size(full, in: 300).width > 100, "with room, the whole reading")
+        #expect(size(full, in: 80).width == value.width, "without, the value alone")
+        #expect(size(full, in: 40).width <= 40)
+        #expect(value.height <= HalfSlots.lineHeight)
     }
 
     @Test func theRefreshSignShowsOnlyOnceARefreshHasLasted() async {
