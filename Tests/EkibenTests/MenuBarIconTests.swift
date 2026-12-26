@@ -51,20 +51,24 @@ import EkibenCore
     /// the latest still image.
     @Test func movementStopsWhenItIsNoLongerWelcome() {
         let button = NSButton(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+        // From macOS 27 a button draws its image in a view of its own, which must stay.
+        let own = NSView()
+        button.addSubview(own)
+        func moving() -> NSView? { button.subviews.first { $0 is IconAnimator.Stage } }
         let animator = IconAnimator(), first = still("1 working"), second = still("2 working"), third = still("3 working")
         animator.update(to: .busy, from: .calm, image: first, on: button, allowed: true)
-        #expect(animator.isPlaying && button.subviews.count == 1 && button.image !== first)
+        #expect(animator.isPlaying && moving() != nil && button.image !== first)
         animator.update(to: .busy, from: .busy, image: second, on: button, allowed: true)
         #expect(animator.isPlaying, "new words don't cut it short")
         animator.settle()
-        #expect(!animator.isPlaying && button.subviews.isEmpty && button.image === second)
+        #expect(!animator.isPlaying && moving() == nil && button.image === second)
 
         animator.update(to: .calm, from: .busy, image: first, on: button, allowed: true)
         #expect(animator.isPlaying)
         animator.update(to: .calm, from: .calm, image: third, on: button, allowed: false)
-        #expect(!animator.isPlaying && button.subviews.isEmpty && button.image === third)
+        #expect(!animator.isPlaying && moving() == nil && button.image === third)
         animator.settle()
-        #expect(button.image === third, "nothing to settle")
+        #expect(button.image === third && own.superview === button, "nothing to settle")
     }
 
     /// Only the switch changes: the presenter notices by itself and stops, with the same state and words.
