@@ -6,7 +6,7 @@ Ekiben is a Mac menu bar app: click its icon and a small panel shows your own nu
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/panel-dark.png">
-  <img src="docs/panel-light.png" width="372" alt="Ekiben’s menu bar panel: a status summary, widgets grouped Home and Today (system rings, backup, homelab, calendar, reminders), and a strip listing the widgets below.">
+  <img src="docs/panel-light.png" width="372" alt="Ekiben’s menu bar panel: a summary saying Claude Code waits for you, a card with its question and a second session running, a Home group (system rings, solar, homelab), and a strip listing the widgets below.">
 </picture>
 
 ## Install
@@ -25,15 +25,16 @@ Homebrew 7 asks once to trust the cask when you install it by its full name, as 
 - A value, state, trend or progress bar.
 - Rows, tiles and rings.
 - Buttons you approve.
+- The Claude Code sessions waiting for you, with their question. Click one to go to it.
 - Pin a value to the menu bar, choose a size, organize groups and set alert levels.
 
 See [widgets on the website](https://ekiben.hacklee.dev/#widgets).
 
 ## Add a widget
 
-Open the panel with **⌥⌘E**, then **Add Widget**:
+The first time, Ekiben opens an empty box to fill: this Mac, your calendar, your reminders and, if you use it, Claude Code, one click each. After that, open the panel with **⌥⌘E**, then **Add Widget**:
 
-- **Template:** pick one and fill in its form: your calendar and reminders, Claude, Codex or Copilot usage, a stock, a GitHub count, a YouTube channel, Kubernetes, your Mac.
+- **Template:** pick one and fill in its form: your calendar and reminders, your Claude Code sessions, Claude, Codex or Copilot usage, a stock, a GitHub count, a YouTube channel, Kubernetes, your Mac.
 - **Agent:** connect yours in **Agents**, then ask it for a widget.
 - **Script:** choose **Custom script** and point it at a script that prints one JSON object:
 
