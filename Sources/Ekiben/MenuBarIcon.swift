@@ -148,7 +148,7 @@ final class IconAnimator {
     }
 
     /// Clicks go through to the button.
-    private final class Stage: NSView {
+    final class Stage: NSView {
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
