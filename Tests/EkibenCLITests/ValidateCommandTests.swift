@@ -56,4 +56,20 @@ import Testing
         #expect(result.problems == ["$: output is too large; maximum is \(Runner.stdoutLimit) bytes"])
         #expect(result.warnings.isEmpty)
     }
+
+    @Test func readerStopsAfterLimitBeforeEOF() throws {
+        let bytes = Data("abcdefghij".utf8)
+        var offset = 0, reads = 0
+        let result = try EkibenCLI.readStandardInput(limit: 4) { requested in
+            reads += 1
+            guard offset < bytes.count else { return Data() }
+            let end = min(offset + min(requested, 2), bytes.count)
+            let chunk = bytes.subdata(in: offset..<end)
+            offset = end
+            return chunk
+        }
+        #expect(result == Data("abcdef".utf8))
+        #expect(reads == 3)
+        #expect(offset == 6, "the reader consumed input after exceeding the limit")
+    }
 }

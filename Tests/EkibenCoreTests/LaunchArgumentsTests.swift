@@ -186,6 +186,11 @@ struct LaunchArgumentsTests {
         let invalid = try await self.run(cli, ["validate"], isolation: isolation, input: Data(#"{"v":2,"status":"green"}"#.utf8))
         #expect(invalid.status == 65 && invalid.out.isEmpty)
         #expect(invalid.err.contains("$.v: must be 1\n") && invalid.err.contains("$.status:"))
+        let newlineKey = try await self.run(cli, ["validate"], isolation: isolation,
+                                            input: Data(#"{"v":1,"bad\nkey":true}"#.utf8))
+        #expect(newlineKey.status == 65 && newlineKey.out.isEmpty)
+        #expect(newlineKey.err.split(separator: "\n").count == 1)
+        #expect(newlineKey.err.contains(#"$.bad\nkey: unknown field"#) && newlineKey.err.hasSuffix("\n"))
         let shortened = try await self.run(cli, ["validate"], isolation: isolation,
                                       input: Data(#"{"v":1,"title":"\#(String(repeating: "t", count: 70))"}"#.utf8))
         #expect(shortened.status == 0 && shortened.out.isEmpty && shortened.err.hasPrefix("Warning: Shortened the title"))

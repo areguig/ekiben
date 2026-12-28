@@ -28,10 +28,11 @@ struct EkibenCLI {
                 let input = arguments.isEmpty ? try readStandardInput(limit: Runner.stdoutLimit) : Data()
                 let result = ValidateCommand.run(arguments: arguments, input: input)
                 for warning in result.warnings {
-                    FileHandle.standardError.write(Data("Warning: \(warning)\n".utf8))
+                    FileHandle.standardError.write(Data("Warning: \(diagnosticLine(warning))\n".utf8))
                 }
                 for problem in result.problems {
-                    FileHandle.standardError.write(Data("\(problem)\n".utf8))
+                    let line = result.status == 65 ? diagnosticLine(problem) : problem
+                    FileHandle.standardError.write(Data("\(line)\n".utf8))
                 }
                 if result.status != 0 { exit(result.status) }
                 return
@@ -61,10 +62,15 @@ struct EkibenCLI {
                ekiben-cli --version | --help
         """
 
-    /// Reads at most one chunk past the limit, so callers can reject oversized input without unbounded memory use.
-    private static func readStandardInput(limit: Int) throws -> Data {
+    private static func diagnosticLine(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r", with: "\\r")
+            .replacingOccurrences(of: "\n", with: "\\n")
+    }
+
+    /// Reads at most one chunk past the limit, then returns without waiting for EOF.
+    static func readStandardInput(limit: Int, readChunk: (Int) throws -> Data? = { try FileHandle.standardInput.read(upToCount: $0) }) throws -> Data {
         var input = Data()
-        while input.count <= limit, let chunk = try FileHandle.standardInput.read(upToCount: 8192), !chunk.isEmpty {
+        while input.count <= limit, let chunk = try readChunk(8192), !chunk.isEmpty {
             input.append(chunk)
         }
         return input
