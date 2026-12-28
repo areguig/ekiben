@@ -62,9 +62,20 @@ struct EkibenCLI {
                ekiben-cli --version | --help
         """
 
+    /// Escapes controls from untrusted schema text without changing the stored validation errors.
     private static func diagnosticLine(_ text: String) -> String {
-        text.replacingOccurrences(of: "\r", with: "\\r")
-            .replacingOccurrences(of: "\n", with: "\\n")
+        var line = ""
+        for scalar in text.unicodeScalars {
+            if scalar.value == 0x0A { line += #"\n"#; continue }
+            if scalar.value == 0x0D { line += #"\r"#; continue }
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator:
+                line += String(format: "\\u{%04X}", scalar.value)
+            default:
+                line.unicodeScalars.append(scalar)
+            }
+        }
+        return line
     }
 
     /// Reads at most one chunk past the limit, then returns without waiting for EOF.
