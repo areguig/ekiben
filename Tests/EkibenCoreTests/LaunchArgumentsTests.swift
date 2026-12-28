@@ -191,15 +191,16 @@ struct LaunchArgumentsTests {
         #expect(newlineKey.status == 65 && newlineKey.out.isEmpty)
         #expect(newlineKey.err.split(separator: "\n").count == 1)
         #expect(newlineKey.err.contains(#"$.bad\nkey: unknown field"#) && newlineKey.err.hasSuffix("\n"))
-        let controlKey = "bad\r\u{1B}\u{2028}key"
+        let controlKey = "bad\r\u{1B}\u{2028}\u{202E}\u{2029}key"
         let controlObject: [String: Any] = ["v": 1, controlKey: true]
         let controlInput = try JSONSerialization.data(withJSONObject: controlObject)
         let controlDiagnostic = try await self.run(cli, ["validate"], isolation: isolation, input: controlInput)
         #expect(controlDiagnostic.status == 65 && controlDiagnostic.out.isEmpty)
         #expect(controlDiagnostic.err.split(separator: "\n").count == 1)
-        #expect(controlDiagnostic.err.contains(#"$.bad\r\u{001B}\u{2028}key: unknown field"#))
+        #expect(controlDiagnostic.err.contains(#"$.bad\r\u{001B}\u{2028}\u{202E}\u{2029}key: unknown field"#))
         #expect(!controlDiagnostic.err.contains("\r"))
         #expect(!controlDiagnostic.err.contains("\u{1B}") && !controlDiagnostic.err.contains("\u{2028}"))
+        #expect(!controlDiagnostic.err.contains("\u{202E}") && !controlDiagnostic.err.contains("\u{2029}"))
         let shortened = try await self.run(cli, ["validate"], isolation: isolation,
                                       input: Data(#"{"v":1,"title":"\#(String(repeating: "t", count: 70))"}"#.utf8))
         #expect(shortened.status == 0 && shortened.out.isEmpty && shortened.err.hasPrefix("Warning: Shortened the title"))
