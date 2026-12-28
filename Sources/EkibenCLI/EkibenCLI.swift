@@ -16,11 +16,8 @@ struct EkibenCLI {
                 return
             }
             if args == ["report", "--json", "-"] {
-                var input = Data()
-                while let chunk = try FileHandle.standardInput.read(upToCount: 8192), !chunk.isEmpty {
-                    input.append(chunk)
-                    guard input.count <= 1 << 20 else { throw CLIProblem("Report is too large") }
-                }
+                let input = try readStandardInput(limit: Runner.stdoutLimit)
+                guard input.count <= Runner.stdoutLimit else { throw CLIProblem("Report is too large") }
                 let port = Int(ProcessInfo.processInfo.environment["EKIBEN_PORT"] ?? "7650") ?? 0
                 let result = try await InboxClient.report(input, port: port)
                 FileHandle.standardOutput.write(result)

@@ -96,7 +96,7 @@ struct LaunchArgumentsTests {
     /// Every child gets a throwaway data folder through EKIBEN_HOME and a throwaway working directory, whatever its
     /// arguments, so a parsing regression that starts the app can't reach the real ~/.config/ekiben or write a
     /// folder named after an option where the test runs.
-    private func run(_ executable: URL, _ arguments: [String], isolation: URL, input: Data? = nil) throws -> Run {
+    private func run(_ executable: URL, _ arguments: [String], isolation: URL, input: Data? = nil) async throws -> Run {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
@@ -108,22 +108,40 @@ struct LaunchArgumentsTests {
         process.standardError = err
         if input != nil { process.standardInput = standardInput }
         try process.run()
-        if let input {
-            standardInput.fileHandleForWriting.write(input)
+        let output = Task.detached { out.fileHandleForReading.readDataToEndOfFile() }
+        let errors = Task.detached { err.fileHandleForReading.readDataToEndOfFile() }
+        let inputWrite = Task.detached { () -> String? in
+            guard let input else {
+                try? standardInput.fileHandleForWriting.close()
+                return nil
+            }
+            do {
+                try standardInput.fileHandleForWriting.write(contentsOf: input)
+            } catch {
+                try? standardInput.fileHandleForWriting.close()
+                return error.localizedDescription
+            }
             try? standardInput.fileHandleForWriting.close()
+            return nil
         }
         let deadline = Date().addingTimeInterval(20)
-        while process.isRunning, Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
+        while process.isRunning, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
         if process.isRunning {
             process.terminate()
             process.waitUntilExit()
             Issue.record("\(executable.lastPathComponent) \(arguments) was still running after 20 s")
         }
-        let text = { (pipe: Pipe) in String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) }
-        return Run(status: process.terminationStatus, out: text(out), err: text(err))
+        let outputData = await output.value
+        let errorData = await errors.value
+        let writeProblem = await inputWrite.value
+        if let writeProblem, process.terminationStatus == 0 {
+            Issue.record("stdin write failed: \(writeProblem)")
+        }
+        let text = { (data: Data) in String(decoding: data, as: UTF8.self) }
+        return Run(status: process.terminationStatus, out: text(outputData), err: text(errorData))
     }
 
-    @Test func argumentCommandsExitWithoutLaunching() throws {
+    @Test func argumentCommandsExitWithoutLaunching() async throws {
         let built = try #require(Self.binaries)
         // Beside the products, so the hard links stay on their volume.
         let app = try LaunchArgumentsTests.bundle(version: "9.8.7", build: "654", in: built)
@@ -144,37 +162,48 @@ struct LaunchArgumentsTests {
         let ekiben = macOS.appending(path: "Ekiben"), cli = macOS.appending(path: "ekiben-cli")
         let isolation = app.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: isolation.appending(path: "cwd"), withIntermediateDirectories: true)
-        let run = { (exe: URL, args: [String]) in try self.run(exe, args, isolation: isolation) }
+        let run = { (exe: URL, args: [String]) in try await self.run(exe, args, isolation: isolation) }
 
-        let version = try run(ekiben, ["--home", home, "--version"])
+        let version = try await run(ekiben, ["--home", home, "--version"])
         #expect(version.status == 0 && version.out == "Ekiben 9.8.7 (654)\n" && version.err.isEmpty)
-        let help = try run(ekiben, ["--home", home, "--help"])
+        let help = try await run(ekiben, ["--home", home, "--help"])
         #expect(help.status == 0 && help.out.contains("--no-menu-bar") && help.err.isEmpty)
-        let unknown = try run(ekiben, ["--home", home, "--bogus"])
+        let unknown = try await run(ekiben, ["--home", home, "--bogus"])
         #expect(unknown.status == 64 && unknown.out.isEmpty && unknown.err.contains("Unknown option: --bogus"))
-        let missing = try run(ekiben, ["--home", "--no-menu-bar"])
+        let missing = try await run(ekiben, ["--home", "--no-menu-bar"])
         #expect(missing.status == 64 && missing.err.contains("--home needs a value"))
-        let swallowed = try run(ekiben, ["--home", "-h"])
+        let swallowed = try await run(ekiben, ["--home", "-h"])
         #expect(swallowed.status == 64 && swallowed.err.contains("--home needs a value"))
 
-        let cliVersion = try run(cli, ["--version"])
+        let cliVersion = try await run(cli, ["--version"])
         #expect(cliVersion.status == 0 && cliVersion.out == "Ekiben 9.8.7 (654)\n")
-        let cliHelp = try run(cli, ["--help"])
+        let cliHelp = try await run(cli, ["--help"])
         #expect(cliHelp.status == 0 && cliHelp.out.contains("ekiben-cli mcp") && cliHelp.out.contains("ekiben-cli validate"))
-        let cliUnknown = try run(cli, ["--bogus"])
+        let cliUnknown = try await run(cli, ["--bogus"])
         #expect(cliUnknown.status == 64 && cliUnknown.err.contains("Usage: ekiben-cli"))
-        let valid = try self.run(cli, ["validate"], isolation: isolation, input: Data(#"{"v":1,"value":42}"#.utf8))
+        let valid = try await self.run(cli, ["validate"], isolation: isolation, input: Data(#"{"v":1,"value":42}"#.utf8))
         #expect(valid.status == 0 && valid.out.isEmpty && valid.err.isEmpty)
-        let invalid = try self.run(cli, ["validate"], isolation: isolation, input: Data(#"{"v":2,"status":"green"}"#.utf8))
+        let invalid = try await self.run(cli, ["validate"], isolation: isolation, input: Data(#"{"v":2,"status":"green"}"#.utf8))
         #expect(invalid.status == 65 && invalid.out.isEmpty)
         #expect(invalid.err.contains("$.v: must be 1\n") && invalid.err.contains("$.status:"))
-        let shortened = try self.run(cli, ["validate"], isolation: isolation,
+        let shortened = try await self.run(cli, ["validate"], isolation: isolation,
                                       input: Data(#"{"v":1,"title":"\#(String(repeating: "t", count: 70))"}"#.utf8))
         #expect(shortened.status == 0 && shortened.out.isEmpty && shortened.err.hasPrefix("Warning: Shortened the title"))
-        let badArguments = try run(cli, ["validate", "--size", "small"])
+        let badArguments = try await run(cli, ["validate", "--size", "small"])
         #expect(badArguments.status == 64 && badArguments.out.isEmpty && badArguments.err.contains("Usage: ekiben-cli"))
+        var atLimit = Data(#"{"v":1,"value":42}"#.utf8)
+        atLimit.append(Data(repeating: 0x20, count: Runner.stdoutLimit - atLimit.count))
+        let exactLimit = try await self.run(cli, ["validate"], isolation: isolation, input: atLimit)
+        #expect(exactLimit.status == 0 && exactLimit.out.isEmpty && exactLimit.err.isEmpty)
+        var overLimit = atLimit
+        overLimit.append(0x20)
+        let beyondLimit = try await self.run(cli, ["validate"], isolation: isolation, input: overLimit)
+        #expect(beyondLimit.status == 65 && beyondLimit.out.isEmpty)
+        #expect(beyondLimit.err == "$: output is too large; maximum is \(Runner.stdoutLimit) bytes\n")
+        let reportBeyondLimit = try await self.run(cli, ["report", "--json", "-"], isolation: isolation, input: overLimit)
+        #expect(reportBeyondLimit.status == 1 && reportBeyondLimit.err.contains("Report is too large"))
 
-        let development = try run(built.appending(path: "Ekiben"), ["--home", home, "--version"])
+        let development = try await run(built.appending(path: "Ekiben"), ["--home", home, "--version"])
         #expect(development.status == 0 && development.out == "Ekiben development build\n")
         #expect(!FileManager.default.fileExists(atPath: home), "a version or usage run created the data folder")
         #expect(!FileManager.default.fileExists(atPath: isolation.appending(path: "env-home").path), "a run started the app on EKIBEN_HOME")
