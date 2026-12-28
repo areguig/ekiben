@@ -96,17 +96,22 @@ struct LaunchArgumentsTests {
     /// Every child gets a throwaway data folder through EKIBEN_HOME and a throwaway working directory, whatever its
     /// arguments, so a parsing regression that starts the app can't reach the real ~/.config/ekiben or write a
     /// folder named after an option where the test runs.
-    private func run(_ executable: URL, _ arguments: [String], isolation: URL) throws -> Run {
+    private func run(_ executable: URL, _ arguments: [String], isolation: URL, input: Data? = nil) throws -> Run {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
         process.environment = ProcessInfo.processInfo.environment.merging(
             ["EKIBEN_HOME": isolation.appending(path: "env-home").path, "EKIBEN_PORT": "1"]) { $1 }
         process.currentDirectoryURL = isolation.appending(path: "cwd")
-        let out = Pipe(), err = Pipe()
+        let out = Pipe(), err = Pipe(), standardInput = Pipe()
         process.standardOutput = out
         process.standardError = err
+        if input != nil { process.standardInput = standardInput }
         try process.run()
+        if let input {
+            standardInput.fileHandleForWriting.write(input)
+            try? standardInput.fileHandleForWriting.close()
+        }
         let deadline = Date().addingTimeInterval(20)
         while process.isRunning, Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
         if process.isRunning {
@@ -118,7 +123,7 @@ struct LaunchArgumentsTests {
         return Run(status: process.terminationStatus, out: text(out), err: text(err))
     }
 
-    @Test func versionHelpAndMistakesExitWithoutLaunching() throws {
+    @Test func argumentCommandsExitWithoutLaunching() throws {
         let built = try #require(Self.binaries)
         // Beside the products, so the hard links stay on their volume.
         let app = try LaunchArgumentsTests.bundle(version: "9.8.7", build: "654", in: built)
@@ -155,9 +160,19 @@ struct LaunchArgumentsTests {
         let cliVersion = try run(cli, ["--version"])
         #expect(cliVersion.status == 0 && cliVersion.out == "Ekiben 9.8.7 (654)\n")
         let cliHelp = try run(cli, ["--help"])
-        #expect(cliHelp.status == 0 && cliHelp.out.contains("ekiben-cli mcp"))
+        #expect(cliHelp.status == 0 && cliHelp.out.contains("ekiben-cli mcp") && cliHelp.out.contains("ekiben-cli validate"))
         let cliUnknown = try run(cli, ["--bogus"])
         #expect(cliUnknown.status == 64 && cliUnknown.err.contains("Usage: ekiben-cli"))
+        let valid = try self.run(cli, ["validate"], isolation: isolation, input: Data(#"{"v":1,"value":42}"#.utf8))
+        #expect(valid.status == 0 && valid.out.isEmpty && valid.err.isEmpty)
+        let invalid = try self.run(cli, ["validate"], isolation: isolation, input: Data(#"{"v":2,"status":"green"}"#.utf8))
+        #expect(invalid.status == 65 && invalid.out.isEmpty)
+        #expect(invalid.err.contains("$.v: must be 1\n") && invalid.err.contains("$.status:"))
+        let shortened = try self.run(cli, ["validate"], isolation: isolation,
+                                      input: Data(#"{"v":1,"title":"\#(String(repeating: "t", count: 70))"}"#.utf8))
+        #expect(shortened.status == 0 && shortened.out.isEmpty && shortened.err.hasPrefix("Warning: Shortened the title"))
+        let badArguments = try run(cli, ["validate", "--size", "small"])
+        #expect(badArguments.status == 64 && badArguments.out.isEmpty && badArguments.err.contains("Usage: ekiben-cli"))
 
         let development = try run(built.appending(path: "Ekiben"), ["--home", home, "--version"])
         #expect(development.status == 0 && development.out == "Ekiben development build\n")

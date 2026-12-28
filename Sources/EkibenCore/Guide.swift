@@ -53,8 +53,9 @@ public enum Guide {
         In this order:
         1. Write the script under <data folder>/scripts. It prints one schema v1 object on stdout and nothing else,
            e.g. printf '%s\\n' '{"v":1,"value":42,"unit":"items"}'. Errors go to stderr with a non-zero exit.
-        2. Run it yourself and pass what it printed to validate_output. Fix every problem; a warning means text was
-           shortened to fit (limits: guide {"topic":"reference"}). Shorten it in the script, e.g. cut long titles.
+        2. Run it yourself and pass what it printed to validate_output, or pipe it to ekiben-cli validate for the same
+           checks without the app. Fix every problem; a warning means text was shortened to fit (limits: guide
+           {"topic":"reference"}). Shorten it in the script, e.g. cut long titles.
         3. add_widget → {"widget":{"id":"custom","title":"Custom","every":30,"source":{"type":"command","command":["/bin/sh","/absolute/data/folder/scripts/custom.sh"],"timeout":10}}}
            Use the actual absolute path. argv is a JSON list; no implicit shell.
         4. Tell the user it waits for their approval (Approve on the widget). Do not try to approve or run it yourself.
@@ -107,7 +108,7 @@ public enum Guide {
         which source warnings and errors ask for attention; a paused widget asks for none.
         spark is numbers oldest first, or {"t":unix seconds,"v":number} points (never a mix) to show each point's time on hover.
         \(Limits.summary)
-        What was shortened is listed by validate_output and get_widget; shorten it in the script.
+        What was shortened is listed by validate_output, ekiben-cli validate and get_widget; shorten it in the script.
         Wrong types, a missing v, an unknown status or field, or anything that isn't one JSON object is an error.
         Freshness is last successful sample time. A failed run retains old data labelled with its real age.
         Shortened output replaces the original text in storage; only the shortened text is kept, not just hidden on screen.

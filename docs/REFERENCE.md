@@ -204,11 +204,13 @@ cp /tmp/snapshots/views/ViewSnapshots/*.png Tests/EkibenTests/__Snapshots__/View
 
 `Ekiben --home <folder> --port <n> --snapshot <folder>` runs on another data folder and port, saves PNGs of the UI (panel, every page of the window, editor and details), then quits. Add `--no-menu-bar` for isolated tests: no menu bar items and no global shortcut. Debug builds and instances with a custom data folder are labelled in the menu bar and panel. `Ekiben --version` and `ekiben-cli --version` print the installed version and build, `--help` lists the options, and an unknown option prints the usage and exits with status 64; none of them starts the app.
 
+`ekiben-cli validate < output.json` checks schema-v1 output without running Ekiben, which makes it suitable for widget script tests and CI. Valid output exits 0, including output that was shortened to fit; shortening warnings go to stderr. Invalid output exits 65 with one problem per stderr line. Usage mistakes exit 64, and input is capped at 1 MiB. The command writes nothing to stdout.
+
 | Module | Role |
 |---|---|
 | `EkibenCore` | Widget and output formats, validation, stores, approvals, Keychain references, templates, the inbox, the polling engine, the update check. No UI. |
 | `EkibenMCP` | The MCP tools and the local HTTP server. |
-| `EkibenCLI` | `ekiben-cli`: inbox reports from scripts and the stdio bridge for agents. |
+| `EkibenCLI` | `ekiben-cli`: offline output validation, inbox reports from scripts and the stdio bridge for agents. |
 | `Ekiben` | The SwiftUI menu bar app. |
 
 ## Name and license

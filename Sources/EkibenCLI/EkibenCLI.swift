@@ -26,6 +26,19 @@ struct EkibenCLI {
                 FileHandle.standardOutput.write(result)
                 return
             }
+            if args.first == "validate" {
+                let arguments = Array(args.dropFirst())
+                let input = arguments.isEmpty ? try readStandardInput(limit: Runner.stdoutLimit) : Data()
+                let result = ValidateCommand.run(arguments: arguments, input: input)
+                for warning in result.warnings {
+                    FileHandle.standardError.write(Data("Warning: \(warning)\n".utf8))
+                }
+                for problem in result.problems {
+                    FileHandle.standardError.write(Data("\(problem)\n".utf8))
+                }
+                if result.status != 0 { exit(result.status) }
+                return
+            }
             if args.first == "mcp" {
                 let options = try namedOptions(Array(args.dropFirst()))
                 guard Set(options.keys).isSubset(of: ["home", "port"]) else { throw CLIProblem("Unknown MCP option") }
@@ -46,11 +59,21 @@ struct EkibenCLI {
 
     static let usage = """
         Usage: ekiben-cli report --json -    send a report (JSON on stdin) to Ekiben's inbox
+               ekiben-cli validate < output.json    check schema-v1 output without running Ekiben
                ekiben-cli mcp [--home <folder>] [--port <n>]    the MCP bridge agents start
                ekiben-cli --version | --help
         """
 
-    private static func namedOptions(_ args: [String]) throws -> [String: String] {
+    /// Reads at most one chunk past the limit, so callers can reject oversized input without unbounded memory use.
+    private static func readStandardInput(limit: Int) throws -> Data {
+        var input = Data()
+        while input.count <= limit, let chunk = try FileHandle.standardInput.read(upToCount: 8192), !chunk.isEmpty {
+            input.append(chunk)
+        }
+        return input
+    }
+
+    static func namedOptions(_ args: [String]) throws -> [String: String] {
         var options: [String: String] = [:]
         var index = 0
         while index < args.count {
