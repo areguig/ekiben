@@ -16,14 +16,25 @@ struct EkibenCLI {
                 return
             }
             if args == ["report", "--json", "-"] {
-                var input = Data()
-                while let chunk = try FileHandle.standardInput.read(upToCount: 8192), !chunk.isEmpty {
-                    input.append(chunk)
-                    guard input.count <= 1 << 20 else { throw CLIProblem("Report is too large") }
-                }
+                let input = try readStandardInput(limit: Runner.stdoutLimit)
+                guard input.count <= Runner.stdoutLimit else { throw CLIProblem("Report is too large") }
                 let port = Int(ProcessInfo.processInfo.environment["EKIBEN_PORT"] ?? "7650") ?? 0
                 let result = try await InboxClient.report(input, port: port)
                 FileHandle.standardOutput.write(result)
+                return
+            }
+            if args.first == "validate" {
+                let arguments = Array(args.dropFirst())
+                let input = arguments.isEmpty ? try readStandardInput(limit: Runner.stdoutLimit) : Data()
+                let result = ValidateCommand.run(arguments: arguments, input: input)
+                for warning in result.warnings {
+                    FileHandle.standardError.write(Data("Warning: \(diagnosticLine(warning))\n".utf8))
+                }
+                for problem in result.problems {
+                    let line = result.status == 65 ? diagnosticLine(problem) : problem
+                    FileHandle.standardError.write(Data("\(line)\n".utf8))
+                }
+                if result.status != 0 { exit(result.status) }
                 return
             }
             if args.first == "mcp" {
@@ -46,11 +57,37 @@ struct EkibenCLI {
 
     static let usage = """
         Usage: ekiben-cli report --json -    send a report (JSON on stdin) to Ekiben's inbox
+               ekiben-cli validate < output.json    check schema-v1 output without running Ekiben
                ekiben-cli mcp [--home <folder>] [--port <n>]    the MCP bridge agents start
                ekiben-cli --version | --help
         """
 
-    private static func namedOptions(_ args: [String]) throws -> [String: String] {
+    /// Escapes controls from untrusted schema text without changing the stored validation errors.
+    private static func diagnosticLine(_ text: String) -> String {
+        var line = ""
+        for scalar in text.unicodeScalars {
+            if scalar.value == 0x0A { line += #"\n"#; continue }
+            if scalar.value == 0x0D { line += #"\r"#; continue }
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator:
+                line += String(format: "\\u{%04X}", scalar.value)
+            default:
+                line.unicodeScalars.append(scalar)
+            }
+        }
+        return line
+    }
+
+    /// Reads at most one chunk past the limit, then returns without waiting for EOF.
+    static func readStandardInput(limit: Int, readChunk: (Int) throws -> Data? = { try FileHandle.standardInput.read(upToCount: $0) }) throws -> Data {
+        var input = Data()
+        while input.count <= limit, let chunk = try readChunk(8192), !chunk.isEmpty {
+            input.append(chunk)
+        }
+        return input
+    }
+
+    static func namedOptions(_ args: [String]) throws -> [String: String] {
         var options: [String: String] = [:]
         var index = 0
         while index < args.count {
